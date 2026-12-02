@@ -25,6 +25,7 @@
   let activeCategory = "all";
   let unselectedStudents = [];
   let activeStudent = "";
+  let hasAnsweredCurrentQuestion = false;
 
   let quizSelectedStudentNames = [];
   let multSelectedStudentNames = [];
@@ -1614,6 +1615,7 @@
     currentQuestionIndex = 0;
     currentRoundNumber = 1;
     isLastInRound = false;
+    hasAnsweredCurrentQuestion = false;
     resetRaffleUI();
     renderPlayZoneQuestion();
     window.safeCreateIcons();
@@ -1750,6 +1752,18 @@
   }
 
   function selectRandomStudent() {
+    if (hasAnsweredCurrentQuestion) {
+      if (currentQuestionIndex >= activeGameQuestions.length) {
+        showGameOver();
+        return;
+      }
+      if (isLastInRound) {
+        showRoundCompleted();
+        return;
+      }
+    }
+
+    clearQuizTimer();
     syncQuizRoster();
     const validNames = getQuizStudents();
     const validSet = new Set(validNames);
@@ -1876,6 +1890,7 @@
       return;
     }
     
+    hasAnsweredCurrentQuestion = false;
     toggleAnswerControls(true);
     renderPlayZoneQuestion();
     startTimer();
@@ -2124,39 +2139,64 @@
     }, 1000);
   }
 
+  function resolveCorrectOptionIndex(question) {
+    if (!question) return -1;
+    const rawAns = question.answer;
+    let correctIdx = parseInt(rawAns);
+    if (isNaN(correctIdx) && typeof rawAns === "string" && Array.isArray(question.options)) {
+      correctIdx = question.options.findIndex(
+        o => String(o).trim().toLowerCase() === rawAns.trim().toLowerCase()
+      );
+    }
+    return (!isNaN(correctIdx) && correctIdx >= 0) ? correctIdx : -1;
+  }
+
+  function highlightQuizOptionResult(question, studentAnswer, isCorrect) {
+    if (!question) return;
+    if (question.type === "tf" || !question.type) {
+      const correctBool = (question.answer === true || question.answer === "true");
+      if (isCorrect) {
+        const selectedEl = document.getElementById(studentAnswer ? "btn-true" : "btn-false");
+        if (selectedEl) selectedEl.classList.add("quiz-option-correct");
+      } else {
+        const correctEl = document.getElementById(correctBool ? "btn-true" : "btn-false");
+        if (correctEl) correctEl.classList.add("quiz-option-wrong-correct");
+      }
+    } else if (question.type === "mc") {
+      if (isCorrect) {
+        const selectedIdx = parseInt(studentAnswer);
+        const selectedEl = !isNaN(selectedIdx) ? document.getElementById(`btn-mc-${selectedIdx}`) : null;
+        if (selectedEl) selectedEl.classList.add("quiz-option-correct");
+      } else {
+        const correctIdx = resolveCorrectOptionIndex(question);
+        const correctEl = correctIdx >= 0 ? document.getElementById(`btn-mc-${correctIdx}`) : null;
+        if (correctEl) correctEl.classList.add("quiz-option-wrong-correct");
+      }
+    } else if (question.type === "fib") {
+      const slot = document.getElementById("fib-blank-slot");
+      if (isCorrect) {
+        const selectedIdx = parseInt(studentAnswer);
+        const selectedEl = !isNaN(selectedIdx) ? document.getElementById(`fib-opt-${selectedIdx}`) : null;
+        if (selectedEl) selectedEl.classList.add("quiz-option-correct");
+        if (slot) slot.classList.add("fib-slot-correct");
+      } else {
+        const correctIdx = resolveCorrectOptionIndex(question);
+        const correctEl = correctIdx >= 0 ? document.getElementById(`fib-opt-${correctIdx}`) : null;
+        if (correctEl) correctEl.classList.add("quiz-option-wrong-correct");
+        if (slot) slot.classList.add("fib-slot-wrong");
+      }
+    }
+  }
+
   function handleTimeExpiry() {
+    if (hasAnsweredCurrentQuestion) return;
+    hasAnsweredCurrentQuestion = true;
     toggleAnswerControls(false);
     SoundFX.playExpire();
     
     const currentQuestion = activeGameQuestions[currentQuestionIndex];
-    let correctValStr = "";
-    
-    if (currentQuestion.type === "tf" || !currentQuestion.type) {
-      correctValStr = currentQuestion.answer ? "DOĞRU" : "YANLIŞ";
-    } else if (currentQuestion.type === "mc" || currentQuestion.type === "fib") {
-      const letters = ["A", "B", "C", "D", "E"];
-      const rawAns = currentQuestion.answer;
-      let correctIdx = parseInt(rawAns);
-      if (isNaN(correctIdx) && typeof rawAns === "string" && Array.isArray(currentQuestion.options)) {
-        correctIdx = currentQuestion.options.findIndex(
-          o => String(o).trim().toLowerCase() === rawAns.trim().toLowerCase()
-        );
-      }
-      const correctValOpt = (!isNaN(correctIdx) && correctIdx >= 0 && currentQuestion.options)
-        ? (currentQuestion.options[correctIdx] || "")
-        : (String(rawAns || ""));
-      correctValStr = currentQuestion.type === "mc" && !isNaN(correctIdx) && correctIdx >= 0
-        ? `${letters[correctIdx]}) ${correctValOpt}`
-        : correctValOpt;
-    }
-    
-    showFeedback(
-      false, 
-      "Süre Doldu!", 
-      `Cevap verme süresi tükendi. Doğru cevap: <strong>${correctValStr}</strong> olmalıydı.`,
-      currentQuestion.explanation,
-      true
-    );
+    highlightQuizOptionResult(currentQuestion, null, false);
+    if (toastCallback) toastCallback("Süre doldu! Sıradaki soru için öğrenci seçin.", "warning");
     
     if (activeStudent) {
       if (studentScores[activeStudent] === undefined || typeof studentScores[activeStudent] !== 'object') {
@@ -2173,38 +2213,29 @@
   }
 
   function submitAnswer(studentAnswer) {
+    if (hasAnsweredCurrentQuestion) return;
+    hasAnsweredCurrentQuestion = true;
     clearQuizTimer();
     toggleAnswerControls(false);
     
     const currentQuestion = activeGameQuestions[currentQuestionIndex];
     let isCorrect = false;
-    let correctValStr = "";
     
     if (currentQuestion.type === "tf" || !currentQuestion.type) {
-      isCorrect = (studentAnswer === currentQuestion.answer);
-      correctValStr = currentQuestion.answer ? "DOĞRU" : "YANLIŞ";
+      const correctBool = (currentQuestion.answer === true || currentQuestion.answer === "true");
+      isCorrect = (studentAnswer === correctBool);
     } else if (currentQuestion.type === "mc" || currentQuestion.type === "fib") {
-      const letters = ["A", "B", "C", "D", "E"];
       const rawAns = currentQuestion.answer;
-      let correctIdx = parseInt(rawAns);
-      if (isNaN(correctIdx) && typeof rawAns === "string" && Array.isArray(currentQuestion.options)) {
-        correctIdx = currentQuestion.options.findIndex(
-          o => String(o).trim().toLowerCase() === rawAns.trim().toLowerCase()
-        );
-      }
-      if (!isNaN(correctIdx) && correctIdx >= 0) {
+      const correctIdx = resolveCorrectOptionIndex(currentQuestion);
+      if (correctIdx >= 0) {
         isCorrect = (parseInt(studentAnswer) === correctIdx);
       } else if (typeof rawAns === "string" && Array.isArray(currentQuestion.options)) {
         const studentOptText = String(currentQuestion.options[studentAnswer] || "").trim().toLowerCase();
         isCorrect = (studentOptText === rawAns.trim().toLowerCase());
       }
-      const correctValOpt = (!isNaN(correctIdx) && correctIdx >= 0 && currentQuestion.options)
-        ? (currentQuestion.options[correctIdx] || "")
-        : (String(rawAns || ""));
-      correctValStr = currentQuestion.type === "mc" && !isNaN(correctIdx) && correctIdx >= 0
-        ? `${letters[correctIdx]}) ${correctValOpt}`
-        : correctValOpt;
     }
+    
+    highlightQuizOptionResult(currentQuestion, studentAnswer, isCorrect);
     
     const gameCard = document.querySelector("#games .game-card");
     const secondsTaken = settings.timerSeconds - timeLeft;
@@ -2229,13 +2260,6 @@
       studentScores[activeStudent].totalTime += secondsTaken;
       
       stats.correct++;
-      
-      showFeedback(
-        true, 
-        "Harika, Doğru Cevap!", 
-        `<strong>${activeStudent}</strong> doğru yanıtlayarak <strong>+${pointsEarned} Puan</strong> (10 Taban + ${timeLeft} Hız Bonusu) kazandı!`,
-        currentQuestion.explanation
-      );
     } else {
       SoundFX.playIncorrect();
       
@@ -2250,13 +2274,6 @@
         studentScores[activeStudent] = { score: 0, correctCount: 0, incorrectCount: 0, totalTime: 0, turnCount: 0 };
       }
       studentScores[activeStudent].incorrectCount = (studentScores[activeStudent].incorrectCount || 0) + 1;
-      
-      showFeedback(
-        false, 
-        "Yanlış Cevap!", 
-        `<strong>${activeStudent}</strong> yanlış cevap verdi. Doğru cevap: <strong>${correctValStr}</strong> olmalıydı.`,
-        currentQuestion.explanation
-      );
     }
     
     currentQuestionIndex++;
@@ -2304,6 +2321,7 @@
       
       currentRoundNumber = 1;
       isLastInRound = false;
+      hasAnsweredCurrentQuestion = false;
       
       saveStudentScores();
       saveGlobalProgress();
@@ -2438,6 +2456,7 @@
     currentQuestionIndex = 0;
     currentRoundNumber = 1;
     isLastInRound = false;
+    hasAnsweredCurrentQuestion = false;
     
     for (let student in studentScores) {
       studentScores[student] = { score: 0, correctCount: 0, incorrectCount: 0, totalTime: 0, turnCount: 0 };
@@ -2464,6 +2483,7 @@
     document.getElementById("round-completed-overlay").style.display = "none";
     currentRoundNumber++;
     isLastInRound = false;
+    hasAnsweredCurrentQuestion = false;
     saveGlobalProgress();
     resetRaffleUI();
     renderPlayZoneQuestion();
@@ -2485,7 +2505,7 @@
 
   // Drag and drop / Click fallback for FIB
   function dragStart(e, index) {
-    if (!activeStudent) {
+    if (!activeStudent || hasAnsweredCurrentQuestion || e.currentTarget.classList.contains("disabled")) {
       e.preventDefault();
       return;
     }
@@ -2514,13 +2534,16 @@
   }
 
   function dragDrop(e) {
-    if (!activeStudent) return;
+    if (!activeStudent || hasAnsweredCurrentQuestion) return;
     e.preventDefault();
     e.currentTarget.classList.remove("drag-over");
     
     const indexStr = e.dataTransfer.getData("text/plain");
     const idx = parseInt(indexStr);
     if (isNaN(idx)) return;
+    
+    const optEl = document.getElementById(`fib-opt-${idx}`);
+    if (optEl && optEl.classList.contains("disabled")) return;
     
     const currentQuestion = activeGameQuestions[currentQuestionIndex];
     const text = currentQuestion.options[idx];
@@ -2537,7 +2560,9 @@
   }
 
   function clickOption(idx) {
-    if (!activeStudent) return;
+    if (!activeStudent || hasAnsweredCurrentQuestion) return;
+    const optEl = document.getElementById(`fib-opt-${idx}`);
+    if (optEl && optEl.classList.contains("disabled")) return;
     
     const currentQuestion = activeGameQuestions[currentQuestionIndex];
     const text = currentQuestion.options[idx];

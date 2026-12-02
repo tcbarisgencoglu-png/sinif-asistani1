@@ -11,7 +11,7 @@
   <link rel="shortcut icon" href="icons/icon-128.png" type="image/png">
 
   <!-- Hafif Mobil Tasarım Sistemi -->
-  <link rel="stylesheet" href="css/companion.css?v=1.0.140">
+  <link rel="stylesheet" href="css/companion.css?v=1.0.141">
 
   <!-- Çevrim Dışı İkon Kütüphanesi -->
   <script src="js/lucide.min.js"></script>
@@ -443,7 +443,7 @@
           <div class="c-dash-info-teacher" id="appbar-teacher-name">Öğretmen</div>
         </div>
         <div class="c-dash-info-right">
-          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.140</span>
+          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.141</span>
         </div>
       </div>
     </section>
@@ -1987,7 +1987,7 @@
 
         <!-- Versiyon Bilgisi -->
         <div style="text-align: center; margin-top: 14px; font-size: 11px; color: #94a3b8; font-weight: 600;">
-          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.140</span>
+          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.141</span>
         </div>
 
       </div>
@@ -2650,6 +2650,76 @@
   </div>
 
   <!-- ==========================================================================
+       11E. EL TERMİNALİNDEN YENİ KİTAP EKLEME MODALI
+       ========================================================================== -->
+  <div id="companion-add-book-modal" class="c-modal-overlay" style="display: none;" onclick="if(event.target === this) window.CompanionBooks.closeAddBookModal();">
+    <div class="c-score-sheet c-smart-result-sheet" style="max-height: 90vh;">
+      <div class="c-sheet-grabber"></div>
+
+      <div class="c-score-sheet-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div class="c-smart-result-icon-badge" style="background: #ecfdf5; color: #059669;">
+            <i data-lucide="book-plus" style="width: 20px; height: 20px;"></i>
+          </div>
+          <div>
+            <h3 style="font-size: 16px; font-weight: 800; color: #0f172a; margin: 0;">Yeni Kitap Ekle</h3>
+            <span style="font-size: 11px; color: #64748b; font-weight: 600;">Kütüphaneye barkodlu yeni kitap kaydet</span>
+          </div>
+        </div>
+        <button type="button" class="c-score-modal-close" onclick="window.CompanionBooks.closeAddBookModal()">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <form id="companion-add-book-form" onsubmit="event.preventDefault(); window.CompanionBooks.saveNewBookFromModal();" style="display: flex; flex-direction: column; gap: 12px; padding-top: 6px;">
+        <div>
+          <label for="c-add-book-barcode" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Kitap Barkodu</label>
+          <input type="text" id="c-add-book-barcode" class="c-input" placeholder="Okutulan barkod..." style="height: 40px; font-size: 13px; font-weight: 700; background: #f8fafc;" />
+        </div>
+
+        <div>
+          <label for="c-add-book-title" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Kitap Adı *</label>
+          <input type="text" id="c-add-book-title" class="c-input" required placeholder="Örn: Küçük Prens" style="height: 42px; font-size: 14px;" />
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div>
+            <label for="c-add-book-no" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Kitap No</label>
+            <input type="text" id="c-add-book-no" class="c-input" placeholder="Örn: 42" style="height: 40px; font-size: 14px;" />
+          </div>
+          <div>
+            <label for="c-add-book-pages" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Sayfa Sayısı</label>
+            <input type="number" id="c-add-book-pages" class="c-input" min="0" placeholder="Örn: 96" style="height: 40px; font-size: 14px;" />
+          </div>
+        </div>
+
+        <div>
+          <label for="c-add-book-author" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Yazar</label>
+          <input type="text" id="c-add-book-author" class="c-input" placeholder="Örn: Antoine de Saint-Exupéry" style="height: 40px; font-size: 14px;" />
+        </div>
+
+        <div>
+          <label for="c-add-book-level" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Okuma Seviyesi</label>
+          <select id="c-add-book-level" class="c-input" style="height: 42px; font-size: 14px; background: #ffffff;">
+            <option value="seviye_1">1. Seviye</option>
+            <option value="seviye_2">2. Seviye</option>
+          </select>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 6px;">
+          <button type="button" class="c-btn-secondary" style="justify-content: center; padding: 12px; font-size: 14px; font-weight: 700; border-radius: 12px;" onclick="window.CompanionBooks.closeAddBookModal()">
+            <span>İptal</span>
+          </button>
+          <button type="submit" class="c-btn-primary" style="justify-content: center; gap: 8px; padding: 12px; font-size: 14px; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);">
+            <i data-lucide="plus-circle" style="width: 18px; height: 18px;"></i>
+            <span>Ekle</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
        HIZLI ÖĞRENCİ SEÇİCİ MODALI (OMR EŞLEŞTİRME KURTARMA)
        ========================================================================== -->
   <div id="omr-student-picker-modal" class="c-modal-overlay" style="display: none;" onclick="if(event.target === this) window.CompanionOmr.closeStudentPickerModal();">
@@ -2674,19 +2744,19 @@
   </div>
 
   <!-- QR, Bulut & OMR Analiz Motorları -->
-  <script src="js/supabase-config.js?v=1.0.140"></script>
-  <script src="js/cloud-sync.js?v=1.0.140"></script>
+  <script src="js/supabase-config.js?v=1.0.141"></script>
+  <script src="js/cloud-sync.js?v=1.0.141"></script>
   <script src="js/qrcode.min.js"></script>
   <script src="js/jsqr.js"></script>
-  <script src="js/omr-engine.js?v=1.0.140"></script>
-  <script src="js/companion-omr.js?v=1.0.140"></script>
-  <script src="js/companion-behavior.js?v=1.0.140"></script>
-  <script src="js/companion-homework.js?v=1.0.140"></script>
-  <script src="js/companion-books.js?v=1.0.140"></script>
-  <script src="js/companion-schedule.js?v=1.0.140"></script>
-  <script src="js/companion-reports.js?v=1.0.140"></script>
+  <script src="js/omr-engine.js?v=1.0.141"></script>
+  <script src="js/companion-omr.js?v=1.0.141"></script>
+  <script src="js/companion-behavior.js?v=1.0.141"></script>
+  <script src="js/companion-homework.js?v=1.0.141"></script>
+  <script src="js/companion-books.js?v=1.0.141"></script>
+  <script src="js/companion-schedule.js?v=1.0.141"></script>
+  <script src="js/companion-reports.js?v=1.0.141"></script>
 
   <!-- Çekirdek Kontrolcü -->
-  <script src="js/companion.js?v=1.0.140"></script>
+  <script src="js/companion.js?v=1.0.141"></script>
 </body>
 </html>

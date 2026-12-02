@@ -1,13 +1,12 @@
 {
-  "version": "1.0.140",
-  "releaseDate": "2026-11-26",
+  "version": "1.0.141",
+  "releaseDate": "2026-12-02",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.140 Yayında!",
-  "description": "El Terminali Puan Sıralaması (Eşit Puan Derece Kuralı), Sınav Çoğaltma Sihirbazı ve Haftalık Bülten Performans Düzeltmesi",
+  "title": "Sınıf Asistanı v1.0.141 Yayında!",
+  "description": "Bilgi Yarışması Satır İçi Cevap Vurgulama ve El Terminalinden Barkodla Yeni Kitap Ekleme",
   "features": [
-    "El Terminali Taranan Öğrenci Sıralaması: Okunma Sırası ve Puan Üstünlüğü arasında tek dokunuşla geçiş eklendi; masaüstüyle birebir aynı şekilde eşit puanlı öğrencilere aynı başarı sırası ve madalya verilir.",
-    "Sınav Çoğaltma Sihirbazı: + Yeni Sınav sihirbazına mevcut sınavdan şablon çekme ve isteğe bağlı 'Cevap anahtarını da kopyala' kutucuğu eklendi.",
-    "Haftalık Bülten Davranış & Katılım Şampiyonları: Öğrenci performans puanlarının bültende eksiksiz ve yerel hafta uyumlu şekilde görünmesi sağlandı."
+    "Bilgi Yarışması Satır İçi Geri Bildirim: Seçenek işaretlendiğinde ayrı pencere açılmadan doğru cevap yeşil, yanlış işaretlemede doğru seçenek kırmızı olarak doğrudan seçenekler üzerinde gösterilir ve soru yeni öğrenci seçilene kadar ekranda kalır.",
+    "El Terminalinden Barkodla Yeni Kitap Ekleme: Okutulan kitap barkodu kütüphanede bulunamazsa doğrudan 'Yeni Kitap Ekle' modalı ile kitabın kendi barkodu kaydedilerek kütüphaneye eklenebilir ve masaüstüne anlık eşitlenir."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

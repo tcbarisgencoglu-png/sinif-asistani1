@@ -843,6 +843,7 @@
     lastScannedCode: null,
     lastScanTimestamp: 0,
     currentSmartResult: null,
+    pendingAddBookLendingTarget: null,
 
     // Barkod / QR Vizörünü Aç
     async openBarcodeScanner() {
@@ -923,13 +924,13 @@
 
       const book = this.findBookByBarcodeOrNo(cleanCode);
       if (!book) {
-        if (statusText) {
-          statusText.textContent = `⚠️ Kitap bulunamadı: "${cleanCode}". Tekrar okutun.`;
-        }
-        if (window.Companion && window.Companion.showToast) {
-          window.Companion.showToast(`Kütüphanede eşleşme yok: ${cleanCode}`);
-        }
         if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+        const savedTarget = { ...targetStudent };
+        this.closeBarcodeScanner(true);
+        this.pendingAddBookLendingTarget = savedTarget;
+        setTimeout(() => {
+          this.processScannedBarcode(cleanCode);
+        }, 150);
         return;
       }
 
@@ -1394,30 +1395,39 @@
         const txList = Array.isArray(data.books && data.books.transactions) ? data.books.transactions : [];
 
         if (!book) {
-          // DURUM 3: KİTAP BULUNAMADI
+          // DURUM 3: KİTAP BULUNAMADI -> YENİ KİTAP OLARAK EKLEME SORUSU
           if (titleEl) titleEl.textContent = 'Kitap Bulunamadı';
-          if (subEl) subEl.textContent = `Taranan Kod: ${codeStr}`;
+          if (subEl) subEl.textContent = `Taranan Barkod: ${codeStr}`;
           if (iconEl) {
             iconEl.style.background = '#fef2f2';
             iconEl.innerHTML = `<i data-lucide="alert-triangle" style="width: 20px; height: 20px; color: #ef4444;"></i>`;
           }
 
+          const encodedCode = encodeURIComponent(String(codeStr || '').trim());
+
           bodyEl.innerHTML = `
-            <div class="c-smart-card" style="text-align: center; padding: 24px 16px;">
-              <div style="font-size: 40px; margin-bottom: 8px;">🔍</div>
-              <h4 style="font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">Kütüphanede Eşleşme Yok</h4>
-              <p style="font-size: 12px; color: #64748b; line-height: 1.4; margin-bottom: 16px;">
-                <strong>"${escapeHTML(codeStr)}"</strong> numarası veya barkoduyla kayıtlı bir kitap bulunamadı.
+            <div class="c-smart-card" style="text-align: center; padding: 22px 16px;">
+              <div style="font-size: 38px; margin-bottom: 8px;">📚</div>
+              <h4 style="font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">Bu kitap kütüphanede bulunamadı</h4>
+              <p style="font-size: 13px; color: #475569; line-height: 1.45; margin-bottom: 6px;">
+                Bu kitap kütüphanede bulunamadı, yeni kitap olarak eklemek ister misiniz?
               </p>
-              <div style="display: flex; flex-direction: column; gap: 8px;">
-                <button type="button" class="c-btn-primary" style="justify-content: center; gap: 8px;" onclick="window.CompanionBooks.syncBooksFromDesktop(); window.CompanionBooks.closeResultModal();">
-                  <i data-lucide="refresh-cw" style="width: 16px; height: 16px;"></i>
-                  <span>Masaüstünden Kitapları Eşitle</span>
+              <div style="display: inline-block; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 8px; margin-bottom: 16px;">
+                Barkod: ${escapeHTML(codeStr)}
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin-bottom: 10px;">
+                <button type="button" class="c-btn-secondary" style="justify-content: center; padding: 12px; font-size: 14px; font-weight: 700; border-radius: 12px;" onclick="window.CompanionBooks.pendingAddBookLendingTarget = null; window.CompanionBooks.closeResultModal();">
+                  <span>İptal</span>
                 </button>
-                <button type="button" class="c-btn-secondary" style="justify-content: center;" onclick="window.CompanionBooks.closeResultModal()">
-                  <span>Kapat</span>
+                <button type="button" class="c-btn-primary" style="justify-content: center; gap: 8px; padding: 12px; font-size: 14px; font-weight: 800; border-radius: 12px; background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);" onclick="window.CompanionBooks.openAddBookModal(decodeURIComponent('${encodedCode}'))">
+                  <i data-lucide="plus-circle" style="width: 18px; height: 18px;"></i>
+                  <span>Ekle</span>
                 </button>
               </div>
+              <button type="button" class="c-btn-secondary" style="width: 100%; justify-content: center; gap: 6px; padding: 9px; font-size: 12px; color: #64748b; background: transparent; border: none;" onclick="window.CompanionBooks.pendingAddBookLendingTarget = null; window.CompanionBooks.syncBooksFromDesktop(); window.CompanionBooks.closeResultModal();">
+                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+                <span>Masaüstünden Kitapları Eşitle</span>
+              </button>
             </div>
           `;
 
@@ -1916,6 +1926,132 @@
       if (modal) {
         modal.classList.remove('active');
         setTimeout(() => { modal.style.display = 'none'; }, 200);
+      }
+    },
+
+    // -------------------------------------------------------------------------
+    // EL TERMİNALİNDEN BARKODLU YENİ KİTAP EKLEME
+    // -------------------------------------------------------------------------
+    getNextSuggestedBookNo() {
+      const data = this.getData();
+      const lib = Array.isArray(data.books && data.books.library) ? data.books.library : [];
+      let maxNo = 0;
+      lib.forEach(b => {
+        if (!b || b.isDeleted) return;
+        const n = parseInt(String(b.bookNo || '').trim(), 10);
+        if (!isNaN(n) && n > maxNo) maxNo = n;
+      });
+      return String(maxNo + 1);
+    },
+
+    openAddBookModal(prefillBarcode = '') {
+      const savedTarget = this.pendingAddBookLendingTarget;
+      this.closeResultModal();
+      this.pendingAddBookLendingTarget = savedTarget;
+
+      const modal = document.getElementById('companion-add-book-modal');
+      if (!modal) return;
+
+      const barcodeInput = document.getElementById('c-add-book-barcode');
+      const titleInput = document.getElementById('c-add-book-title');
+      const noInput = document.getElementById('c-add-book-no');
+      const authorInput = document.getElementById('c-add-book-author');
+      const pagesInput = document.getElementById('c-add-book-pages');
+      const levelSelect = document.getElementById('c-add-book-level');
+
+      if (barcodeInput) barcodeInput.value = String(prefillBarcode || '').trim();
+      if (titleInput) titleInput.value = '';
+      if (noInput) noInput.value = this.getNextSuggestedBookNo();
+      if (authorInput) authorInput.value = '';
+      if (pagesInput) pagesInput.value = '';
+      if (levelSelect) levelSelect.value = 'seviye_1';
+
+      modal.style.display = 'flex';
+      requestAnimationFrame(() => modal.classList.add('active'));
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      if (titleInput) setTimeout(() => titleInput.focus(), 180);
+    },
+
+    closeAddBookModal() {
+      this.pendingAddBookLendingTarget = null;
+      const modal = document.getElementById('companion-add-book-modal');
+      if (modal) {
+        modal.classList.remove('active');
+        setTimeout(() => { modal.style.display = 'none'; }, 200);
+      }
+    },
+
+    saveNewBookFromModal() {
+      const barcodeInput = document.getElementById('c-add-book-barcode');
+      const titleInput = document.getElementById('c-add-book-title');
+      const noInput = document.getElementById('c-add-book-no');
+      const authorInput = document.getElementById('c-add-book-author');
+      const pagesInput = document.getElementById('c-add-book-pages');
+      const levelSelect = document.getElementById('c-add-book-level');
+
+      const barcode = barcodeInput ? barcodeInput.value.trim() : '';
+      const title = titleInput ? titleInput.value.trim() : '';
+      const bookNo = noInput ? noInput.value.trim() : '';
+      const author = authorInput ? authorInput.value.trim() : '';
+      const pages = pagesInput ? (parseInt(pagesInput.value, 10) || 0) : 0;
+      const level = levelSelect ? levelSelect.value : 'seviye_1';
+
+      if (!title) {
+        if (window.Companion && window.Companion.showToast) {
+          window.Companion.showToast('Lütfen kitap adını girin.');
+        }
+        if (titleInput) titleInput.focus();
+        return;
+      }
+
+      const data = this.getData();
+      if (!data.books) data.books = { library: [], transactions: [] };
+      if (!Array.isArray(data.books.library)) data.books.library = [];
+
+      if (barcode) {
+        const dup = data.books.library.find(b => !b.isDeleted && b.barcode && String(b.barcode).trim().toLowerCase() === barcode.toLowerCase());
+        if (dup) {
+          if (window.Companion && window.Companion.showToast) {
+            window.Companion.showToast(`Bu barkod zaten "${dup.title}" kitabına kayıtlı.`);
+          }
+          return;
+        }
+      }
+
+      const newBook = {
+        id: 'book_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+        title,
+        author: author || 'Bilinmiyor',
+        pages,
+        bookNo: bookNo || this.getNextSuggestedBookNo(),
+        barcode,
+        level: level || 'seviye_1',
+        createdAt: new Date().toISOString()
+      };
+
+      data.books.library.push(newBook);
+      this.saveData(data);
+
+      if (window.CloudSync && typeof window.CloudSync.pushLiveBookAdded === 'function') {
+        window.CloudSync.pushLiveBookAdded(newBook);
+      }
+
+      if (window.Companion && window.Companion.showToast) {
+        window.Companion.showToast(`✅ "${title}" kütüphaneye eklendi.`);
+      }
+
+      const pendingTarget = this.pendingAddBookLendingTarget;
+      this.closeAddBookModal();
+      this.renderGrid();
+
+      if (pendingTarget) {
+        setTimeout(() => {
+          this.openLendingConfirmModal(pendingTarget, newBook);
+        }, 220);
+      } else {
+        setTimeout(() => {
+          this.processScannedBarcode(newBook.barcode || newBook.bookNo || newBook.id);
+        }, 220);
       }
     },
 

@@ -1725,6 +1725,30 @@
       this.scheduleDebouncedMasterPush();
     },
 
+    // 1f. Telefondan Anlık Yeni Kitap Ekleme Gönder
+    async pushLiveBookAdded(book) {
+      if (!this.syncCode || !book) return;
+
+      const payload = {
+        type: 'book_added',
+        source: 'terminal',
+        book: {
+          id: String(book.id || ('book_' + Date.now())),
+          title: String(book.title || '').trim(),
+          author: String(book.author || 'Bilinmiyor').trim(),
+          pages: parseInt(book.pages, 10) || 0,
+          bookNo: String(book.bookNo || '').trim(),
+          barcode: String(book.barcode || '').trim(),
+          level: book.level || 'seviye_1',
+          createdAt: book.createdAt || new Date().toISOString()
+        },
+        timestamp: new Date().toISOString()
+      };
+
+      this.pushLiveEvent('book_added', payload);
+      this.scheduleDebouncedMasterPush();
+    },
+
     // 2. Telefondan Anlık Canlı Optik Sınav Sonucu Gönder
     async pushLiveOmr(examId, examName, studentId, studentName, scanResult) {
       if (!this.syncCode || !examId) return;
@@ -2566,6 +2590,46 @@
         document.dispatchEvent(new CustomEvent('stateChanged'));
         if (typeof window.renderDashboard === 'function') window.renderDashboard();
         if (typeof window.renderBooksTab === 'function') window.renderBooksTab();
+      }
+
+      // 1f. CANLI YENİ KİTAP EKLEME ENTEGRASYONU (El Terminalinden)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'book_added' && payload.book) {
+        if (!window.stateManager.state.books) {
+          window.stateManager.state.books = { library: [], transactions: [] };
+        }
+        if (!Array.isArray(window.stateManager.state.books.library)) {
+          window.stateManager.state.books.library = [];
+        }
+
+        const lib = window.stateManager.state.books.library;
+        const incoming = payload.book;
+        const incomingBarcode = String(incoming.barcode || '').trim().toLowerCase();
+        const existing = lib.find(b =>
+          !b.isDeleted && (
+            String(b.id) === String(incoming.id) ||
+            (incomingBarcode && b.barcode && String(b.barcode).trim().toLowerCase() === incomingBarcode)
+          )
+        );
+
+        if (!existing) {
+          lib.push({
+            id: incoming.id || ('book_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)),
+            title: incoming.title || 'Yeni Kitap',
+            author: incoming.author || 'Bilinmiyor',
+            pages: parseInt(incoming.pages, 10) || 0,
+            bookNo: incoming.bookNo || '',
+            barcode: incoming.barcode || '',
+            level: incoming.level || 'seviye_1',
+            createdAt: incoming.createdAt || new Date().toISOString()
+          });
+          window.stateManager.saveState('El Terminalinden Yeni Kitap Eklendi');
+          this.playDesktopLiveChime();
+          if (window.showToast) {
+            window.showToast(`📚 El Terminalinden Yeni Kitap Eklendi: ${incoming.title}`, 'success');
+          }
+          document.dispatchEvent(new CustomEvent('stateChanged'));
+          if (typeof window.renderBooksTab === 'function') window.renderBooksTab();
+        }
       }
 
       // 2. CANLI OPTİK SINAV SONUCU ENTEGRASYONU

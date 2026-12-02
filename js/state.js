@@ -4945,6 +4945,7 @@ class StateManager {
       author: bookData.author || 'Bilinmiyor',
       pages: parseInt(bookData.pages) || 0,
       bookNo: bookData.bookNo || '',
+      barcode: bookData.barcode ? String(bookData.barcode).trim() : '',
       level: bookData.level || 'seviye_1',
       createdAt: new Date().toISOString()
     };
@@ -4960,6 +4961,7 @@ class StateManager {
       if (bookData.author !== undefined) book.author = bookData.author.trim();
       if (bookData.pages !== undefined) book.pages = parseInt(bookData.pages) || 0;
       if (bookData.bookNo !== undefined) book.bookNo = String(bookData.bookNo).trim();
+      if (bookData.barcode !== undefined) book.barcode = String(bookData.barcode).trim();
       if (bookData.level !== undefined) book.level = bookData.level || 'seviye_1';
       this.saveState();
       return book;
