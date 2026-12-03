@@ -3315,6 +3315,17 @@ class StateManager {
     if (!primary.scheduleTimes && secondary.scheduleTimes) primary.scheduleTimes = secondary.scheduleTimes;
     if (!primary.dutyRoster && secondary.dutyRoster) primary.dutyRoster = secondary.dutyRoster;
 
+    // Öğretmen Ajandası kısayolları ve notları birleştir
+    const scMap = new Map();
+    (secondary.agendaShortcuts || []).forEach(s => { if (s && s.id) scMap.set(String(s.id), s); });
+    (primary.agendaShortcuts || []).forEach(s => { if (s && s.id) scMap.set(String(s.id), s); });
+    primary.agendaShortcuts = Array.from(scMap.values());
+
+    const noteMap = new Map();
+    (secondary.agendaNotes || []).forEach(n => { if (n && n.id) noteMap.set(String(n.id), n); });
+    (primary.agendaNotes || []).forEach(n => { if (n && n.id) noteMap.set(String(n.id), n); });
+    primary.agendaNotes = Array.from(noteMap.values());
+
     reconcileHomeworkStateObject(primary);
     primary._updatedAt = Math.max(Number(primary._updatedAt || 0), Number(secondary._updatedAt || 0), Date.now());
     return primary;
@@ -3862,7 +3873,9 @@ class StateManager {
       seatingPlans: parsed.seatingPlans || {},
       contributions: parsed.contributions || [],
       classLeaders: parsed.classLeaders || {},
-      whatsappGroupLink: parsed.whatsappGroupLink || ''
+      whatsappGroupLink: parsed.whatsappGroupLink || '',
+      agendaShortcuts: Array.isArray(parsed.agendaShortcuts) ? parsed.agendaShortcuts : [],
+      agendaNotes: Array.isArray(parsed.agendaNotes) ? parsed.agendaNotes : []
     };
 
     // Sınav ve performans hafta kodlarını ('W6', 'W4' vb.) standart ISO hafta formatına ('2026-W43' vb.) dönüştür
@@ -6387,6 +6400,100 @@ class StateManager {
     const event = new CustomEvent('stateChanged');
     document.dispatchEvent(event);
     return true;
+  }
+
+  // Öğretmen Ajandası Kısayolları (Hafif referanslar - bulut kotasına dost)
+  getAgendaShortcuts() {
+    if (!this.state) return [];
+    if (!Array.isArray(this.state.agendaShortcuts)) {
+      this.state.agendaShortcuts = [];
+    }
+    return this.state.agendaShortcuts;
+  }
+
+  addAgendaShortcut(shortcut) {
+    if (!this.state) return null;
+    if (!Array.isArray(this.state.agendaShortcuts)) {
+      this.state.agendaShortcuts = [];
+    }
+    const item = {
+      id: shortcut.id || ('sc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+      type: shortcut.type || 'tab', // 'notebook' | 'textbook' | 'plan' | 'document' | 'book' | 'tool' | 'url'
+      targetId: shortcut.targetId || '',
+      title: String(shortcut.title || '').trim(),
+      subtitle: String(shortcut.subtitle || '').trim(),
+      url: shortcut.url ? String(shortcut.url).trim() : '',
+      color: shortcut.color || '#6366f1',
+      icon: shortcut.icon || 'bookmark',
+      createdAt: Date.now()
+    };
+    this.state.agendaShortcuts.push(item);
+    this.saveState();
+    document.dispatchEvent(new CustomEvent('stateChanged'));
+    return item;
+  }
+
+  removeAgendaShortcut(shortcutId) {
+    if (!this.state || !Array.isArray(this.state.agendaShortcuts)) return false;
+    const before = this.state.agendaShortcuts.length;
+    this.state.agendaShortcuts = this.state.agendaShortcuts.filter(s => String(s.id) !== String(shortcutId));
+    if (this.state.agendaShortcuts.length !== before) {
+      this.saveState();
+      document.dispatchEvent(new CustomEvent('stateChanged'));
+      return true;
+    }
+    return false;
+  }
+
+  // Öğretmen Ajandası Kişisel Notlar / Yapılacaklar
+  getAgendaNotes() {
+    if (!this.state) return [];
+    if (!Array.isArray(this.state.agendaNotes)) {
+      this.state.agendaNotes = [];
+    }
+    return this.state.agendaNotes;
+  }
+
+  addAgendaNote(text, priority = 'normal') {
+    const clean = String(text || '').trim();
+    if (!clean || !this.state) return null;
+    if (!Array.isArray(this.state.agendaNotes)) {
+      this.state.agendaNotes = [];
+    }
+    const note = {
+      id: 'note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      text: clean,
+      done: false,
+      priority: priority || 'normal',
+      createdAt: Date.now()
+    };
+    this.state.agendaNotes.unshift(note);
+    this.saveState();
+    document.dispatchEvent(new CustomEvent('stateChanged'));
+    return note;
+  }
+
+  toggleAgendaNote(noteId) {
+    if (!this.state || !Array.isArray(this.state.agendaNotes)) return false;
+    const note = this.state.agendaNotes.find(n => String(n.id) === String(noteId));
+    if (!note) return false;
+    note.done = !note.done;
+    note.updatedAt = Date.now();
+    this.saveState();
+    document.dispatchEvent(new CustomEvent('stateChanged'));
+    return true;
+  }
+
+  deleteAgendaNote(noteId) {
+    if (!this.state || !Array.isArray(this.state.agendaNotes)) return false;
+    const before = this.state.agendaNotes.length;
+    this.state.agendaNotes = this.state.agendaNotes.filter(n => String(n.id) !== String(noteId));
+    if (this.state.agendaNotes.length !== before) {
+      this.saveState();
+      document.dispatchEvent(new CustomEvent('stateChanged'));
+      return true;
+    }
+    return false;
   }
 
   getTextbookPosition(pdfId, pdfName = '') {

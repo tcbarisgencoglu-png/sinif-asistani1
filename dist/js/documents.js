@@ -1308,6 +1308,17 @@
   // Global erişim
   window.setupDocuments = setupDocuments;
   window.renderDocumentsList = renderDocumentsList;
+  window.openDocumentById = (docId) => {
+    const docs = window.stateManager && typeof window.stateManager.getDocuments === 'function'
+      ? window.stateManager.getDocuments()
+      : ((window.stateManager && window.stateManager.loadState().documents) || []);
+    const doc = docs.find(d => String(d.id) === String(docId));
+    if (doc) {
+      openDocumentViewer(doc);
+      return true;
+    }
+    return false;
+  };
   window.saveDocumentFileToIndexedDB = saveDocumentFile;
   window.getDocumentFileFromIndexedDB = getDocumentFile;
   window.deleteDocumentFileFromIndexedDB = deleteDocumentFile;

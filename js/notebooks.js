@@ -3956,6 +3956,45 @@
     }
   };
 
+  // Öğretmen Ajandası kısayol köprüleri
+  window.openNotebookById = (notebookId) => {
+    if (typeof window.switchTab === 'function') window.switchTab('notebooks');
+    const btnNb = document.getElementById('tab-btn-materials-notebooks');
+    if (btnNb) btnNb.click();
+    if (!notebookGrid) init();
+    const notebooks = window.stateManager ? window.stateManager.getNotebooks() : [];
+    const notebook = notebooks.find(nb => String(nb.id) === String(notebookId));
+    if (notebook) {
+      currentNotebookId = notebook.id;
+      if (notebookGrid) notebookGrid.style.display = 'none';
+      const detailView = document.getElementById('notebook-detail-view');
+      if (detailView) detailView.style.display = 'block';
+      renderTopicList(notebook);
+      return true;
+    }
+    return false;
+  };
+
+  window.getTextbooksListForAgenda = async () => {
+    try {
+      const pdfs = await getAllPDFs();
+      return (pdfs || []).map(p => ({ id: p.id, name: p.name || 'Ders Kitabı', size: p.size || 0 }));
+    } catch (e) {
+      return [];
+    }
+  };
+
+  window.openTextbookById = async (pdfId) => {
+    if (typeof window.switchTab === 'function') window.switchTab('notebooks');
+    const btnTb = document.getElementById('tab-btn-materials-textbooks');
+    if (btnTb) btnTb.click();
+    await renderTextbooksList();
+    setTimeout(() => {
+      const openBtn = document.querySelector(`.btn-open-pdf[data-id="${CSS.escape(String(pdfId))}"]`);
+      if (openBtn) openBtn.click();
+    }, 120);
+  };
+
   // Safe startup on DOM ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

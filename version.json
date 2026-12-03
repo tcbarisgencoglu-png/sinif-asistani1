@@ -1,12 +1,13 @@
 {
-  "version": "1.0.141",
-  "releaseDate": "2026-12-02",
+  "version": "1.0.142",
+  "releaseDate": "2026-12-03",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.141 Yayında!",
-  "description": "Bilgi Yarışması Satır İçi Cevap Vurgulama ve El Terminalinden Barkodla Yeni Kitap Ekleme",
+  "title": "Sınıf Asistanı v1.0.142 Yayında!",
+  "description": "Öğretmen Ajandası: Günlük Dersler & Kazanımlar, Uyarılar, Öğrenci Görevleri, Başarı Tablosu, Kısayollar ve Öğretmen Notları",
   "features": [
-    "Bilgi Yarışması Satır İçi Geri Bildirim: Seçenek işaretlendiğinde ayrı pencere açılmadan doğru cevap yeşil, yanlış işaretlemede doğru seçenek kırmızı olarak doğrudan seçenekler üzerinde gösterilir ve soru yeni öğrenci seçilene kadar ekranda kalır.",
-    "El Terminalinden Barkodla Yeni Kitap Ekleme: Okutulan kitap barkodu kütüphanede bulunamazsa doğrudan 'Yeni Kitap Ekle' modalı ile kitabın kendi barkodu kaydedilerek kütüphaneye eklenebilir ve masaüstüne anlık eşitlenir."
+    "Öğretmen Ajandası Sekmesi: Performans sayfasındaki Genel Performans sekmesi, öğretmenin sınıfına dair tüm günlük bilgileri tek ekranda yönetebileceği Öğretmen Ajandası kokpitine dönüştürüldü.",
+    "Canlı Ders, Yoklama ve Hızlı Öğrenci Arama: Üst bantta aktif ders/teneffüs geri sayımı, günün yoklama özeti ve tek tıkla öğrenci detayına ulaşan hızlı arama yer alır.",
+    "Günlük Dersler & Kazanımlar, Uyarılar, Görevler, Başarı Tablosu, Kısayollarım ve Kişisel Notlar tek ekranda toplandı."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

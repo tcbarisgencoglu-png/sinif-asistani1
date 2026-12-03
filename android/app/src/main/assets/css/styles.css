@@ -9783,3 +9783,894 @@ body.dark-mode .board-student-card.is-correct {
 }
 
 
+
+/* =========================================================
+   ÖĞRETMEN AJANDASI (TEACHER AGENDA DASHBOARD)
+   ========================================================= */
+.agenda-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-bottom: 2rem;
+}
+
+/* Üst Karşılama & Canlı Ders Şeridi */
+.agenda-hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg);
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.06));
+  border: 1px solid rgba(99, 102, 241, 0.22);
+}
+
+.agenda-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.agenda-date-block {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.agenda-date-day {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.agenda-week-pill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(99, 102, 241, 0.14);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+.agenda-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.agenda-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.agenda-live-status.is-live .agenda-live-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+}
+
+.agenda-live-status.is-break .agenda-live-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.22);
+}
+
+.agenda-hero-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.agenda-attendance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.agenda-attendance-pill:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.agenda-attendance-pill.has-absent {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+  color: #d97706;
+}
+
+.agenda-attendance-pill.all-present {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+}
+
+.agenda-quick-search-wrap {
+  position: relative;
+  min-width: 230px;
+}
+
+.agenda-quick-search-icon {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.agenda-quick-search-input {
+  padding-left: 2.15rem !important;
+  height: 38px;
+  font-size: 0.85rem;
+  border-radius: var(--radius-md);
+}
+
+.agenda-student-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  min-width: 270px;
+  max-height: 290px;
+  overflow-y: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+  z-index: 120;
+  padding: 0.35rem;
+}
+
+.agenda-student-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.agenda-student-opt:hover {
+  background: rgba(99, 102, 241, 0.12);
+}
+
+.agenda-student-opt-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(99, 102, 241, 0.16);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 2 Sütunlu Bento Grid */
+.agenda-bento-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.agenda-col-main,
+.agenda-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.agenda-card {
+  padding: 1.2rem 1.3rem;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.agenda-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.agenda-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.agenda-card-title h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.agenda-card-sub {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  display: block;
+}
+
+.agenda-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agenda-card-icon i,
+.agenda-card-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.agenda-card-icon.indigo { background: rgba(99, 102, 241, 0.14); color: #6366f1; }
+.agenda-card-icon.emerald { background: rgba(16, 185, 129, 0.14); color: #10b981; }
+.agenda-card-icon.amber { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+.agenda-card-icon.rose { background: rgba(244, 63, 94, 0.14); color: #e11d48; }
+.agenda-card-icon.violet { background: rgba(139, 92, 246, 0.14); color: #7c3aed; }
+.agenda-card-icon.sky { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+
+/* 1. Dersler ve Kazanımlar */
+.agenda-day-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.agenda-today-btn {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  height: 28px;
+}
+
+.agenda-lessons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.agenda-lesson-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--lesson-color, var(--primary));
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.agenda-lesson-row.is-current {
+  background: rgba(99, 102, 241, 0.1);
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.14);
+}
+
+.agenda-lesson-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+}
+
+.agenda-lesson-period {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--lesson-color, var(--primary));
+  text-transform: uppercase;
+}
+
+.agenda-lesson-hours {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.agenda-lesson-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.agenda-lesson-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.agenda-lesson-name {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.agenda-lesson-unit {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.14);
+  padding: 0.12rem 0.5rem;
+  border-radius: 6px;
+}
+
+.agenda-lesson-outcomes {
+  margin: 0.15rem 0 0 0;
+  padding-left: 1rem;
+  font-size: 0.81rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.agenda-lesson-outcomes li {
+  margin-bottom: 0.2rem;
+}
+
+.agenda-lesson-empty-outcome {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* 2. Kısayollarım */
+.agenda-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 0.75rem;
+}
+
+.agenda-shortcut-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  text-align: left;
+  overflow: hidden;
+}
+
+.agenda-shortcut-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: var(--sc-color, #6366f1);
+}
+
+.agenda-shortcut-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sc-color, #6366f1);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
+}
+
+.agenda-sc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.agenda-sc-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: var(--sc-color, #6366f1);
+}
+
+.agenda-sc-icon svg,
+.agenda-sc-icon i {
+  width: 16px;
+  height: 16px;
+}
+
+.agenda-sc-del {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 6px;
+  opacity: 0.55;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+
+.agenda-shortcut-card:hover .agenda-sc-del {
+  opacity: 1;
+}
+
+.agenda-sc-del:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.agenda-sc-title {
+  font-size: 0.87rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.agenda-sc-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-color-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.agenda-color-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.agenda-color-dot.active {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 2px var(--bg-secondary), 0 0 0 4px var(--text-primary);
+}
+
+/* 3. Başarı Tablosu */
+.agenda-pill-group {
+  display: inline-flex;
+  background: rgba(148, 163, 184, 0.12);
+  padding: 3px;
+  border-radius: 9px;
+  gap: 2px;
+}
+
+.agenda-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.28rem 0.65rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.agenda-pill-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.agenda-lb-tabs {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.agenda-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.79rem;
+  font-weight: 700;
+  padding: 0.38rem 0.72rem;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.agenda-cat-btn svg,
+.agenda-cat-btn i {
+  width: 14px;
+  height: 14px;
+}
+
+.agenda-cat-btn.active {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+}
+
+.agenda-lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.agenda-lb-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: rgba(148, 163, 184, 0.04);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.agenda-lb-row:hover {
+  background: rgba(99, 102, 241, 0.08);
+  transform: translateX(2px);
+}
+
+.agenda-lb-rank {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.agenda-lb-rank.r1 { background: linear-gradient(135deg, #fbbf24, #d97706); color: #fff; }
+.agenda-lb-rank.r2 { background: linear-gradient(135deg, #cbd5e1, #64748b); color: #fff; }
+.agenda-lb-rank.r3 { background: linear-gradient(135deg, #f59e0b, #b45309); color: #fff; }
+
+.agenda-lb-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agenda-lb-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.agenda-lb-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-lb-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.agenda-lb-value {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--primary);
+  background: rgba(99, 102, 241, 0.1);
+  padding: 0.22rem 0.65rem;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+/* 4. Uyarılar */
+.agenda-alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.agenda-alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.agenda-alert-item:hover {
+  transform: translateX(2px);
+}
+
+.agenda-alert-item.severity-danger {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.agenda-alert-item.severity-warning {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.agenda-alert-item.severity-info {
+  background: rgba(14, 165, 233, 0.08);
+  border-color: rgba(14, 165, 233, 0.26);
+}
+
+.agenda-alert-badge {
+  font-size: 1rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.agenda-alert-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.agenda-alert-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.agenda-alert-desc {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+/* 5. Öğrenci Görevleri (Başkan, Yardımcı, Nöbetçi) */
+.agenda-roles-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.agenda-roles-sublabel {
+  font-size: 0.73rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.agenda-leaders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.agenda-role-card {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  background: rgba(139, 92, 246, 0.06);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.agenda-role-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.agenda-role-card.duty {
+  background: rgba(14, 165, 233, 0.07);
+}
+
+.agenda-role-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(139, 92, 246, 0.18);
+  color: #7c3aed;
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agenda-role-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.agenda-role-tag {
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: var(--primary);
+  display: block;
+}
+
+.agenda-role-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+/* 6. Öğretmen Notları */
+.agenda-note-form {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.agenda-note-form .form-control {
+  height: 36px;
+  font-size: 0.84rem;
+}
+
+.agenda-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.agenda-note-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.52rem 0.65rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: rgba(148, 163, 184, 0.04);
+}
+
+.agenda-note-item.is-done {
+  opacity: 0.6;
+}
+
+.agenda-note-item.is-done .agenda-note-text {
+  text-decoration: line-through;
+}
+
+.agenda-note-check {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.agenda-note-text {
+  flex: 1;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.agenda-note-del {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 6px;
+}
+
+.agenda-note-del:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* Boş Durum */
+.agenda-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.45rem;
+  padding: 1.5rem 1rem;
+  border-radius: 11px;
+  border: 1px dashed var(--border-color);
+  color: var(--text-muted);
+  font-size: 0.83rem;
+}
+
+/* Responsive */
+@media (max-width: 1120px) {
+  .agenda-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .agenda-hero-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .agenda-hero-right {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .agenda-quick-search-wrap {
+    width: 100%;
+  }
+  .agenda-leaders-grid {
+    grid-template-columns: 1fr;
+  }
+  .agenda-lesson-row {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+}

@@ -60,6 +60,9 @@ function getDayInWeek(year, week, dayIndex) {
 
 function setupDashboardTab(showToast) {
   toastCallback = showToast;
+  if (typeof window.setupTeacherAgenda === 'function') {
+    window.setupTeacherAgenda(showToast);
+  }
 
   // DOM Elemanları Seçimi
   dashStudentsContainer = document.getElementById('dash-students-container');
@@ -1141,14 +1144,20 @@ function renderDashboardHeaderActions() {
 }
 
 function renderDashboardGeneral() {
+  // Header butonlarını ayarla
+  renderDashboardHeaderActions();
+
+  // Öğretmen Ajandası aktifse yeni ajanda arayüzünü çiz
+  if (typeof window.renderTeacherAgenda === 'function' && document.getElementById('teacher-agenda-root')) {
+    window.renderTeacherAgenda();
+    return;
+  }
+
   const state = stateManager.loadState();
   const query = searchDashStudent ? searchDashStudent.value.toLowerCase().trim() : '';
   const genderFilter = filterDashGender ? filterDashGender.value : 'all';
   const selectBranch = document.getElementById('dash-select-branch');
   const branchFilter = selectBranch ? selectBranch.value : 'all';
-  
-  // Header butonlarını ayarla
-  renderDashboardHeaderActions();
 
   if (!dashStudentsContainer) return;
   dashStudentsContainer.innerHTML = '';
@@ -3607,7 +3616,7 @@ function updateFlowContent(syncWithRealTime = true) {
         const releases = await response.json();
         if (Array.isArray(releases) && releases.length > 0) {
           const latestRelease = releases[0];
-          const tagName = latestRelease.tag_name || 'v1.0.141';
+          const tagName = latestRelease.tag_name || 'v1.0.142';
           
           const badge = document.getElementById('download-app-version-badge');
           if (badge) badge.textContent = `${tagName} (En Son)`;

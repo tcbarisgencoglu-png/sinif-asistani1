@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sinif-asistani-cache-v1.0.141';
+const CACHE_NAME = 'sinif-asistani-cache-v1.0.142';
 const ASSETS = [
   './index.html',
   './manifest.json',
@@ -9,6 +9,7 @@ const ASSETS = [
   './js/books.js',
   './js/homework.js',
   './js/weekly.js',
+  './js/agenda.js',
   './js/dashboard.js',
   './js/timer.js',
   './js/quick-caller.js',

@@ -219,7 +219,7 @@
           <div>
             <strong>1. Gösterge Paneli Görünümleri ve Hızlı Puan Verme:</strong>
             <ul>
-              <li>Üstteki alt sekmelerden <strong>Genel Performans</strong> (dönem toplamı), <strong>Haftalık Performans</strong> (etkin hafta) ve <strong>Aylık Performans</strong> arasında geçiş yapabilirsiniz.</li>
+              <li>Üstteki alt sekmelerden <strong>Öğretmen Ajandası</strong> (günün dersleri ve kazanımları, uyarılar, başkan/nöbetçi görevleri, başarı tablosu, kısayollar ve notlar), <strong>Haftalık Performans</strong> (etkin hafta) ve <strong>Aylık Performans</strong> arasında geçiş yapabilirsiniz.</li>
               <li>Bir öğrenci kartına tıkladığınızda açılan panelden tanımlı olumlu (<code>+</code>) veya geliştirilmeli (<code>-</code>) davranış butonlarına basarak anında puan verebilirsiniz.</li>
               <li>Birden fazla öğrenciyi seçip aynı anda <strong>Toplu Puan</strong> verebilirsiniz (örneğin sessiz çalışan gruba veya tüm sınıfa +5 puan).</li>
               <li>Öğrenci detay kartında öğrencinin <em>haftalık gelişim grafiği, tarihli davranış günlüğü, ödev/kitap geçmişi</em> ve <em>tek tıkla veli özet metni</em> bulunur.</li>

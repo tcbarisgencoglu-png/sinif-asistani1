@@ -4259,5 +4259,29 @@ Yanıtını YALNIZCA geçerli ve hatasız bir JSON objesi formatında ver. Kesin
   window.showPlanDetail = showPlanDetail;
   window.openPlansView = openPlansView;
   window.normalizePlanSchedule = normalizePlanSchedule;
+  window.getAgendaPlanOutcomesForWeek = (weekCode) => {
+    const plans = (window.stateManager && window.stateManager.getPlans) ? window.stateManager.getPlans() : [];
+    const results = [];
+    plans.forEach(plan => {
+      try {
+        normalizePlanSchedule(plan);
+        const schedule = plan.weeklySchedule || plan.weeks || [];
+        const matchResult = findWeekForSchedule(schedule, weekCode, plan, plans);
+        const weekItem = matchResult && matchResult.weekItem;
+        if (weekItem) {
+          const outcomes = (weekItem.learningOutcomes || []).map(o => formatOutcomeDisplay(o, weekItem)).filter(Boolean);
+          results.push({
+            planId: plan.id,
+            courseName: plan.courseName || plan.title || 'Ders',
+            unit: weekItem.unit || weekItem.theme || '',
+            topics: weekItem.topics || '',
+            outcomes,
+            isCompleted: !!(weekItem.isCompleted || weekItem.completed)
+          });
+        }
+      } catch (e) {}
+    });
+    return results;
+  };
 
 })();
