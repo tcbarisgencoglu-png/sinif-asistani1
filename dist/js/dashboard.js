@@ -98,6 +98,75 @@ function setupDashboardTab(showToast) {
     });
   }
 
+  // Performans Sekmesi Açılır Hızlı Menü Paleti
+  const quickMenuWrap = document.getElementById('dash-quick-menu-wrap');
+  const quickMenuToggle = document.getElementById('btn-dash-quick-menu-toggle');
+  const quickMenuPalette = document.getElementById('dash-quick-menu-palette');
+
+  const closeQuickMenuPalette = () => {
+    if (quickMenuWrap) quickMenuWrap.classList.remove('open');
+    if (quickMenuToggle) quickMenuToggle.setAttribute('aria-expanded', 'false');
+  };
+
+  const syncQuickMenuFullscreenLabel = () => {
+    const lbl = document.getElementById('dash-qm-fullscreen-label');
+    if (lbl) lbl.textContent = document.fullscreenElement ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+  };
+
+  if (quickMenuToggle && quickMenuWrap) {
+    quickMenuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !quickMenuWrap.classList.contains('open');
+      quickMenuWrap.classList.toggle('open', willOpen);
+      quickMenuToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        syncQuickMenuFullscreenLabel();
+        if (window.safeCreateIcons) window.safeCreateIcons();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (quickMenuWrap.classList.contains('open') && !e.target.closest('#dash-quick-menu-wrap')) {
+        closeQuickMenuPalette();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && quickMenuWrap.classList.contains('open')) {
+        closeQuickMenuPalette();
+      }
+    });
+  }
+
+  if (quickMenuPalette) {
+    quickMenuPalette.querySelectorAll('[data-qm-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const action = btn.getAttribute('data-qm-action');
+        closeQuickMenuPalette();
+
+        // Önce mevcut header butonlarının oluştuğundan emin ol
+        renderDashboardHeaderActions();
+
+        const targetMap = {
+          'timer': 'btn-dash-timer',
+          'quick-puan': 'btn-dash-quick-puan',
+          'caller': 'btn-dash-caller',
+          'flow': 'btn-dash-flow',
+          'attendance': 'btn-dash-attendance',
+          'reminder': 'btn-dash-reminder',
+          'no-minus-dojo': 'btn-dash-no-minus-dojo',
+          'fullscreen': 'btn-dash-fullscreen-toggle'
+        };
+        const targetId = targetMap[action];
+        const targetEl = targetId ? document.getElementById(targetId) : null;
+        if (targetEl) {
+          targetEl.click();
+        }
+      });
+    });
+  }
+
   dashTabButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       activeSubTab = btn.getAttribute('data-dash-tab');
@@ -3616,7 +3685,7 @@ function updateFlowContent(syncWithRealTime = true) {
         const releases = await response.json();
         if (Array.isArray(releases) && releases.length > 0) {
           const latestRelease = releases[0];
-          const tagName = latestRelease.tag_name || 'v1.0.143';
+          const tagName = latestRelease.tag_name || 'v1.0.144';
           
           const badge = document.getElementById('download-app-version-badge');
           if (badge) badge.textContent = `${tagName} (En Son)`;

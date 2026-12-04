@@ -434,6 +434,7 @@
     const btnMaterialsTextbooks = document.getElementById('tab-btn-materials-textbooks');
     const sectionMaterialsNotebooks = document.getElementById('materials-notebooks-section');
     const sectionMaterialsTextbooks = document.getElementById('materials-textbooks-section');
+    const topNotebooksActions = document.getElementById('materials-notebooks-top-actions');
 
     if (btnMaterialsNotebooks && btnMaterialsTextbooks) {
       btnMaterialsNotebooks.addEventListener('click', () => {
@@ -441,6 +442,7 @@
         btnMaterialsTextbooks.classList.remove('active');
         if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = 'block';
         if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = 'none';
+        if (topNotebooksActions) topNotebooksActions.style.display = 'flex';
         
         window.renderNotebooks();
       });
@@ -450,9 +452,67 @@
         btnMaterialsTextbooks.classList.add('active');
         if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = 'none';
         if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = 'block';
+        if (topNotebooksActions) topNotebooksActions.style.display = 'none';
         
         renderTextbooksList();
       });
+    }
+
+    // Taşınabilir Defter Araç Paleti (Fare + Dokunmatik Sürükleme & Daraltma)
+    const nbPalette = document.getElementById('notebook-floating-palette');
+    const nbHandle = document.getElementById('notebook-palette-handle');
+    const nbCollapseBtn = document.getElementById('btn-notebook-palette-collapse');
+
+    if (nbCollapseBtn && nbPalette) {
+      nbCollapseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        nbPalette.classList.toggle('collapsed');
+      });
+    }
+
+    if (nbPalette && nbHandle) {
+      let nbDragging = false;
+      let nbStartX = 0, nbStartY = 0;
+      let nbStartLeft = 0, nbStartTop = 0;
+
+      nbHandle.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('#btn-notebook-palette-collapse')) return;
+        e.preventDefault();
+        nbDragging = true;
+        nbHandle.style.cursor = 'grabbing';
+        try { nbHandle.setPointerCapture(e.pointerId); } catch (err) {}
+
+        const rect = nbPalette.getBoundingClientRect();
+        nbStartLeft = rect.left;
+        nbStartTop = rect.top;
+        nbStartX = e.clientX;
+        nbStartY = e.clientY;
+
+        nbPalette.style.right = 'auto';
+        nbPalette.style.left = nbStartLeft + 'px';
+        nbPalette.style.top = nbStartTop + 'px';
+      });
+
+      nbHandle.addEventListener('pointermove', (e) => {
+        if (!nbDragging) return;
+        e.preventDefault();
+        const rect = nbPalette.getBoundingClientRect();
+        const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+        const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+        const nextLeft = Math.max(8, Math.min(maxLeft, nbStartLeft + (e.clientX - nbStartX)));
+        const nextTop = Math.max(8, Math.min(maxTop, nbStartTop + (e.clientY - nbStartY)));
+        nbPalette.style.left = Math.round(nextLeft) + 'px';
+        nbPalette.style.top = Math.round(nextTop) + 'px';
+      });
+
+      const stopNbDrag = (e) => {
+        if (!nbDragging) return;
+        nbDragging = false;
+        nbHandle.style.cursor = 'grab';
+        try { if (e && e.pointerId !== undefined) nbHandle.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+      nbHandle.addEventListener('pointerup', stopNbDrag);
+      nbHandle.addEventListener('pointercancel', stopNbDrag);
     }
 
     const btnUploadPdfTrigger = document.getElementById('btn-upload-pdf-trigger');
@@ -3798,9 +3858,9 @@
               <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
             </button>
           </div>
-          <div class="book-cover-container" style="position: relative; width: 100px; height: 130px; margin-bottom: 0.5rem; border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color);">
+          <div class="book-cover-container" style="position: relative; width: ${pdf.cover ? '114px' : '100px'}; height: ${pdf.cover ? '152px' : '130px'}; margin-bottom: ${pdf.cover ? '0.25rem' : '0.5rem'}; border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color);" title="${pdf.name}">
             ${pdf.cover 
-              ? `<img src="${pdf.cover}" style="width: 100%; height: 100%; object-fit: cover;">`
+              ? `<img src="${pdf.cover}" alt="${pdf.name}" style="width: 100%; height: 100%; object-fit: cover;">`
               : `<div class="book-cover" style="background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: white; font-size: 2rem;">
                   <i data-lucide="file-text"></i>
                  </div>`
@@ -3809,7 +3869,7 @@
               <i data-lucide="camera" style="width: 12px; height: 12px;"></i>
             </button>
           </div>
-          <strong style="display: block; font-size: 0.85rem; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; width: 100%;" title="${pdf.name}">${pdf.name}</strong>
+          ${pdf.cover ? '' : `<strong style="display: block; font-size: 0.85rem; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; width: 100%;" title="${pdf.name}">${pdf.name}</strong>`}
           <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 0.2rem;">
             <span style="font-size: 0.72rem; color: var(--text-muted);">${(pdf.size / (1024 * 1024)).toFixed(2)} MB</span>
             <span style="font-size: 0.72rem; color: var(--primary); font-weight: 700; display: flex; align-items: center; gap: 0.2rem;">

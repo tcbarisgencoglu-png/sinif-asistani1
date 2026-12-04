@@ -2684,7 +2684,7 @@ async function initApp() {
 }
 
 // Mevcut uygulama sürümü (her güncellemede değişir)
-const APP_VERSION = '1.0.143';
+const APP_VERSION = '1.0.144';
 
 // GitHub & Tauri Auto-Updater kontrolü
 async function checkForUpdates() {
@@ -2967,12 +2967,14 @@ function switchTab(tabId, animate = true) {
     }
   });
 
-  // Ortak Canlı Ders Panelini Yönet (Asistan Ayarları hariç tüm modüllerde üstte sabit göster)
+  // Ortak Canlı Ders Panelini Yönet (Performans / Öğretmen Ajandası ve Asistan Ayarları hariç üstte göster)
   const globalLiveHeader = document.getElementById('global-live-lesson-header');
   if (globalLiveHeader) {
-    if (tabId === 'assistant-config') {
+    if (tabId === 'assistant-config' || tabId === 'dashboard') {
+      globalLiveHeader.classList.add('is-hidden');
       globalLiveHeader.style.display = 'none';
     } else {
+      globalLiveHeader.classList.remove('is-hidden');
       globalLiveHeader.style.display = 'flex';
       if (typeof updateDashboardHeaderLessonInfo === 'function') {
         updateDashboardHeaderLessonInfo();

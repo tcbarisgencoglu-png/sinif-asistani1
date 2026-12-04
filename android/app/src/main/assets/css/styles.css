@@ -462,13 +462,17 @@ main,
 
 /* Ortak Canlı Ders Başlığı */
 .global-live-lesson-header {
-  display: flex !important;
+  display: flex;
   width: 100% !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
   margin-bottom: 1.25rem !important;
   transition: all var(--transition-normal);
+}
+
+.global-live-lesson-header.is-hidden {
+  display: none !important;
 }
 
 .header-title h2 {
@@ -10294,6 +10298,41 @@ body.dark-mode .board-student-card.is-correct {
   gap: 0.2rem;
 }
 
+/* Kapak görseli olan ders kitabı kısayolu — sadece tam kapak görseli */
+.agenda-sc-textbook.has-cover-only {
+  padding: 0;
+  aspect-ratio: 3 / 4;
+  min-height: 175px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
+}
+
+.agenda-sc-book-cover-full {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.agenda-sc-book-page-pill {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(6px);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 0.16rem 0.42rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
 .agenda-shortcut-card {
   position: relative;
   display: flex;
@@ -11187,4 +11226,168 @@ body.dark-mode .board-student-card.is-correct {
 
 .agenda-note-preview-input::placeholder {
   color: rgba(30, 41, 59, 0.52) !important;
+}
+
+/* =========================================================
+   PERFORMANS SEKMESİ — AÇILIR HIZLI MENÜ PALETİ (GLASS)
+   ========================================================= */
+.dash-quick-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dash-quick-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.46rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(99, 102, 241, 0.34);
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  backdrop-filter: blur(8px);
+}
+
+.dash-quick-menu-trigger:hover,
+.dash-quick-menu-wrap.open .dash-quick-menu-trigger {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.18);
+}
+
+.dash-qm-chevron {
+  transition: transform 0.2s ease;
+}
+
+.dash-quick-menu-wrap.open .dash-qm-chevron {
+  transform: rotate(180deg);
+}
+
+.dash-quick-menu-palette {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 318px;
+  padding: 0.85rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border: 1px solid rgba(99, 102, 241, 0.24);
+  box-shadow:
+    0 18px 40px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  z-index: 320;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top right;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+[data-theme="dark"] .dash-quick-menu-palette {
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.dash-quick-menu-wrap.open .dash-quick-menu-palette {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.dash-qm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.25rem 0.55rem 0.25rem;
+  margin-bottom: 0.55rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.dash-qm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.dash-qm-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.52rem 0.6rem;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+
+[data-theme="dark"] .dash-qm-item {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+.dash-qm-item:hover {
+  transform: translateY(-1px);
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.12);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.12);
+}
+
+.dash-qm-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dash-qm-icon svg,
+.dash-qm-icon i {
+  width: 15px;
+  height: 15px;
+}
+
+.dash-qm-icon.indigo { background: rgba(99, 102, 241, 0.16); color: #6366f1; }
+.dash-qm-icon.amber { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+.dash-qm-icon.sky { background: rgba(14, 165, 233, 0.16); color: #0284c7; }
+.dash-qm-icon.violet { background: rgba(139, 92, 246, 0.16); color: #7c3aed; }
+.dash-qm-icon.rose { background: rgba(244, 63, 94, 0.16); color: #e11d48; }
+.dash-qm-icon.orange { background: rgba(249, 115, 22, 0.16); color: #ea580c; }
+.dash-qm-icon.emerald { background: rgba(16, 185, 129, 0.16); color: #059669; }
+.dash-qm-icon.slate { background: rgba(100, 116, 139, 0.16); color: var(--text-secondary); }
+
+.dash-qm-label {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .dash-quick-menu-palette {
+    width: 280px;
+    right: 0;
+  }
 }

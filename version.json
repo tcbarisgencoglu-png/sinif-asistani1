@@ -1,14 +1,13 @@
 {
-  "version": "1.0.143",
+  "version": "1.0.144",
   "releaseDate": "2026-12-04",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.143 Yayında!",
-  "description": "Film Şeridi Günlük Ders Akışı, İğneli Öğretmen Notları, Kapaklı Kısayollar, Yoklama Etkinlik Koruması ve Düzeltmeler",
+  "title": "Sınıf Asistanı v1.0.144 Yayında!",
+  "description": "Performans Açılır Hızlı Menü Paleti, Taşınabilir Defter Araç Paleti ve Sadeleştirilmiş Kapaklı Ders Kitapları",
   "features": [
-    "Film Şeridi Ders Akışı: Bugünün dersleri en üstte yatay zaman çizelgesi olarak gösterilir; aktif ders canlı ilerleyen zaman çubuğuyla vurgulanır, herhangi bir derse tıklandığında o dersin yıllık plan kazanımları açılır.",
-    "İğneli Öğretmen Notları ve Kapaklı Kısayollar: Notlar renk seçilebilir, köşesinden iğneli not kağıtları olarak panoda yer alır; defter ve ders kitabı kısayolları Ders Materyalleri kapaklarıyla birebir aynı görünür.",
-    "Yoklama Etkinlik Koruması: Yoklamada gelmedi olarak işaretlenen öğrenciler oyunlarda ve optik form basımı öğrenci seçiminde otomatik pasif hale getirilir.",
-    "Hata Düzeltmeleri: Nöbet listesi UTC tarih kayması ve el terminalindeki puan üstünlüğü sıralama butonu düzeltildi."
+    "Performans Sekmesi Sadeleştirme & Açılır Hızlı Menü Paleti: Üstteki canlı ders bandı kaldırılarak alan kazanıldı; tüm hızlı araçlar Aylık Performans hizasında en sağdaki cam efektli açılır Hızlı Menü paletine taşındı.",
+    "Taşınabilir Defter Araç Paleti: Defterler üst bandı kaldırıldı, + Defter Ekle butonu sekmeler hizasına alındı ve defter içi tüm araçlar fare/dokunmatik ile ekranın herhangi bir yerine taşınabilir palete yerleştirildi.",
+    "Kapaklı Ders Kitapları: Kapak görseli eklenen ders kitaplarında alt isim etiketi gizlenerek hem Ders Materyalleri hem Ajanda kısayollarında temiz kapak görünümü sağlandı."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

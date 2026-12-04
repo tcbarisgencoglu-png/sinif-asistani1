@@ -1106,26 +1106,38 @@
         const pdf = textbookMap.get(String(sc.targetId)) || null;
         const savedPage = (pdf && pdf.savedPage) ? pdf.savedPage : 1;
         const displayTitle = sc.title || (pdf ? pdf.name : 'Ders Kitabı');
+        const hasCover = !!(pdf && pdf.cover);
 
         const card = document.createElement('div');
-        card.className = 'agenda-sc-textbook';
-        card.title = displayTitle;
-        card.innerHTML = `
-          <button type="button" class="agenda-sc-del-floating" title="Kısayolu Kaldır">
-            <i data-lucide="x" style="width: 13px; height: 13px;"></i>
-          </button>
-          <div class="agenda-sc-book-cover">
-            ${pdf && pdf.cover
-              ? `<img src="${pdf.cover}" alt="${esc(displayTitle)}">`
-              : `<div class="agenda-sc-book-cover-fallback"><i data-lucide="file-text"></i></div>`
-            }
-          </div>
-          <div class="agenda-sc-book-title">${esc(displayTitle)}</div>
-          <div class="agenda-sc-book-page">
-            <i data-lucide="bookmark" style="width: 11px; height: 11px;"></i>
-            <span>Sayfa ${savedPage}</span>
-          </div>
-        `;
+        card.className = hasCover ? 'agenda-sc-textbook has-cover-only' : 'agenda-sc-textbook';
+        card.title = `${displayTitle} (Sayfa ${savedPage})`;
+
+        if (hasCover) {
+          card.innerHTML = `
+            <button type="button" class="agenda-sc-del-floating" title="Kısayolu Kaldır">
+              <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+            </button>
+            <img src="${pdf.cover}" alt="${esc(displayTitle)}" class="agenda-sc-book-cover-full">
+            <span class="agenda-sc-book-page-pill">
+              <i data-lucide="bookmark" style="width: 10px; height: 10px;"></i>
+              <span>S.${savedPage}</span>
+            </span>
+          `;
+        } else {
+          card.innerHTML = `
+            <button type="button" class="agenda-sc-del-floating" title="Kısayolu Kaldır">
+              <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+            </button>
+            <div class="agenda-sc-book-cover">
+              <div class="agenda-sc-book-cover-fallback"><i data-lucide="file-text"></i></div>
+            </div>
+            <div class="agenda-sc-book-title">${esc(displayTitle)}</div>
+            <div class="agenda-sc-book-page">
+              <i data-lucide="bookmark" style="width: 11px; height: 11px;"></i>
+              <span>Sayfa ${savedPage}</span>
+            </div>
+          `;
+        }
         bindDelete(card.querySelector('.agenda-sc-del-floating'));
         card.addEventListener('click', () => executeShortcut(sc));
         container.appendChild(card);
