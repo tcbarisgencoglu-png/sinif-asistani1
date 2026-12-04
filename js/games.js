@@ -303,6 +303,24 @@
     return getActiveStudentsList().map(s => `${s.name || ''} ${s.surname || ''}`.trim()).filter(Boolean);
   }
 
+  function getAbsentQuizStudents() {
+    if (!window.stateManager || typeof window.stateManager.isStudentAbsent !== "function") return [];
+    const state = window.stateManager.loadState();
+    let students = state.students || [];
+    if (window.LicenseConfig && window.LicenseConfig.isDemo) {
+      students = students.slice(0, window.LicenseConfig.studentLimit);
+    }
+    const quizBranchSelect = document.getElementById("quiz-select-branch") || document.getElementById("mult-select-branch") || document.getElementById("dash-select-branch");
+    const branchFilter = quizBranchSelect ? quizBranchSelect.value : "all";
+    if (state.educationLevel === "middle" && branchFilter !== "all") {
+      students = students.filter(s => s.branch === branchFilter);
+    }
+    return students
+      .filter(s => window.stateManager.isStudentAbsent(s.id))
+      .map(s => `${s.name || ''} ${s.surname || ''}`.trim())
+      .filter(Boolean);
+  }
+
   // Synchronize quiz student roster with currently registered students
   function syncQuizRoster(forceSelectAll = false) {
     const validNames = getQuizStudents();
@@ -567,6 +585,28 @@
       item.appendChild(span);
       container.appendChild(item);
     });
+
+    // Yoklamada gelmedi olarak işaretlenen öğrencileri pasif göster
+    const absentQuizList = getAbsentQuizStudents();
+    absentQuizList.forEach(name => {
+      const item = document.createElement("label");
+      item.className = "student-checkbox-item is-absent-passive";
+      item.style.opacity = "0.48";
+      item.style.cursor = "not-allowed";
+      item.title = "Bugünkü yoklamada gelmedi olarak işaretlendi";
+
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = false;
+      chk.disabled = true;
+
+      const span = document.createElement("span");
+      span.innerHTML = `${name} <em style="color: #ef4444; font-style: normal; font-size: 0.72rem; font-weight: 700;">(Gelmedi)</em>`;
+
+      item.appendChild(chk);
+      item.appendChild(span);
+      container.appendChild(item);
+    });
   }
 
   function renderMultStudentSelection() {
@@ -606,6 +646,28 @@
       const span = document.createElement("span");
       span.textContent = name;
       
+      item.appendChild(chk);
+      item.appendChild(span);
+      container.appendChild(item);
+    });
+
+    // Yoklamada gelmedi olarak işaretlenen öğrencileri pasif göster
+    const absentMultList = getAbsentQuizStudents();
+    absentMultList.forEach(name => {
+      const item = document.createElement("label");
+      item.className = "student-checkbox-item is-absent-passive";
+      item.style.opacity = "0.48";
+      item.style.cursor = "not-allowed";
+      item.title = "Bugünkü yoklamada gelmedi olarak işaretlendi";
+
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = false;
+      chk.disabled = true;
+
+      const span = document.createElement("span");
+      span.innerHTML = `${name} <em style="color: #ef4444; font-style: normal; font-size: 0.72rem; font-weight: 700;">(Gelmedi)</em>`;
+
       item.appendChild(chk);
       item.appendChild(span);
       container.appendChild(item);

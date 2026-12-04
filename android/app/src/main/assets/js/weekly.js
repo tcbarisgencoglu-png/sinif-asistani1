@@ -1837,7 +1837,7 @@ function setupWeeklyTab(showToast) {
   if (btnOpticalSelectAll) {
     btnOpticalSelectAll.addEventListener('click', () => {
       if (opticalStudentsList) {
-        opticalStudentsList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = true);
+        opticalStudentsList.querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach(cb => cb.checked = true);
         updateOpticalSelectedCount();
         updateOpticalLivePreview();
       }
@@ -5357,7 +5357,14 @@ Cevabını SADECE aşağıdaki JSON formatında ver (hiçbir markdown etiketi ve
         return;
       }
       
+      const isAbsentFn = (stateManager && typeof stateManager.isStudentAbsent === 'function')
+        ? (sid) => stateManager.isStudentAbsent(sid)
+        : () => false;
+
       const sortedStudents = [...activeStudents].sort((a, b) => {
+        const absA = isAbsentFn(a?.id) ? 1 : 0;
+        const absB = isAbsentFn(b?.id) ? 1 : 0;
+        if (absA !== absB) return absA - absB;
         const nameA = String(a?.name || '').trim();
         const nameB = String(b?.name || '').trim();
         const cmpName = nameA.localeCompare(nameB, 'tr');
@@ -5372,15 +5379,21 @@ Cevabını SADECE aşağıdaki JSON formatında ver (hiçbir markdown etiketi ve
       });
       
       sortedStudents.forEach(student => {
+        const isAbsent = isAbsentFn(student.id);
         const item = document.createElement('label');
-        item.className = 'optical-student-checkbox-item';
+        item.className = 'optical-student-checkbox-item' + (isAbsent ? ' is-absent-passive' : '');
+        if (isAbsent) {
+          item.style.opacity = '0.5';
+          item.style.cursor = 'not-allowed';
+          item.title = 'Bugünkü yoklamada gelmedi olarak işaretlendi';
+        }
         item.innerHTML = `
-          <input type="checkbox" value="${student.id}" checked>
-          <span>${student.number || ''} - ${student.name || ''} ${student.surname || ''}</span>
+          <input type="checkbox" value="${student.id}" ${isAbsent ? 'disabled' : 'checked'}>
+          <span>${student.number || ''} - ${student.name || ''} ${student.surname || ''}${isAbsent ? ' <em style="color: #ef4444; font-style: normal; font-size: 0.75rem; font-weight: 700;">(Gelmedi)</em>' : ''}</span>
         `;
         
         const cb = item.querySelector('input');
-        if (cb) {
+        if (cb && !isAbsent) {
           cb.addEventListener('change', updateOpticalSelectedCount);
           cb.addEventListener('change', updateOpticalLivePreview);
         }
@@ -5395,13 +5408,16 @@ Cevabını SADECE aşağıdaki JSON formatında ver (hiçbir markdown etiketi ve
 
   function updateOpticalSelectedCount() {
     if (!opticalSelectedCount || !opticalStudentsList) return;
-    const total = opticalStudentsList.querySelectorAll('input[type="checkbox"]').length;
+    const allCbs = opticalStudentsList.querySelectorAll('input[type="checkbox"]');
+    const enabledCbs = opticalStudentsList.querySelectorAll('input[type="checkbox"]:not(:disabled)');
     const checked = opticalStudentsList.querySelectorAll('input[type="checkbox"]:checked').length;
+    const absentCount = allCbs.length - enabledCbs.length;
+    const absentSuffix = absentCount > 0 ? ` (${absentCount} Gelmedi)` : '';
     
-    if (checked === total) {
-      opticalSelectedCount.textContent = 'Tümü Seçildi';
+    if (enabledCbs.length > 0 && checked === enabledCbs.length) {
+      opticalSelectedCount.textContent = `Gelenlerin Tümü Seçildi (${checked})${absentSuffix}`;
     } else {
-      opticalSelectedCount.textContent = `${checked} / ${total} Öğrenci Seçildi`;
+      opticalSelectedCount.textContent = `${checked} / ${enabledCbs.length} Öğrenci Seçildi${absentSuffix}`;
     }
   }
 

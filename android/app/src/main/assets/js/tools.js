@@ -81,13 +81,16 @@ function setupToolsTab(toastCallback) {
   rosterPreviewContent = document.getElementById('roster-preview-content');
   rosterStudentCount = document.getElementById('roster-student-count');
 
-  // Varsayılan tarihleri ayarla (Bugün ve 2 hafta sonrası)
+  // Varsayılan tarihleri ayarla (Bugün ve 2 hafta sonrası - yerel saat)
+  const formatLocalISO = (d) => (typeof window.formatLocalDate === 'function')
+    ? window.formatLocalDate(d)
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const today = new Date();
   const twoWeeksLater = new Date();
   twoWeeksLater.setDate(today.getDate() + 14);
 
-  if (rosterStartDate) rosterStartDate.value = today.toISOString().slice(0, 10);
-  if (rosterEndDate) rosterEndDate.value = twoWeeksLater.toISOString().slice(0, 10);
+  if (rosterStartDate) rosterStartDate.value = formatLocalISO(today);
+  if (rosterEndDate) rosterEndDate.value = formatLocalISO(twoWeeksLater);
 
   // Olay Dinleyicileri - Nöbet Listesi Navigasyonu
   if (btnLaunchRoster) {
@@ -398,12 +401,15 @@ function generateDutyRoster() {
   const assignments = [];
   let poolIndex = 0;
   
-  // Gün gün ilerle
+  // Gün gün ilerle (yerel YYYY-MM-DD formatı ile UTC kaymasını önle)
+  const formatLocalISO = (d) => (typeof window.formatLocalDate === 'function')
+    ? window.formatLocalDate(d)
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const current = new Date(start);
   while (current <= end) {
     const dayOfWeek = current.getDay(); // 0: Pazar, 6: Cumartesi
     const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
-    const dateStr = current.toISOString().slice(0, 10);
+    const dateStr = formatLocalISO(current);
     const isHoliday = holidaysList.includes(dateStr);
 
     if ((isWeekend && skipWeekends) || isHoliday) {
@@ -512,7 +518,10 @@ function drawRosterPreview(rosterData) {
       return students.find(s => s.id === sid) || { id: sid, name: 'Bilinmeyen', surname: 'Öğrenci', number: '-', gender: 'male', photo: null };
     });
 
-    const dateFormatted = new Date(assignment.date).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const localAssignDate = typeof assignment.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(assignment.date)
+      ? new Date(assignment.date + 'T00:00:00')
+      : new Date(assignment.date);
+    const dateFormatted = localAssignDate.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
     const dayCard = document.createElement('div');
     dayCard.className = 'roster-print-day';

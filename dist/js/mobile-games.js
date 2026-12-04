@@ -120,6 +120,9 @@
     if (students.some(s => !isDemo(s))) {
       students = students.filter(s => !isDemo(s));
     }
+    if (typeof window.stateManager.isStudentAbsent === 'function') {
+      students = students.filter(s => !window.stateManager.isStudentAbsent(s.id));
+    }
     return students;
   }
 

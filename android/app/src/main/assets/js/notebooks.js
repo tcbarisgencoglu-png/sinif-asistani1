@@ -3977,8 +3977,20 @@
 
   window.getTextbooksListForAgenda = async () => {
     try {
-      const pdfs = await getAllPDFs();
-      return (pdfs || []).map(p => ({ id: p.id, name: p.name || 'Ders Kitabı', size: p.size || 0 }));
+      const [pdfs, idbPositions] = await Promise.all([
+        getAllPDFs(),
+        getAllPDFPositionsFromIDB()
+      ]);
+      return (pdfs || []).map(p => {
+        const bestPos = getBestTextbookPosition(p.id, p.name, p, idbPositions[p.id] || null);
+        return {
+          id: p.id,
+          name: p.name || 'Ders Kitabı',
+          size: p.size || 0,
+          cover: p.cover || null,
+          savedPage: (bestPos && bestPos.page) ? bestPos.page : 1
+        };
+      });
     } catch (e) {
       return [];
     }

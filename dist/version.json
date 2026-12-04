@@ -1,13 +1,14 @@
 {
-  "version": "1.0.142",
-  "releaseDate": "2026-12-03",
+  "version": "1.0.143",
+  "releaseDate": "2026-12-04",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.142 Yayında!",
-  "description": "Öğretmen Ajandası: Günlük Dersler & Kazanımlar, Uyarılar, Öğrenci Görevleri, Başarı Tablosu, Kısayollar ve Öğretmen Notları",
+  "title": "Sınıf Asistanı v1.0.143 Yayında!",
+  "description": "Film Şeridi Günlük Ders Akışı, İğneli Öğretmen Notları, Kapaklı Kısayollar, Yoklama Etkinlik Koruması ve Düzeltmeler",
   "features": [
-    "Öğretmen Ajandası Sekmesi: Performans sayfasındaki Genel Performans sekmesi, öğretmenin sınıfına dair tüm günlük bilgileri tek ekranda yönetebileceği Öğretmen Ajandası kokpitine dönüştürüldü.",
-    "Canlı Ders, Yoklama ve Hızlı Öğrenci Arama: Üst bantta aktif ders/teneffüs geri sayımı, günün yoklama özeti ve tek tıkla öğrenci detayına ulaşan hızlı arama yer alır.",
-    "Günlük Dersler & Kazanımlar, Uyarılar, Görevler, Başarı Tablosu, Kısayollarım ve Kişisel Notlar tek ekranda toplandı."
+    "Film Şeridi Ders Akışı: Bugünün dersleri en üstte yatay zaman çizelgesi olarak gösterilir; aktif ders canlı ilerleyen zaman çubuğuyla vurgulanır, herhangi bir derse tıklandığında o dersin yıllık plan kazanımları açılır.",
+    "İğneli Öğretmen Notları ve Kapaklı Kısayollar: Notlar renk seçilebilir, köşesinden iğneli not kağıtları olarak panoda yer alır; defter ve ders kitabı kısayolları Ders Materyalleri kapaklarıyla birebir aynı görünür.",
+    "Yoklama Etkinlik Koruması: Yoklamada gelmedi olarak işaretlenen öğrenciler oyunlarda ve optik form basımı öğrenci seçiminde otomatik pasif hale getirilir.",
+    "Hata Düzeltmeleri: Nöbet listesi UTC tarih kayması ve el terminalindeki puan üstünlüğü sıralama butonu düzeltildi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

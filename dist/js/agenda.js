@@ -3,10 +3,12 @@
   let initialized = false;
   let toastFn = null;
   let selectedDate = new Date();
+  let selectedLessonPeriod = null; // Tıklanan ders karesinin anahtarı (örn. 'p1'), null ise çekmece kapalı
   let lbPeriod = 'week'; // 'week' | 'month' | 'all'
   let lbCategory = 'points'; // 'points' | 'books' | 'homework' | 'exam'
   let liveInterval = null;
   let selectedShortcutColor = '#6366f1';
+  let selectedNoteColor = '#fef08a';
 
   const DAY_NAMES_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const MONTH_NAMES_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -89,17 +91,22 @@
 
   function getActivePeriods(state) {
     const isMiddle = state && state.educationLevel === 'middle';
-    return isMiddle ? ['1', '2', '3', '4', '5', '6', '7', '8'] : ['1', '2', '3', '4', '5', '6'];
+    return isMiddle
+      ? ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']
+      : ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+  }
+
+  function formatPeriodNumber(pKey) {
+    return String(pKey || '').replace(/^p/i, '');
   }
 
   // --- 0. ÜST BAND: TARİH, CANLI DERS, YOKLAMA, HIZLI ÖĞRENCİ ARAMA ---
   function renderHeroBar(state) {
-    const now = new Date();
     const dateEl = document.getElementById('agenda-hero-date');
     const weekEl = document.getElementById('agenda-hero-week');
-    if (dateEl) dateEl.textContent = formatDateLongTR(now);
+    if (dateEl) dateEl.textContent = formatDateLongTR(selectedDate);
 
-    const curWeek = typeof window.getISOWeek === 'function' ? window.getISOWeek(now) : '';
+    const curWeek = typeof window.getISOWeek === 'function' ? window.getISOWeek(selectedDate) : '';
     if (weekEl) {
       weekEl.textContent = (curWeek && typeof window.formatWeekTR === 'function')
         ? window.formatWeekTR(curWeek, 'short')
@@ -160,7 +167,7 @@
 
     if (foundSlot) {
       wrap.classList.add('is-live');
-      textEl.textContent = `Şu an ${foundSlot.p}. Ders: ${foundSlot.lessonName} • Bitime ${foundSlot.rem} dk`;
+      textEl.textContent = `Şu an ${formatPeriodNumber(foundSlot.p)}. Ders: ${foundSlot.lessonName} • Bitime ${foundSlot.rem} dk`;
       return;
     }
 
@@ -178,7 +185,7 @@
 
     if (nextSlot) {
       wrap.classList.add('is-break');
-      textEl.textContent = `Teneffüs / Hazırlık • Sıradaki: ${nextSlot.p}. Ders (${nextSlot.lessonName}) — ${nextSlot.rem} dk sonra`;
+      textEl.textContent = `Teneffüs / Hazırlık • Sıradaki: ${formatPeriodNumber(nextSlot.p)}. Ders (${nextSlot.lessonName}) — ${nextSlot.rem} dk sonra`;
       return;
     }
 
@@ -222,11 +229,65 @@
     }
   }
 
-  // --- 1. O GÜNÜN DERSLERİ VE KAZANIMLARI ---
+  // --- 1. O GÜNÜN DERSLERİ: FİLM ŞERİDİ & TIKLA-GÖR KAZANIM ÇEKMECESİ ---
+  function renderOutcomeDrawer(row) {
+    const drawer = document.getElementById('agenda-outcome-drawer');
+    if (!drawer) return;
+
+    if (!row) {
+      drawer.style.display = 'none';
+      drawer.innerHTML = '';
+      return;
+    }
+
+    const timeStr = (row.slot.start && row.slot.end) ? `${row.slot.start} - ${row.slot.end}` : '';
+    const unitBadge = (row.plan && row.plan.unit) ? `<span class="agenda-lesson-unit">${esc(row.plan.unit)}</span>` : '';
+
+    let outcomeHtml = '';
+    if (row.plan) {
+      if (row.plan.outcomes && row.plan.outcomes.length > 0) {
+        outcomeHtml = `<ul class="agenda-lesson-outcomes">${row.plan.outcomes.map(o => `<li>${esc(o)}</li>`).join('')}</ul>`;
+      } else if (row.plan.topics) {
+        outcomeHtml = `<div class="agenda-lesson-empty-outcome">Konu: ${esc(row.plan.topics)}</div>`;
+      } else {
+        outcomeHtml = `<div class="agenda-lesson-empty-outcome">Bu hafta için planda kazanım metni girilmemiş.</div>`;
+      }
+    } else {
+      outcomeHtml = `<div class="agenda-lesson-empty-outcome">Bu dersle eşleşen yıllık plan bulunamadı (Araçlar &gt; Yıllık Planlar'dan ekleyebilirsiniz).</div>`;
+    }
+
+    drawer.style.setProperty('--drawer-color', row.lesson.color || '#6366f1');
+    drawer.innerHTML = `
+      <div class="agenda-drawer-head">
+        <div class="agenda-drawer-title">
+          <span style="color: ${esc(row.lesson.color || '#6366f1')};">${esc(formatPeriodNumber(row.period))}. Ders</span>
+          <span>•</span>
+          <span>${esc(row.lesson.name)}</span>
+          ${timeStr ? `<span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">(${esc(timeStr)})</span>` : ''}
+          ${unitBadge}
+        </div>
+        <button type="button" class="agenda-drawer-close" id="agenda-drawer-close-btn" title="Kapat">
+          <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+        </button>
+      </div>
+      ${outcomeHtml}
+    `;
+    drawer.style.display = 'block';
+
+    const closeBtn = document.getElementById('agenda-drawer-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        selectedLessonPeriod = null;
+        drawer.style.display = 'none';
+        document.querySelectorAll('.agenda-film-frame.is-selected').forEach(el => el.classList.remove('is-selected'));
+      });
+    }
+    if (window.safeCreateIcons) window.safeCreateIcons();
+  }
+
   function renderDailyLessons(state) {
     const container = document.getElementById('agenda-lessons-container');
-    const titleEl = document.getElementById('agenda-lessons-title');
-    const subEl = document.getElementById('agenda-lessons-subtitle');
+    const drawer = document.getElementById('agenda-outcome-drawer');
     if (!container) return;
 
     const todayStr = toLocalISO(new Date());
@@ -234,23 +295,20 @@
     const isToday = todayStr === selStr;
     const jsDay = selectedDate.getDay(); // 0=Paz, 1..5=Hafta içi, 6=Cmt
 
-    if (titleEl) {
-      titleEl.textContent = isToday
-        ? 'Bugünün Dersleri ve Kazanımları'
-        : `${DAY_NAMES_TR[jsDay]} Dersleri ve Kazanımları`;
-    }
-    if (subEl) {
-      subEl.textContent = `${selectedDate.getDate()} ${MONTH_NAMES_TR[selectedDate.getMonth()]} ${selectedDate.getFullYear()} • Ders programı ve yıllık plan eşleşmesi`;
-    }
-
     if (jsDay === 0 || jsDay === 6) {
+      selectedLessonPeriod = null;
+      if (drawer) drawer.style.display = 'none';
       container.innerHTML = `
-        <div class="agenda-empty-box">
-          <i data-lucide="coffee" style="width: 28px; height: 28px; opacity: 0.65;"></i>
-          <strong>${DAY_NAMES_TR[jsDay]} günü için ders programı bulunmuyor.</strong>
-          <span>Hafta içi günlerine geçerek dersleri ve kazanımları inceleyebilirsiniz.</span>
-          <button type="button" class="btn btn-secondary btn-sm" id="agenda-jump-monday" style="margin-top: 0.35rem;">
-            Pazartesi Derslerini Göster
+        <div class="agenda-empty-box" style="width: 100%; flex-direction: row; justify-content: space-between; padding: 0.9rem 1.1rem;">
+          <div style="display:flex;align-items:center;gap:0.65rem;text-align:left;">
+            <i data-lucide="coffee" style="width: 22px; height: 22px; opacity: 0.7;"></i>
+            <div>
+              <strong>${DAY_NAMES_TR[jsDay]} günü için ders programı bulunmuyor.</strong>
+              <div style="font-size:0.78rem;">Hafta içi günlerine geçerek ders akışını ve kazanımları inceleyebilirsiniz.</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="agenda-jump-monday">
+            Pazartesi'ye Git
           </button>
         </div>
       `;
@@ -260,8 +318,11 @@
           const offset = jsDay === 6 ? 2 : 1;
           selectedDate = new Date(selectedDate.getTime());
           selectedDate.setDate(selectedDate.getDate() + offset);
-          renderDailyLessons(window.stateManager.loadState());
-          renderRoles(window.stateManager.loadState());
+          selectedLessonPeriod = null;
+          const st = window.stateManager.loadState();
+          renderHeroBar(st);
+          renderDailyLessons(st);
+          renderRoles(st);
           if (window.safeCreateIcons) window.safeCreateIcons();
         });
       }
@@ -297,87 +358,145 @@
       const startMin = parseMinutes(slot.start);
       const endMin = parseMinutes(slot.end);
       const isCurrent = isToday && startMin !== null && endMin !== null && nowMin >= startMin && nowMin < endMin;
+      const isPast = isToday && endMin !== null && nowMin >= endMin;
+      let progressPct = 0;
+      let remMin = 0;
+      if (isCurrent && endMin > startMin) {
+        progressPct = Math.min(100, Math.max(4, Math.round(((nowMin - startMin) / (endMin - startMin)) * 100)));
+        remMin = endMin - nowMin;
+      }
 
       // Yıllık plan kazanımı eşleştir
       const normLesson = normalizeTR(lessonObj.name);
       const matchedPlan = planOutcomesList.find(pl => {
         const np = normalizeTR(pl.courseName);
-        return np === normLesson || np.includes(normLesson) || normLesson.includes(np);
+        const nt = normalizeTR(pl.title);
+        return (np && (np === normLesson || np.includes(normLesson) || normLesson.includes(np))) ||
+               (nt && (nt === normLesson || nt.includes(normLesson) || normLesson.includes(nt)));
       });
 
       rows.push({
         period: p,
+        periodNum: parseInt(formatPeriodNumber(p), 10) || 0,
         slot,
         lesson: lessonObj,
         isCurrent,
+        isPast,
+        progressPct,
+        remMin,
         plan: matchedPlan || null
       });
     });
 
     if (rows.length === 0) {
+      selectedLessonPeriod = null;
+      if (drawer) drawer.style.display = 'none';
       container.innerHTML = `
-        <div class="agenda-empty-box">
-          <i data-lucide="calendar-plus" style="width: 28px; height: 28px; opacity: 0.65;"></i>
-          <strong>${DAY_NAMES_TR[jsDay]} günü için tanımlı ders bulunamadı.</strong>
-          <span>Araçlar &gt; Haftalık Ders Programı bölümünden derslerinizi tanımladığınızda burada otomatik görünür.</span>
-          <button type="button" class="btn btn-primary btn-sm" id="agenda-goto-schedule" style="margin-top: 0.35rem;">
+        <div class="agenda-empty-box" style="width: 100%; flex-direction: row; justify-content: space-between; padding: 0.9rem 1.1rem;">
+          <div style="display:flex;align-items:center;gap:0.65rem;text-align:left;">
+            <i data-lucide="calendar-plus" style="width: 22px; height: 22px; opacity: 0.7;"></i>
+            <div>
+              <strong>${DAY_NAMES_TR[jsDay]} günü için tanımlı ders bulunamadı.</strong>
+              <div style="font-size:0.78rem;">Araçlar &gt; Haftalık Ders Programı bölümünden derslerinizi tanımladığınızda burada zaman şeridi olarak görünür.</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="agenda-goto-schedule">
             Ders Programını Düzenle
           </button>
         </div>
       `;
       const btn = document.getElementById('agenda-goto-schedule');
-      if (btn) {
-        btn.addEventListener('click', () => openToolTarget('schedule'));
-      }
+      if (btn) btn.addEventListener('click', () => openToolTarget('schedule'));
       return;
     }
 
-    const shownPlanIds = new Set();
-    container.innerHTML = rows.map(r => {
-      const timeStr = (r.slot.start && r.slot.end) ? `${r.slot.start} - ${r.slot.end}` : '';
-      let outcomeHtml = '';
+    const lunch = times.lunch || null;
+    const lunchStart = lunch ? parseMinutes(lunch.start) : null;
+    const lunchEnd = lunch ? parseMinutes(lunch.end) : null;
+    const isLunchNow = isToday && lunchStart !== null && lunchEnd !== null && nowMin >= lunchStart && nowMin < lunchEnd;
+    let lunchInserted = false;
 
-      if (r.plan) {
-        const alreadyShown = shownPlanIds.has(r.plan.planId);
-        shownPlanIds.add(r.plan.planId);
+    container.innerHTML = '';
+    let currentFrameEl = null;
 
-        if (alreadyShown) {
-          outcomeHtml = `<div class="agenda-lesson-empty-outcome">Yukarıdaki ${esc(r.lesson.name)} kazanımlarının devamı</div>`;
-        } else if (r.plan.outcomes && r.plan.outcomes.length > 0) {
-          const items = r.plan.outcomes.slice(0, 3).map(o => `<li>${esc(o)}</li>`).join('');
-          const more = r.plan.outcomes.length > 3 ? `<li><em>+${r.plan.outcomes.length - 3} kazanım daha...</em></li>` : '';
-          outcomeHtml = `<ul class="agenda-lesson-outcomes">${items}${more}</ul>`;
-        } else if (r.plan.topics) {
-          outcomeHtml = `<div class="agenda-lesson-empty-outcome">Konu: ${esc(r.plan.topics)}</div>`;
-        } else {
-          outcomeHtml = `<div class="agenda-lesson-empty-outcome">Bu hafta için planda kazanım metni girilmemiş.</div>`;
-        }
-      } else {
-        outcomeHtml = `<div class="agenda-lesson-empty-outcome">Eşleşen yıllık plan yok (Araçlar &gt; Yıllık Planlar'dan ekleyebilirsiniz)</div>`;
+    rows.forEach(r => {
+      // 4. ders ile 5. ders arasına Öğle Arası kapsülü ekle
+      if (!lunchInserted && r.periodNum >= 5 && lunch && lunch.start && lunch.end) {
+        lunchInserted = true;
+        const lunchEl = document.createElement('div');
+        lunchEl.className = `agenda-film-lunch ${isLunchNow ? 'is-current' : ''}`;
+        lunchEl.title = `Öğle Arası (${lunch.start} - ${lunch.end})`;
+        lunchEl.innerHTML = `
+          <span style="font-size: 1rem;">🍽️</span>
+          <span>Öğle</span>
+          <span style="font-size: 0.62rem; opacity: 0.85;">${esc(lunch.start)}</span>
+        `;
+        container.appendChild(lunchEl);
       }
 
-      const unitBadge = (r.plan && r.plan.unit) ? `<span class="agenda-lesson-unit">${esc(r.plan.unit)}</span>` : '';
-      const liveBadge = r.isCurrent ? `<span style="font-size:0.7rem;font-weight:800;color:#10b981;background:rgba(16,185,129,0.14);padding:0.1rem 0.45rem;border-radius:999px;">● ŞU AN</span>` : '';
+      const timeStr = (r.slot.start && r.slot.end) ? `${r.slot.start} - ${r.slot.end}` : '';
+      const isSelected = selectedLessonPeriod === r.period;
 
-      return `
-        <div class="agenda-lesson-row ${r.isCurrent ? 'is-current' : ''}" style="--lesson-color: ${esc(r.lesson.color || '#6366f1')};">
-          <div class="agenda-lesson-time">
-            <span class="agenda-lesson-period">${esc(r.period)}. Ders</span>
-            ${timeStr ? `<span class="agenda-lesson-hours">${esc(timeStr)}</span>` : ''}
-          </div>
-          <div class="agenda-lesson-body">
-            <div class="agenda-lesson-head">
-              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                <span class="agenda-lesson-name">${esc(r.lesson.name)}</span>
-                ${liveBadge}
-              </div>
-              ${unitBadge}
-            </div>
-            ${outcomeHtml}
-          </div>
+      let statusBadge = '';
+      if (r.isCurrent) {
+        statusBadge = `<span class="agenda-film-badge live">● ${r.remMin} dk</span>`;
+      } else if (r.isPast) {
+        statusBadge = `<span class="agenda-film-badge done">✓</span>`;
+      }
+
+      const frame = document.createElement('button');
+      frame.type = 'button';
+      frame.className = `agenda-film-frame ${r.isCurrent ? 'is-current' : ''} ${r.isPast ? 'is-past' : ''} ${isSelected ? 'is-selected' : ''}`;
+      frame.style.setProperty('--lesson-color', r.lesson.color || '#6366f1');
+      frame.setAttribute('data-period', r.period);
+      frame.title = `${r.lesson.name} kazanımlarını görmek için tıklayın`;
+
+      frame.innerHTML = `
+        <div class="agenda-film-top">
+          <span class="agenda-film-period">${esc(formatPeriodNumber(r.period))}. Ders</span>
+          ${statusBadge}
         </div>
+        <div class="agenda-film-name">${esc(r.lesson.name)}</div>
+        <div class="agenda-film-hours">
+          <span>${esc(timeStr)}</span>
+          ${r.plan ? `<span class="agenda-film-hint">Kazanım ▾</span>` : ''}
+        </div>
+        ${r.isCurrent ? `<div class="agenda-film-progress"><div class="agenda-film-progress-bar" style="width: ${r.progressPct}%;"></div></div>` : ''}
       `;
-    }).join('');
+
+      frame.addEventListener('click', () => {
+        if (selectedLessonPeriod === r.period) {
+          selectedLessonPeriod = null;
+          frame.classList.remove('is-selected');
+          renderOutcomeDrawer(null);
+        } else {
+          selectedLessonPeriod = r.period;
+          container.querySelectorAll('.agenda-film-frame.is-selected').forEach(el => el.classList.remove('is-selected'));
+          frame.classList.add('is-selected');
+          renderOutcomeDrawer(r);
+        }
+      });
+
+      if (r.isCurrent) currentFrameEl = frame;
+      container.appendChild(frame);
+    });
+
+    // Seçili bir ders varsa çekmeceyi tazele, yoksa kapalı tut
+    if (selectedLessonPeriod) {
+      const selRow = rows.find(x => x.period === selectedLessonPeriod);
+      renderOutcomeDrawer(selRow || null);
+    } else if (drawer) {
+      drawer.style.display = 'none';
+    }
+
+    // Aktif derse yumuşak odaklan
+    if (currentFrameEl) {
+      setTimeout(() => {
+        try {
+          currentFrameEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        } catch (e) {}
+      }, 60);
+    }
   }
 
   // --- 2. UYARILAR ---
@@ -904,7 +1023,7 @@
     }
   }
 
-  function renderShortcuts() {
+  async function renderShortcuts() {
     const container = document.getElementById('agenda-shortcuts-container');
     if (!container) return;
 
@@ -923,8 +1042,97 @@
       return;
     }
 
+    // Defterler (Ders Materyalleri ile birebir aynı kapak renk sırası)
+    const allNotebooks = (window.stateManager && typeof window.stateManager.getNotebooks === 'function')
+      ? [...window.stateManager.getNotebooks()].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+      : [];
+    const coverColors = ['cover-indigo', 'cover-cyan', 'cover-emerald', 'cover-rose', 'cover-amber', 'cover-violet'];
+
+    // Ders kitapları varsa kapaklarını IndexedDB'den çek
+    const hasTextbooks = shortcuts.some(s => s.type === 'textbook');
+    let textbookMap = new Map();
+    if (hasTextbooks && typeof window.getTextbooksListForAgenda === 'function') {
+      try {
+        const pdfs = await window.getTextbooksListForAgenda();
+        textbookMap = new Map((pdfs || []).map(p => [String(p.id), p]));
+      } catch (e) {}
+    }
+
     container.innerHTML = '';
     shortcuts.forEach(sc => {
+      const bindDelete = (btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (window.stateManager) {
+            window.stateManager.removeAgendaShortcut(sc.id);
+            renderShortcuts();
+            if (toastFn) toastFn('Kısayol kaldırıldı.', 'info');
+          }
+        });
+      };
+
+      // 1. DEFTER KISAYOLU — Ders Materyalleri 3D Defter Kapağı ile birebir aynı
+      if (sc.type === 'notebook') {
+        const nbIdx = allNotebooks.findIndex(n => String(n.id) === String(sc.targetId));
+        const nb = nbIdx >= 0 ? allNotebooks[nbIdx] : null;
+        const colorClass = coverColors[(nbIdx >= 0 ? nbIdx : 0) % coverColors.length];
+        const typeText = nb && nb.type === 'grid' ? 'Kareli' : 'Çizgili';
+        const topicsCount = nb && Array.isArray(nb.topics) ? nb.topics.length : 1;
+
+        const card = document.createElement('div');
+        card.className = `notebook-cover-card ${colorClass} agenda-sc-notebook`;
+        card.title = sc.title || (nb ? nb.title : 'Defter');
+        card.innerHTML = `
+          <button type="button" class="agenda-sc-del-floating" title="Kısayolu Kaldır">
+            <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+          </button>
+          <div class="notebook-cover-label">
+            <div class="notebook-cover-title">${esc(sc.title || (nb ? nb.title : 'Defter'))}</div>
+            <div class="notebook-cover-meta">
+              <i data-lucide="book-open" style="width: 11px; height: 11px;"></i>
+              <span>${topicsCount} Konu • ${typeText}</span>
+            </div>
+          </div>
+        `;
+        bindDelete(card.querySelector('.agenda-sc-del-floating'));
+        card.addEventListener('click', () => executeShortcut(sc));
+        container.appendChild(card);
+        return;
+      }
+
+      // 2. DERS KİTABI KISAYOLU — Ders Materyalleri Kitap Kapağı ile birebir aynı
+      if (sc.type === 'textbook') {
+        const pdf = textbookMap.get(String(sc.targetId)) || null;
+        const savedPage = (pdf && pdf.savedPage) ? pdf.savedPage : 1;
+        const displayTitle = sc.title || (pdf ? pdf.name : 'Ders Kitabı');
+
+        const card = document.createElement('div');
+        card.className = 'agenda-sc-textbook';
+        card.title = displayTitle;
+        card.innerHTML = `
+          <button type="button" class="agenda-sc-del-floating" title="Kısayolu Kaldır">
+            <i data-lucide="x" style="width: 13px; height: 13px;"></i>
+          </button>
+          <div class="agenda-sc-book-cover">
+            ${pdf && pdf.cover
+              ? `<img src="${pdf.cover}" alt="${esc(displayTitle)}">`
+              : `<div class="agenda-sc-book-cover-fallback"><i data-lucide="file-text"></i></div>`
+            }
+          </div>
+          <div class="agenda-sc-book-title">${esc(displayTitle)}</div>
+          <div class="agenda-sc-book-page">
+            <i data-lucide="bookmark" style="width: 11px; height: 11px;"></i>
+            <span>Sayfa ${savedPage}</span>
+          </div>
+        `;
+        bindDelete(card.querySelector('.agenda-sc-del-floating'));
+        card.addEventListener('click', () => executeShortcut(sc));
+        container.appendChild(card);
+        return;
+      }
+
+      // 3. DİĞER KISAYOLLAR (Plan, Belge, Araç, Web Linki)
       const card = document.createElement('div');
       card.className = 'agenda-shortcut-card';
       card.style.setProperty('--sc-color', sc.color || '#6366f1');
@@ -942,19 +1150,12 @@
         <div class="agenda-sc-sub">${esc(subText)}</div>
       `;
 
-      card.querySelector('.agenda-sc-del').addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (window.stateManager) {
-          window.stateManager.removeAgendaShortcut(sc.id);
-          renderShortcuts();
-          if (window.safeCreateIcons) window.safeCreateIcons();
-          if (toastFn) toastFn('Kısayol kaldırıldı.', 'info');
-        }
-      });
-
+      bindDelete(card.querySelector('.agenda-sc-del'));
       card.addEventListener('click', () => executeShortcut(sc));
       container.appendChild(card);
     });
+
+    if (window.safeCreateIcons) window.safeCreateIcons();
   }
 
   async function populateShortcutTargets(type) {
@@ -1008,7 +1209,7 @@
     }
   }
 
-  // --- 6. ÖĞRETMEN NOTLARI ---
+  // --- 6. ÖĞRETMEN NOTLARI (İĞNELİ KAĞIT PANOSU) ---
   function renderNotes() {
     const container = document.getElementById('agenda-notes-container');
     if (!container) return;
@@ -1019,46 +1220,55 @@
 
     if (notes.length === 0) {
       container.innerHTML = `
-        <div class="agenda-empty-box" style="padding: 1rem;">
-          <span>Henüz kişisel not eklemediniz. Yukarıdan hızlıca ekleyebilirsiniz.</span>
+        <div style="grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.35rem; padding: 1.4rem 0.75rem; color: var(--text-muted); font-size: 0.82rem;">
+          <i data-lucide="sticky-note" style="width: 26px; height: 26px; opacity: 0.45;"></i>
+          <span>Not panonuz şu an boş.</span>
+          <span style="font-size: 0.76rem; opacity: 0.85;">Sağ üstteki <strong>+ Not Ekle</strong> butonuyla renkli not kağıtları iğneleyebilirsiniz.</span>
         </div>
       `;
+      if (window.safeCreateIcons) window.safeCreateIcons();
       return;
     }
 
-    // Tamamlanmayanlar üstte, tamamlananlar altta
-    const sorted = [...notes].sort((a, b) => Number(!!a.done) - Number(!!b.done));
+    const tilts = ['-1.3deg', '1.1deg', '-0.7deg', '1.4deg', '-1.1deg', '0.8deg'];
     container.innerHTML = '';
 
-    sorted.forEach(note => {
-      const row = document.createElement('div');
-      row.className = `agenda-note-item ${note.done ? 'is-done' : ''}`;
-      row.innerHTML = `
-        <input type="checkbox" class="agenda-note-check" ${note.done ? 'checked' : ''} aria-label="Notu tamamla">
-        <span class="agenda-note-text">${esc(note.text)}</span>
-        <button type="button" class="agenda-note-del" title="Notu Sil">
-          <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+    notes.forEach((note, idx) => {
+      const card = document.createElement('div');
+      card.className = 'agenda-sticky-note';
+      card.style.setProperty('--note-bg', note.color || '#fef08a');
+      card.style.setProperty('--note-tilt', tilts[idx % tilts.length]);
+
+      let dateLabel = '';
+      if (note.createdAt) {
+        const d = new Date(note.createdAt);
+        if (!isNaN(d.getTime())) {
+          dateLabel = `${d.getDate()} ${MONTH_NAMES_TR[d.getMonth()].slice(0, 3)}`;
+        }
+      }
+
+      card.innerHTML = `
+        <span class="agenda-note-pin" aria-hidden="true"></span>
+        <button type="button" class="agenda-sticky-del" title="Not Kağıdını Sil">
+          <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
         </button>
+        <div class="agenda-sticky-text">${esc(note.text)}</div>
+        ${dateLabel ? `<div class="agenda-sticky-date">${esc(dateLabel)}</div>` : ''}
       `;
 
-      row.querySelector('.agenda-note-check').addEventListener('change', () => {
-        if (window.stateManager) {
-          window.stateManager.toggleAgendaNote(note.id);
-          renderNotes();
-          if (window.safeCreateIcons) window.safeCreateIcons();
-        }
-      });
-
-      row.querySelector('.agenda-note-del').addEventListener('click', () => {
+      card.querySelector('.agenda-sticky-del').addEventListener('click', (e) => {
+        e.stopPropagation();
         if (window.stateManager) {
           window.stateManager.deleteAgendaNote(note.id);
           renderNotes();
-          if (window.safeCreateIcons) window.safeCreateIcons();
+          if (toastFn) toastFn('Not kağıdı silindi.', 'info');
         }
       });
 
-      container.appendChild(row);
+      container.appendChild(card);
     });
+
+    if (window.safeCreateIcons) window.safeCreateIcons();
   }
 
   // --- HIZLI ÖĞRENCİ ARAMA ---
@@ -1136,33 +1346,32 @@
     const btnPrev = document.getElementById('agenda-btn-prev-day');
     const btnToday = document.getElementById('agenda-btn-today');
     const btnNext = document.getElementById('agenda-btn-next-day');
+    const refreshDay = () => {
+      selectedLessonPeriod = null;
+      const st = window.stateManager.loadState();
+      renderHeroBar(st);
+      renderDailyLessons(st);
+      renderRoles(st);
+      if (window.safeCreateIcons) window.safeCreateIcons();
+    };
     if (btnPrev) {
       btnPrev.addEventListener('click', () => {
         selectedDate = new Date(selectedDate.getTime());
         selectedDate.setDate(selectedDate.getDate() - 1);
-        const st = window.stateManager.loadState();
-        renderDailyLessons(st);
-        renderRoles(st);
-        if (window.safeCreateIcons) window.safeCreateIcons();
+        refreshDay();
       });
     }
     if (btnToday) {
       btnToday.addEventListener('click', () => {
         selectedDate = new Date();
-        const st = window.stateManager.loadState();
-        renderDailyLessons(st);
-        renderRoles(st);
-        if (window.safeCreateIcons) window.safeCreateIcons();
+        refreshDay();
       });
     }
     if (btnNext) {
       btnNext.addEventListener('click', () => {
         selectedDate = new Date(selectedDate.getTime());
         selectedDate.setDate(selectedDate.getDate() + 1);
-        const st = window.stateManager.loadState();
-        renderDailyLessons(st);
-        renderRoles(st);
-        if (window.safeCreateIcons) window.safeCreateIcons();
+        refreshDay();
       });
     }
 
@@ -1299,27 +1508,61 @@
       });
     }
 
-    // Öğretmen Notları formu
-    const noteForm = document.getElementById('agenda-note-form');
-    const noteInput = document.getElementById('agenda-note-input');
-    if (noteForm && noteInput) {
-      noteForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const txt = noteInput.value.trim();
-        if (!txt) return;
-        window.stateManager.addAgendaNote(txt);
-        noteInput.value = '';
-        renderNotes();
+    // Öğretmen Notları Modalı (+ Not Ekle)
+    const btnAddNote = document.getElementById('agenda-btn-add-note');
+    const modalNote = document.getElementById('modal-agenda-note');
+    const formNoteModal = document.getElementById('form-agenda-note-modal');
+    const noteTextarea = document.getElementById('agenda-note-textarea');
+    const btnCloseNote = document.getElementById('btn-close-agenda-note');
+    const btnCancelNote = document.getElementById('btn-cancel-agenda-note');
+
+    const closeNoteModal = () => { if (modalNote) modalNote.classList.remove('active'); };
+    if (btnCloseNote) btnCloseNote.addEventListener('click', closeNoteModal);
+    if (btnCancelNote) btnCancelNote.addEventListener('click', closeNoteModal);
+
+    if (btnAddNote && modalNote) {
+      btnAddNote.addEventListener('click', () => {
+        if (formNoteModal) formNoteModal.reset();
+        selectedNoteColor = '#fef08a';
+        if (noteTextarea) noteTextarea.style.background = selectedNoteColor;
+        document.querySelectorAll('#agenda-note-colors .agenda-color-dot').forEach((d, i) => d.classList.toggle('active', i === 0));
+        modalNote.classList.add('active');
+        if (noteTextarea) setTimeout(() => noteTextarea.focus(), 60);
         if (window.safeCreateIcons) window.safeCreateIcons();
       });
     }
 
-    // Canlı ders göstergesini dakikada bir tazele
+    document.querySelectorAll('#agenda-note-colors .agenda-color-dot').forEach(dot => {
+      dot.addEventListener('click', () => {
+        selectedNoteColor = dot.getAttribute('data-color') || '#fef08a';
+        document.querySelectorAll('#agenda-note-colors .agenda-color-dot').forEach(d => d.classList.remove('active'));
+        dot.classList.add('active');
+        if (noteTextarea) noteTextarea.style.background = selectedNoteColor;
+      });
+    });
+
+    if (formNoteModal) {
+      formNoteModal.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const txt = noteTextarea ? noteTextarea.value.trim() : '';
+        if (!txt) return;
+        window.stateManager.addAgendaNote(txt, selectedNoteColor);
+        closeNoteModal();
+        renderNotes();
+        if (toastFn) toastFn('Not kağıdı panoya iğnelendi.', 'success');
+      });
+    }
+
+    // Canlı ders göstergesini ve film şeridi zaman çubuğunu dakikada bir tazele
     if (liveInterval) clearInterval(liveInterval);
     liveInterval = setInterval(() => {
       const root = document.getElementById('dash-general-section');
       if (root && root.style.display !== 'none' && window.stateManager) {
-        updateLiveLessonIndicator(window.stateManager.loadState());
+        const st = window.stateManager.loadState();
+        updateLiveLessonIndicator(st);
+        if (toLocalISO(selectedDate) === toLocalISO(new Date())) {
+          renderDailyLessons(st);
+        }
       }
     }, 60000);
   }
@@ -1329,7 +1572,6 @@
     const state = window.stateManager.loadState();
     renderHeroBar(state);
     renderDailyLessons(state);
-    renderAlerts(state);
     renderRoles(state);
     renderLeaderboard(state);
     renderShortcuts();

@@ -776,10 +776,14 @@
     let poolIndex = 0;
     const current = new Date(start);
 
+    const formatLocalISOMobile = (d) => (typeof window.formatLocalDate === 'function')
+      ? window.formatLocalDate(d)
+      : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
     while (current <= end) {
       const dayOfWeek = current.getDay();
       const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
-      const dateStr = current.toISOString().slice(0, 10);
+      const dateStr = formatLocalISOMobile(current);
       const isHoliday = mobileRosterHolidays.includes(dateStr);
 
       if ((isWeekend && skipWeekends) || isHoliday) {

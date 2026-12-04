@@ -1184,7 +1184,7 @@
     // Taranan öğrenciler listesinde sıralama modunu değiştir (Okunma Sırası / Puan Üstünlüğü)
     setScannedSortMode(mode) {
       this.isRanked = (mode === 'score');
-      this.renderView();
+      this.renderHub();
     },
 
     // Mevcut sınavın cevap anahtarını sihirbaza kopyala

@@ -6454,7 +6454,7 @@ class StateManager {
     return this.state.agendaNotes;
   }
 
-  addAgendaNote(text, priority = 'normal') {
+  addAgendaNote(text, color = '#fef08a') {
     const clean = String(text || '').trim();
     if (!clean || !this.state) return null;
     if (!Array.isArray(this.state.agendaNotes)) {
@@ -6463,8 +6463,8 @@ class StateManager {
     const note = {
       id: 'note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       text: clean,
+      color: color || '#fef08a',
       done: false,
-      priority: priority || 'normal',
       createdAt: Date.now()
     };
     this.state.agendaNotes.unshift(note);

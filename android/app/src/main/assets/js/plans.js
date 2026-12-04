@@ -4260,7 +4260,8 @@ Yanıtını YALNIZCA geçerli ve hatasız bir JSON objesi formatında ver. Kesin
   window.openPlansView = openPlansView;
   window.normalizePlanSchedule = normalizePlanSchedule;
   window.getAgendaPlanOutcomesForWeek = (weekCode) => {
-    const plans = (window.stateManager && window.stateManager.getPlans) ? window.stateManager.getPlans() : [];
+    const state = window.stateManager ? window.stateManager.loadState() : {};
+    const plans = Array.isArray(state.plans) ? state.plans : [];
     const results = [];
     plans.forEach(plan => {
       try {
@@ -4269,10 +4270,21 @@ Yanıtını YALNIZCA geçerli ve hatasız bir JSON objesi formatında ver. Kesin
         const matchResult = findWeekForSchedule(schedule, weekCode, plan, plans);
         const weekItem = matchResult && matchResult.weekItem;
         if (weekItem) {
-          const outcomes = (weekItem.learningOutcomes || []).map(o => formatOutcomeDisplay(o, weekItem)).filter(Boolean);
+          let rawOutcomes = Array.isArray(weekItem.learningOutcomes) ? weekItem.learningOutcomes : [];
+          if (rawOutcomes.length === 0 && Array.isArray(weekItem.outcomes)) {
+            rawOutcomes = weekItem.outcomes;
+          }
+          let outcomes = rawOutcomes.map(o => formatOutcomeDisplay(o, weekItem)).filter(Boolean);
+          if (outcomes.length === 0) {
+            const fallbackText = weekItem.content || weekItem.outcome || weekItem.description || '';
+            if (typeof fallbackText === 'string' && fallbackText.trim()) {
+              outcomes = fallbackText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            }
+          }
           results.push({
             planId: plan.id,
             courseName: plan.courseName || plan.title || 'Ders',
+            title: plan.title || '',
             unit: weekItem.unit || weekItem.theme || '',
             topics: weekItem.topics || '',
             outcomes,
