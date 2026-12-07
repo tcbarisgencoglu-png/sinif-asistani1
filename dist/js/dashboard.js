@@ -145,6 +145,13 @@ function setupDashboardTab(showToast) {
         const action = btn.getAttribute('data-qm-action');
         closeQuickMenuPalette();
 
+        if (action === 'give-point') {
+          if (typeof window.openQuickGivePointModal === 'function') {
+            window.openQuickGivePointModal();
+          }
+          return;
+        }
+
         // Önce mevcut header butonlarının oluştuğundan emin ol
         renderDashboardHeaderActions();
 
@@ -3685,7 +3692,7 @@ function updateFlowContent(syncWithRealTime = true) {
         const releases = await response.json();
         if (Array.isArray(releases) && releases.length > 0) {
           const latestRelease = releases[0];
-          const tagName = latestRelease.tag_name || 'v1.0.144';
+          const tagName = latestRelease.tag_name || 'v1.0.145';
           
           const badge = document.getElementById('download-app-version-badge');
           if (badge) badge.textContent = `${tagName} (En Son)`;

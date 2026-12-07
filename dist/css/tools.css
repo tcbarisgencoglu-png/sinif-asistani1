@@ -549,8 +549,7 @@
   overflow: hidden;
 }
 
-[data-theme="dark"] .plan-card .progress-bar-bg,
-[data-theme="pastel"] .plan-card .progress-bar-bg {
+[data-theme="dark"] .plan-card .progress-bar-bg {
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -1507,8 +1506,7 @@
 .schedule-cell-select:hover {
   background-color: rgba(0, 0, 0, 0.03);
 }
-[data-theme="dark"] .schedule-cell-select:hover,
-[data-theme="pastel"] .schedule-cell-select:hover {
+[data-theme="dark"] .schedule-cell-select:hover {
   background-color: rgba(255, 255, 255, 0.05);
 }
 

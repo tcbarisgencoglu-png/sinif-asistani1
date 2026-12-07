@@ -53,6 +53,7 @@ public class MainActivity extends AppCompatActivity {
     private WebChromeClient.FileChooserParams pendingFileChooserParams;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
     private ActivityResultLauncher<String> cameraPermissionLauncher;
+    private boolean isCameraPermissionInFlight = false;
     private ActivityResultLauncher<IntentSenderRequest> documentScannerLauncher;
     private PermissionRequest pendingWebPermissionRequest;
     private Uri cameraPhotoUri;
@@ -263,7 +264,9 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void requestCameraPermission() {
             runOnUiThread(() -> {
-                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                        && !isCameraPermissionInFlight) {
+                    isCameraPermissionInFlight = true;
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
                 }
             });
@@ -435,14 +438,19 @@ public class MainActivity extends AppCompatActivity {
         cameraPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(),
             isGranted -> {
+                isCameraPermissionInFlight = false;
                 if (pendingWebPermissionRequest != null) {
-                    if (isGranted) {
-                        pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
-                    } else {
-                        pendingWebPermissionRequest.deny();
-                        Toast.makeText(this, "Kamera izni verilmedi. Optik form okumak için kamera izni gereklidir.", Toast.LENGTH_LONG).show();
-                    }
+                    PermissionRequest req = pendingWebPermissionRequest;
                     pendingWebPermissionRequest = null;
+                    try {
+                        if (isGranted) {
+                            req.grant(req.getResources());
+                        } else {
+                            req.deny();
+                            Toast.makeText(this, "Kamera izni verilmedi. Kamera kullanımı için izin gereklidir.", Toast.LENGTH_LONG).show();
+                        }
+                    } catch (Exception ignored) {
+                    }
                 } else if (pendingFileChooserParams != null && fileUploadCallback != null) {
                     WebChromeClient.FileChooserParams params = pendingFileChooserParams;
                     pendingFileChooserParams = null;
@@ -587,8 +595,14 @@ public class MainActivity extends AppCompatActivity {
                         if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                             request.grant(request.getResources());
                         } else {
+                            if (pendingWebPermissionRequest != null && pendingWebPermissionRequest != request) {
+                                try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}
+                            }
                             pendingWebPermissionRequest = request;
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+                            if (!isCameraPermissionInFlight) {
+                                isCameraPermissionInFlight = true;
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+                            }
                         }
                     } else {
                         request.grant(request.getResources());

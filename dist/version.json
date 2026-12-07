@@ -1,13 +1,14 @@
 {
-  "version": "1.0.144",
-  "releaseDate": "2026-12-04",
+  "version": "1.0.145",
+  "releaseDate": "2026-12-07",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.144 Yayında!",
-  "description": "Performans Açılır Hızlı Menü Paleti, Taşınabilir Defter Araç Paleti ve Sadeleştirilmiş Kapaklı Ders Kitapları",
+  "title": "Sınıf Asistanı v1.0.145 Yayında!",
+  "description": "Hızlı Menü Resimli Toplu Puan Ver, Yeni Canlı & Pastel Temalar, Sabit Boyutlu Öğrenci Profili ve Mobil QR Kamera Düzeltmesi",
   "features": [
-    "Performans Sekmesi Sadeleştirme & Açılır Hızlı Menü Paleti: Üstteki canlı ders bandı kaldırılarak alan kazanıldı; tüm hızlı araçlar Aylık Performans hizasında en sağdaki cam efektli açılır Hızlı Menü paletine taşındı.",
-    "Taşınabilir Defter Araç Paleti: Defterler üst bandı kaldırıldı, + Defter Ekle butonu sekmeler hizasına alındı ve defter içi tüm araçlar fare/dokunmatik ile ekranın herhangi bir yerine taşınabilir palete yerleştirildi.",
-    "Kapaklı Ders Kitapları: Kapak görseli eklenen ders kitaplarında alt isim etiketi gizlenerek hem Ders Materyalleri hem Ajanda kısayollarında temiz kapak görünümü sağlandı."
+    "Hızlı Menü Puan Ver (Resimli Çoklu Seçim): Performans hızlı menüsüne eklenen Puan Ver butonuyla resimli sınıf listesinden birden fazla öğrenci işaretlenip tek seferde davranış puanı verilebilir.",
+    "Yenilenen Canlı ve Pastel Temalar: Canlı tema kobalt mavi + turuncu + beyaz ders kutularıyla, Pastel tema ise adaçayı + lavanta + sıcak krem paletiyle baştan tasarlandı.",
+    "Öğrenci Akademik Profili & Kısayollarım Düzenlemesi: Profil penceresi tüm sekmelerde sabit boyuta getirilerek yatay kaydırma kaldırıldı; Kısayollarım görselleri %30 küçültülüp Öğrenci Görevleri ile yer değiştirildi.",
+    "Mobil QR Kamera İzin Düzeltmesi: Cihaz eşleştirme QR tarayıcısında kamera izni verildikten sonra oluşan çakışma hatası giderildi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

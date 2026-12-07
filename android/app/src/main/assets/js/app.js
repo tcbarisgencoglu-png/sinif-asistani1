@@ -2684,7 +2684,7 @@ async function initApp() {
 }
 
 // Mevcut uygulama sürümü (her güncellemede değişir)
-const APP_VERSION = '1.0.144';
+const APP_VERSION = '1.0.145';
 
 // GitHub & Tauri Auto-Updater kontrolü
 async function checkForUpdates() {

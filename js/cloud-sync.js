@@ -3646,8 +3646,53 @@
     // ==========================================================================
     qrScanStream: null,
     qrScanLoopRunning: false,
+    _qrOpening: false,
+
+    async _acquireQrCameraStream() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('Bu cihazda veya tarayıcıda kamera API desteği bulunamadı.');
+      }
+
+      const constraintsList = [
+        {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        },
+        {
+          video: { facingMode: 'environment' },
+          audio: false
+        },
+        {
+          video: true,
+          audio: false
+        }
+      ];
+
+      let lastErr = null;
+      for (let i = 0; i < constraintsList.length; i++) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraintsList[i]);
+        } catch (err) {
+          lastErr = err;
+          // Kullanıcı izni reddettiyse başka kısıtlamayla tekrar izin sorma
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            throw err;
+          }
+          // Android cihazlarda izin sonrası kamera donanımının hazır olması için kısa bekleme
+          if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) {
+            await new Promise(resolve => setTimeout(resolve, 300));
+          }
+        }
+      }
+      throw lastErr || new Error('Kamera akışı başlatılamadı.');
+    },
 
     async openQrScanner() {
+      if (this._qrOpening) return;
       const modal = document.getElementById('mobile-qr-scanner-modal');
       const video = document.getElementById('qr-scanner-video');
       if (!modal || !video) {
@@ -3655,31 +3700,48 @@
         return;
       }
 
+      // Önceki açık kalmış bir kamera akışı varsa temizle (NotReadableError önlemi)
+      if (this.qrScanStream) {
+        this.closeQrScanner();
+      }
+
+      this._qrOpening = true;
       modal.style.display = 'flex';
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons();
       }
 
+      const statusText = document.getElementById('qr-scanner-status-text');
+      if (statusText) {
+        statusText.textContent = 'Kamera başlatılıyor...';
+      }
+
       try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.requestCameraPermission === 'function') {
-          window.AndroidBridge.requestCameraPermission();
+        // NOT: AndroidBridge.requestCameraPermission() doğrudan çağrılmaz;
+        // getUserMedia() WebView'un onPermissionRequest akışını tek seferde ve
+        // race-condition olmadan yönetir (izin verilince akış doğrudan başlar).
+        let stream = null;
+        try {
+          stream = await this._acquireQrCameraStream();
+        } catch (firstErr) {
+          // İzin yeni verildiyse kamera servisinin hazır olması için tek seferlik kısa yeniden deneme
+          const hasPerm =
+            window.AndroidBridge &&
+            typeof window.AndroidBridge.hasCameraPermission === 'function' &&
+            window.AndroidBridge.hasCameraPermission();
+          if (hasPerm) {
+            await new Promise(resolve => setTimeout(resolve, 350));
+            stream = await this._acquireQrCameraStream();
+          } else {
+            throw firstErr;
+          }
         }
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        }).catch(() => {
-          return navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment' },
-            audio: false
-          });
-        }).catch(() => {
-          return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        });
+        // Kullanıcı kamera açılırken modalı kapattıysa akışı hemen serbest bırak
+        if (modal.style.display === 'none') {
+          try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          return;
+        }
 
         this.qrScanStream = stream;
         video.srcObject = stream;
@@ -3688,6 +3750,10 @@
         video.muted = true;
         await video.play();
 
+        if (statusText) {
+          statusText.textContent = 'Akıllı tahtadaki karekodu vizöre hizalayın';
+        }
+
         this.qrScanLoopRunning = true;
         this.runQrScanLoop(video);
       } catch (err) {
@@ -3695,6 +3761,8 @@
         alert('Kamera açılamadı veya izin verilmedi. Kodu elle girebilirsiniz.');
         this.closeQrScanner();
         this.promptChangeSyncCode();
+      } finally {
+        this._qrOpening = false;
       }
     },
 

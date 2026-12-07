@@ -1,13 +1,27 @@
 (() => {
-  let activeStudentId = null;
-  let isWholeClass = false;
+  let selectedStudentIds = new Set();
   let currentBehaviorType = 'positive'; // positive veya development
   let studentSearchQuery = '';
   let toastCallback = null;
   let audioCtx = null;
+  let listenersBound = false;
 
   // DOM Elements
-  let modal, stepStudents, stepBehaviors, studentSearchInput, btnAllClass, studentsGrid, btnBack, targetNameDisplay, tabPositive, tabDevelopment, behaviorGrid, btnCloseHeader, btnCloseFooter;
+  let modal, stepStudents, stepBehaviors, studentSearchInput;
+  let btnSelectAll, selectAllLabel, btnClearSelection;
+  let studentsGrid, btnBack, targetNameDisplay, selectedPreview;
+  let tabPositive, tabDevelopment, behaviorGrid;
+  let selectionInfo, btnProceed, proceedCountPill;
+  let btnCloseHeader, btnCloseFooter;
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function initAudio() {
     try {
@@ -18,7 +32,7 @@
         audioCtx.resume();
       }
     } catch (e) {
-      console.warn("Failed to initialize AudioContext for point chimes:", e);
+      console.warn('Failed to initialize AudioContext for point chimes:', e);
     }
   }
 
@@ -44,7 +58,7 @@
         osc.stop(time + 0.4);
       });
     } catch (e) {
-      console.warn("Point up sound failed:", e);
+      console.warn('Point up sound failed:', e);
     }
   }
 
@@ -70,83 +84,222 @@
         osc.stop(time + 0.5);
       });
     } catch (e) {
-      console.warn("Point down sound failed:", e);
+      console.warn('Point down sound failed:', e);
     }
   }
 
-  function setupPerformanceTab(showToast) {
-    toastCallback = showToast;
-    
-    // Bind DOM elements dynamically
+  function cacheDomElements() {
     modal = document.getElementById('modal-quick-give-point');
-    if (!modal) return;
+    if (!modal) return false;
 
     stepStudents = document.getElementById('quick-point-step-students');
     stepBehaviors = document.getElementById('quick-point-step-behaviors');
     studentSearchInput = document.getElementById('quick-point-student-search');
-    btnAllClass = document.getElementById('btn-quick-point-all-class');
+    btnSelectAll = document.getElementById('btn-quick-point-select-all');
+    selectAllLabel = document.getElementById('quick-point-select-all-label');
+    btnClearSelection = document.getElementById('btn-quick-point-clear-selection');
     studentsGrid = document.getElementById('quick-point-students-grid');
     btnBack = document.getElementById('btn-quick-point-back');
     targetNameDisplay = document.getElementById('quick-point-target-name');
+    selectedPreview = document.getElementById('quick-point-selected-preview');
     tabPositive = document.getElementById('quick-point-tab-positive');
     tabDevelopment = document.getElementById('quick-point-tab-development');
     behaviorGrid = document.getElementById('quick-point-behavior-grid');
+    selectionInfo = document.getElementById('quick-point-selection-info');
+    btnProceed = document.getElementById('btn-quick-point-proceed');
+    proceedCountPill = document.getElementById('quick-point-proceed-count');
     btnCloseHeader = document.getElementById('btn-close-quick-point-modal');
     btnCloseFooter = document.getElementById('btn-close-quick-point-modal-footer');
+    return true;
+  }
 
-    // Register Close Actions
-    const closeFn = () => {
+  function closeModal() {
+    if (modal) {
       modal.classList.remove('active');
       modal.style.display = 'none';
-      activeStudentId = null;
-      isWholeClass = false;
-    };
-    if (btnCloseHeader) btnCloseHeader.addEventListener('click', closeFn);
-    if (btnCloseFooter) btnCloseFooter.addEventListener('click', closeFn);
-    
-    // Backdrop click closer
+    }
+    selectedStudentIds.clear();
+  }
+
+  function getFilteredStudents() {
+    const state = stateManager.loadState();
+    const allStudents = state.students || [];
+    const selectBranch = document.getElementById('dash-select-branch');
+    const branchFilter = selectBranch ? selectBranch.value : 'all';
+    const query = studentSearchQuery.trim().toLowerCase('tr');
+
+    const filtered = allStudents.filter(s => {
+      const fullName = `${s.name || ''} ${s.surname || ''}`.toLowerCase('tr');
+      const numberStr = String(s.number || '').toLowerCase('tr');
+      const matchesQuery = !query || fullName.includes(query) || numberStr.includes(query);
+      const matchesBranch = state.educationLevel === 'primary' || branchFilter === 'all' || s.branch === branchFilter;
+      return matchesQuery && matchesBranch;
+    });
+
+    filtered.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'tr'));
+    return { state, branchFilter, allStudents, filtered };
+  }
+
+  function updateSelectionUI() {
+    const count = selectedStudentIds.size;
+    const { filtered } = getFilteredStudents();
+    const selectableVisible = filtered.filter(s => !stateManager.isStudentAbsent(s.id));
+    const allVisibleSelected =
+      selectableVisible.length > 0 &&
+      selectableVisible.every(s => selectedStudentIds.has(String(s.id)));
+
+    if (selectAllLabel) {
+      selectAllLabel.textContent = allVisibleSelected ? 'Seçimi Kaldır' : 'Tümünü Seç';
+    }
+    if (btnClearSelection) {
+      btnClearSelection.style.display = count > 0 ? 'flex' : 'none';
+    }
+
+    if (btnProceed) {
+      btnProceed.disabled = count === 0;
+    }
+    if (proceedCountPill) {
+      proceedCountPill.textContent = String(count);
+      proceedCountPill.style.display = count > 0 ? 'inline-flex' : 'none';
+    }
+
+    const isStepBehaviorsVisible = stepBehaviors && stepBehaviors.style.display !== 'none';
+    if (selectionInfo && !isStepBehaviorsVisible) {
+      if (count === 0) {
+        selectionInfo.textContent = 'Puan vermek istediğiniz öğrencileri işaretleyin.';
+        selectionInfo.classList.remove('has-selection');
+      } else {
+        selectionInfo.textContent = `${count} öğrenci seçildi. Puan vermek için "Puan Ver" butonuna basın.`;
+        selectionInfo.classList.add('has-selection');
+      }
+    }
+  }
+
+  function goToBehaviorStep() {
+    if (selectedStudentIds.size === 0) {
+      const notify = toastCallback || window.showToast;
+      if (notify) notify('Lütfen en az bir öğrenci seçin.', 'warning');
+      return;
+    }
+
+    const { allStudents, state, branchFilter } = getFilteredStudents();
+    const presentInScope = allStudents.filter(s => {
+      const matchesBranch = state.educationLevel === 'primary' || branchFilter === 'all' || s.branch === branchFilter;
+      return matchesBranch && !stateManager.isStudentAbsent(s.id);
+    });
+    const selectedStudents = allStudents
+      .filter(s => selectedStudentIds.has(String(s.id)) && !stateManager.isStudentAbsent(s.id))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'tr'));
+
+    if (selectedStudents.length === 0) {
+      const notify = toastCallback || window.showToast;
+      if (notify) notify('Seçili aktif öğrenci bulunamadı.', 'warning');
+      return;
+    }
+
+    if (targetNameDisplay) {
+      if (selectedStudents.length === 1) {
+        targetNameDisplay.textContent = `${selectedStudents[0].name} ${selectedStudents[0].surname}`;
+      } else if (presentInScope.length > 0 && selectedStudents.length === presentInScope.length) {
+        targetNameDisplay.textContent = `Tüm Sınıf (${selectedStudents.length} öğrenci)`;
+      } else {
+        targetNameDisplay.textContent = `${selectedStudents.length} Seçili Öğrenci`;
+      }
+    }
+
+    if (selectedPreview) {
+      selectedPreview.innerHTML = selectedStudents.map(student => {
+        const initials = `${(student.name || '')[0] || ''}${(student.surname || '')[0] || ''}`;
+        const avatar = student.photo
+          ? `<img src="${student.photo}" alt="${escapeHtml(student.name)}">`
+          : `<span class="qp-chip-initials" style="${
+              student.gender === 'female'
+                ? 'background: rgba(236, 72, 153, 0.16); color: #db2777;'
+                : 'background: var(--primary-light); color: var(--primary);'
+            }">${escapeHtml(initials)}</span>`;
+        return `<span class="quick-point-selected-chip">${avatar}<span>${escapeHtml(student.name)} ${escapeHtml(student.surname)}</span></span>`;
+      }).join('');
+    }
+
+    if (stepStudents) stepStudents.style.display = 'none';
+    if (stepBehaviors) stepBehaviors.style.display = 'block';
+    if (btnProceed) btnProceed.style.display = 'none';
+    if (selectionInfo) {
+      selectionInfo.textContent = 'Davranış biçimini seçerek puanı uygulayın.';
+      selectionInfo.classList.add('has-selection');
+    }
+
+    // Varsayılan olarak Olumlu (+) sekmesini aç
+    currentBehaviorType = 'positive';
+    if (tabPositive) tabPositive.classList.add('active');
+    if (tabDevelopment) tabDevelopment.classList.remove('active');
+
+    renderQuickPointBehaviors();
+    if (window.safeCreateIcons) window.safeCreateIcons();
+  }
+
+  function backToStudentStep() {
+    if (stepBehaviors) stepBehaviors.style.display = 'none';
+    if (stepStudents) stepStudents.style.display = 'block';
+    if (btnProceed) btnProceed.style.display = 'inline-flex';
+    updateSelectionUI();
+  }
+
+  function bindEvents() {
+    if (listenersBound || !modal) return;
+    listenersBound = true;
+
+    if (btnCloseHeader) btnCloseHeader.addEventListener('click', closeModal);
+    if (btnCloseFooter) btnCloseFooter.addEventListener('click', closeModal);
+
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
-        closeFn();
+        closeModal();
       }
     });
 
-    // Register Step 1 Listeners
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+        closeModal();
+      }
+    });
+
     if (studentSearchInput) {
       studentSearchInput.addEventListener('input', (e) => {
-        studentSearchQuery = e.target.value;
+        studentSearchQuery = e.target.value || '';
         renderQuickPointStudents();
       });
     }
 
-    if (btnAllClass) {
-      btnAllClass.addEventListener('click', () => {
-        isWholeClass = true;
-        activeStudentId = null;
-        if (targetNameDisplay) targetNameDisplay.textContent = 'Tüm Sınıf';
-        
-        // Switch view to behaviors
-        if (stepStudents) stepStudents.style.display = 'none';
-        if (stepBehaviors) stepBehaviors.style.display = 'block';
-        
-        // Default to Positive tab
-        currentBehaviorType = 'positive';
-        if (tabPositive) tabPositive.classList.add('active');
-        if (tabDevelopment) tabDevelopment.classList.remove('active');
-        
-        renderQuickPointBehaviors();
+    if (btnSelectAll) {
+      btnSelectAll.addEventListener('click', () => {
+        const { filtered } = getFilteredStudents();
+        const selectableVisible = filtered.filter(s => !stateManager.isStudentAbsent(s.id));
+        if (selectableVisible.length === 0) return;
+
+        const allVisibleSelected = selectableVisible.every(s => selectedStudentIds.has(String(s.id)));
+        if (allVisibleSelected) {
+          selectableVisible.forEach(s => selectedStudentIds.delete(String(s.id)));
+        } else {
+          selectableVisible.forEach(s => selectedStudentIds.add(String(s.id)));
+        }
+        renderQuickPointStudents();
       });
     }
 
-    // Register Step 2 Listeners
-    if (btnBack) {
-      btnBack.addEventListener('click', () => {
-        isWholeClass = false;
-        activeStudentId = null;
-        
-        if (stepBehaviors) stepBehaviors.style.display = 'none';
-        if (stepStudents) stepStudents.style.display = 'block';
+    if (btnClearSelection) {
+      btnClearSelection.addEventListener('click', () => {
+        selectedStudentIds.clear();
+        renderQuickPointStudents();
       });
+    }
+
+    if (btnProceed) {
+      btnProceed.addEventListener('click', goToBehaviorStep);
+    }
+
+    if (btnBack) {
+      btnBack.addEventListener('click', backToStudentStep);
     }
 
     if (tabPositive && tabDevelopment) {
@@ -166,36 +319,28 @@
     }
   }
 
+  function setupPerformanceTab(showToast) {
+    toastCallback = showToast;
+    if (!cacheDomElements()) return;
+    bindEvents();
+  }
+
   // Globally exposed trigger
   window.openQuickGivePointModal = function() {
     initAudio();
-    if (!modal || !studentsGrid) {
-      modal = document.getElementById('modal-quick-give-point');
-      stepStudents = document.getElementById('quick-point-step-students');
-      stepBehaviors = document.getElementById('quick-point-step-behaviors');
-      studentSearchInput = document.getElementById('quick-point-student-search');
-      btnAllClass = document.getElementById('btn-quick-point-all-class');
-      studentsGrid = document.getElementById('quick-point-students-grid');
-      btnBack = document.getElementById('btn-quick-point-back');
-      targetNameDisplay = document.getElementById('quick-point-target-name');
-      tabPositive = document.getElementById('quick-point-tab-positive');
-      tabDevelopment = document.getElementById('quick-point-tab-development');
-      behaviorGrid = document.getElementById('quick-point-behavior-grid');
-      btnCloseHeader = document.getElementById('btn-close-quick-point-modal');
-      btnCloseFooter = document.getElementById('btn-close-quick-point-modal-footer');
-    }
-    if (!modal) return;
+    if (!cacheDomElements()) return;
+    bindEvents();
 
     modal.style.display = 'flex';
     modal.classList.add('active');
 
-    // Reset views
+    // Reset state & views
+    selectedStudentIds.clear();
+    studentSearchQuery = '';
+    if (studentSearchInput) studentSearchInput.value = '';
     if (stepStudents) stepStudents.style.display = 'block';
     if (stepBehaviors) stepBehaviors.style.display = 'none';
-    if (studentSearchInput) studentSearchInput.value = '';
-    studentSearchQuery = '';
-    isWholeClass = false;
-    activeStudentId = null;
+    if (btnProceed) btnProceed.style.display = 'inline-flex';
 
     renderQuickPointStudents();
     if (window.safeCreateIcons) window.safeCreateIcons();
@@ -205,8 +350,7 @@
     if (!studentsGrid) return;
     studentsGrid.innerHTML = '';
 
-    const state = stateManager.loadState();
-    const allStudents = state.students || [];
+    const { allStudents, filtered } = getFilteredStudents();
 
     if (allStudents.length === 0) {
       studentsGrid.innerHTML = `
@@ -214,19 +358,9 @@
           Sınıfta öğrenci bulunamadı. Lütfen önce öğrenci ekleyin.
         </div>
       `;
+      updateSelectionUI();
       return;
     }
-
-    const selectBranch = document.getElementById('dash-select-branch');
-    const branchFilter = selectBranch ? selectBranch.value : 'all';
-
-    const query = studentSearchQuery.trim().toLowerCase('tr');
-    const filtered = allStudents.filter(s => {
-      const fullName = `${s.name} ${s.surname}`.toLowerCase('tr');
-      const matchesQuery = fullName.includes(query) || (s.number && s.number.includes(query));
-      const matchesBranch = state.educationLevel === 'primary' || branchFilter === 'all' || s.branch === branchFilter;
-      return matchesQuery && matchesBranch;
-    });
 
     if (filtered.length === 0) {
       studentsGrid.innerHTML = `
@@ -234,66 +368,78 @@
           Arama sonucuyla eşleşen öğrenci bulunamadı.
         </div>
       `;
+      updateSelectionUI();
       return;
     }
 
-    // Sort alphabetically
-    filtered.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-
     const activeWeekId = stateManager.getSelectedWeek();
+    const checkSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 
     filtered.forEach(student => {
+      const studentIdStr = String(student.id);
       const weeklyScore = stateManager.getStudentWeeklyScore(student.id, activeWeekId);
-      const initials = `${student.name[0] || ''}${student.surname[0] || ''}`;
-      
+      const initials = `${(student.name || '')[0] || ''}${(student.surname || '')[0] || ''}`;
+      const isAbsentToday = stateManager.isStudentAbsent(student.id);
+      const isSelected = !isAbsentToday && selectedStudentIds.has(studentIdStr);
+
       const avatarHtml = student.photo
-        ? `<img src="${student.photo}" class="avatar-sm" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; margin: 0;">`
-        : `<div class="avatar-sm" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; margin: 0; ${
+        ? `<img src="${student.photo}" class="quick-point-avatar" alt="${escapeHtml(student.name)} ${escapeHtml(student.surname)}">`
+        : `<div class="quick-point-avatar-fallback" style="${
             student.gender === 'female'
-              ? 'background-color: rgba(236, 72, 153, 0.1); color: rgb(236, 72, 153);'
+              ? 'background-color: rgba(236, 72, 153, 0.12); color: rgb(236, 72, 153);'
               : 'background-color: var(--primary-light); color: var(--primary);'
-          }">${initials}</div>`;
+          }">${escapeHtml(initials)}</div>`;
 
       let weeklyScoreClass = '';
       if (weeklyScore > 0) weeklyScoreClass = 'completed';
       else if (weeklyScore < 0) weeklyScoreClass = 'missing';
 
-      const isAbsentToday = stateManager.isStudentAbsent(student.id);
       const card = document.createElement('div');
       card.className = 'quick-point-student-card';
-      card.style.cssText = 'display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); cursor: pointer; transition: all var(--transition-fast); text-align: center; position: relative;';
-      if (isAbsentToday) {
-        card.style.opacity = '0.5';
-        card.style.filter = 'grayscale(50%)';
-        card.style.pointerEvents = 'none';
-      }
+      if (isSelected) card.classList.add('is-selected');
+      if (isAbsentToday) card.classList.add('is-absent');
+      card.setAttribute('role', 'checkbox');
+      card.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+      if (!isAbsentToday) card.setAttribute('tabindex', '0');
+
       card.innerHTML = `
+        ${isAbsentToday
+          ? `<span style="position: absolute; top: 7px; left: 7px; font-size: 0.62rem; padding: 0.12rem 0.38rem; background: var(--danger); color: white; border-radius: 5px; font-weight: 700;">YOK</span>`
+          : `<span class="quick-point-check-badge" aria-hidden="true">${checkSvg}</span>`
+        }
         ${avatarHtml}
-        <div style="font-weight: 600; font-size: 0.8rem; margin-top: 0.5rem; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; width: 100%;" title="${student.name} ${student.surname}">${student.name} ${student.surname}</div>
-        <div style="font-size: 0.7rem; color: var(--text-muted);">No: ${student.number}</div>
-        <span class="status-badge ${weeklyScoreClass}" style="position: absolute; top: 5px; right: 5px; font-size: 0.7rem; padding: 0.1rem 0.35rem; min-width: 24px; text-align: center;">${weeklyScore >= 0 ? '+' : ''}${weeklyScore}</span>
-        ${isAbsentToday ? `<span style="position: absolute; top: 5px; left: 5px; font-size: 0.6rem; padding: 0.1rem 0.35rem; background: var(--danger); color: white; border-radius: 4px; font-weight: bold;">YOK</span>` : ''}
+        <div class="quick-point-student-name" title="${escapeHtml(student.name)} ${escapeHtml(student.surname)}">${escapeHtml(student.name)} ${escapeHtml(student.surname)}</div>
+        <div class="quick-point-student-no">No: ${escapeHtml(student.number || '-')}</div>
+        <span class="status-badge ${weeklyScoreClass}" style="position: absolute; top: 7px; right: 7px; font-size: 0.7rem; padding: 0.1rem 0.35rem; min-width: 24px; text-align: center;">${weeklyScore >= 0 ? '+' : ''}${weeklyScore}</span>
       `;
 
-      card.addEventListener('click', () => {
-        isWholeClass = false;
-        activeStudentId = student.id;
-        if (targetNameDisplay) targetNameDisplay.textContent = `${student.name} ${student.surname}`;
+      if (!isAbsentToday) {
+        const toggleSelection = () => {
+          if (selectedStudentIds.has(studentIdStr)) {
+            selectedStudentIds.delete(studentIdStr);
+            card.classList.remove('is-selected');
+            card.setAttribute('aria-checked', 'false');
+          } else {
+            selectedStudentIds.add(studentIdStr);
+            card.classList.add('is-selected');
+            card.setAttribute('aria-checked', 'true');
+          }
+          updateSelectionUI();
+        };
 
-        // Switch to behaviors Step
-        if (stepStudents) stepStudents.style.display = 'none';
-        if (stepBehaviors) stepBehaviors.style.display = 'block';
-
-        // Default to Positive tab
-        currentBehaviorType = 'positive';
-        if (tabPositive) tabPositive.classList.add('active');
-        if (tabDevelopment) tabDevelopment.classList.remove('active');
-
-        renderQuickPointBehaviors();
-      });
+        card.addEventListener('click', toggleSelection);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            toggleSelection();
+          }
+        });
+      }
 
       studentsGrid.appendChild(card);
     });
+
+    updateSelectionUI();
   }
 
   function renderQuickPointBehaviors() {
@@ -302,16 +448,25 @@
 
     const behaviorsList = (stateManager.getPerformanceBehaviors()[currentBehaviorType]) || [];
 
+    if (behaviorsList.length === 0) {
+      behaviorGrid.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 1.5rem; color: var(--text-muted); font-weight: 500;">
+          Bu kategoride tanımlı davranış bulunamadı.
+        </div>
+      `;
+      return;
+    }
+
     behaviorsList.forEach(bh => {
       const card = document.createElement('div');
       card.className = `behavior-card ${currentBehaviorType}`;
-      
+
       const pointSign = bh.point >= 0 ? '+' : '';
       const pointsText = `${pointSign}${bh.point} Puan`;
 
       card.innerHTML = `
-        <div class="behavior-icon" style="font-size: 1.5rem;">${bh.icon}</div>
-        <div class="behavior-name" style="font-weight: 600; font-size: 0.85rem;">${bh.name}</div>
+        <div class="behavior-icon" style="font-size: 1.5rem;">${escapeHtml(bh.icon)}</div>
+        <div class="behavior-name" style="font-weight: 600; font-size: 0.85rem;">${escapeHtml(bh.name)}</div>
         <div class="behavior-points" style="font-weight: 700; font-size: 0.75rem;">${pointsText}</div>
       `;
 
@@ -328,69 +483,52 @@
     const state = stateManager.loadState();
     const allStudents = state.students || [];
 
-    const selectBranch = document.getElementById('dash-select-branch');
-    const branchFilter = selectBranch ? selectBranch.value : 'all';
+    const selectedStudents = allStudents.filter(
+      s => selectedStudentIds.has(String(s.id)) && !stateManager.isStudentAbsent(s.id)
+    );
 
-    // Ortaokul kademesinde seçili şubeye göre filtreleme
-    const targetStudents = allStudents.filter(s => {
-      return state.educationLevel === 'primary' || branchFilter === 'all' || s.branch === branchFilter;
-    });
+    if (selectedStudents.length === 0) {
+      const notify = toastCallback || window.showToast;
+      if (notify) notify('Puan verilecek seçili öğrenci bulunamadı.', 'warning');
+      return;
+    }
 
-    if (isWholeClass) {
-      if (targetStudents.length === 0) return;
-      
-      const batchList = [];
-      targetStudents.forEach(student => {
-        if (!stateManager.isStudentAbsent(student.id)) {
-          batchList.push({
-            studentId: student.id,
-            type: currentBehaviorType,
-            point: behavior.point,
-            reason: behavior.name,
-            weekId: activeWeekId
-          });
-        }
-      });
-
-      if (batchList.length > 0) {
-        if (typeof stateManager.addBatchPerformance === 'function') {
-          stateManager.addBatchPerformance(batchList);
-        } else {
-          batchList.forEach(item => {
-            stateManager.addPerformance(item.studentId, item.type, item.point, item.reason, item.weekId);
-          });
-        }
-      }
-
-      if (behavior.point >= 0) playPointUpSound();
-      else playPointDownSound();
-
-      if (toastCallback) {
-        const targetText = state.educationLevel === 'middle' && branchFilter !== 'all' ? `"${branchFilter}" Şubesindeki tüm öğrencilere` : 'Tüm sınıfa';
-        toastCallback(`${targetText} "${behavior.name}" (${behavior.point >= 0 ? '+' : ''}${behavior.point} Puan) başarıyla uygulandı.`, 'success');
-      }
+    if (selectedStudents.length === 1) {
+      const student = selectedStudents[0];
+      stateManager.addPerformance(student.id, currentBehaviorType, behavior.point, behavior.name, activeWeekId);
     } else {
-      if (!activeStudentId) return;
+      const batchList = selectedStudents.map(student => ({
+        studentId: student.id,
+        type: currentBehaviorType,
+        point: behavior.point,
+        reason: behavior.name,
+        weekId: activeWeekId
+      }));
 
-      stateManager.addPerformance(activeStudentId, currentBehaviorType, behavior.point, behavior.name, activeWeekId);
-
-      if (behavior.point >= 0) playPointUpSound();
-      else playPointDownSound();
-
-      if (toastCallback) {
-        const student = allStudents.find(s => s.id === activeStudentId);
-        const name = student ? `${student.name} ${student.surname}` : 'Öğrenci';
-        toastCallback(`"${name}" adlı öğrenciye "${behavior.name}" (${behavior.point >= 0 ? '+' : ''}${behavior.point} Puan) başarıyla eklendi.`, 'success');
+      if (typeof stateManager.addBatchPerformance === 'function') {
+        stateManager.addBatchPerformance(batchList);
+      } else {
+        batchList.forEach(item => {
+          stateManager.addPerformance(item.studentId, item.type, item.point, item.reason, item.weekId);
+        });
       }
     }
 
-    // Close modal
-    if (modal) {
-      modal.classList.remove('active');
-      modal.style.display = 'none';
+    if (behavior.point >= 0) playPointUpSound();
+    else playPointDownSound();
+
+    const notify = toastCallback || window.showToast;
+    if (notify) {
+      const ptsLabel = `${behavior.point >= 0 ? '+' : ''}${behavior.point} Puan`;
+      if (selectedStudents.length === 1) {
+        const s = selectedStudents[0];
+        notify(`"${s.name} ${s.surname}" adlı öğrenciye "${behavior.name}" (${ptsLabel}) başarıyla verildi.`, 'success');
+      } else {
+        notify(`${selectedStudents.length} öğrenciye "${behavior.name}" (${ptsLabel}) başarıyla verildi.`, 'success');
+      }
     }
-    activeStudentId = null;
-    isWholeClass = false;
+
+    closeModal();
 
     // Trigger state change event
     const event = new CustomEvent('stateChanged');
