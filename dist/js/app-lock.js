@@ -102,27 +102,51 @@
     requestAnimationFrame(() => {
       requestAnimationFrame(() => overlay.classList.add('visible'));
     });
-    setTimeout(() => { if (input) input.focus(); }, 400);
+
+    // Ekran koruyucu (Ders Afişleri & Bilgi Kartları) aktifse başlat
+    if (window.LockScreensaver) {
+      if (typeof window.LockScreensaver.closeDesktopMessagePopup === 'function') {
+        window.LockScreensaver.closeDesktopMessagePopup();
+      }
+      if (typeof window.LockScreensaver.start === 'function') {
+        window.LockScreensaver.start({
+          isBreakLock: !!isBreakLock,
+          isRemoteLock: !!isRemoteLock,
+          previewMode: false
+        }).then((started) => {
+          if (!started && isLocked) {
+            setTimeout(() => { if (input) input.focus(); }, 250);
+          }
+        }).catch(() => {
+          if (isLocked) setTimeout(() => { if (input) input.focus(); }, 250);
+        });
+      }
+    } else {
+      setTimeout(() => { if (input) input.focus(); }, 400);
+    }
 
     if (window.safeCreateIcons) window.safeCreateIcons();
     else if (window.lucide) window.lucide.createIcons();
 
-    // Masaüstünde yerel olarak kilitlendiyse el terminalini haberdar et
-    if (!isRemoteLock && window.CloudSync && typeof window.CloudSync.pushLiveDesktopLockStatus === 'function') {
-      window.CloudSync.pushLiveDesktopLockStatus(true);
+    // Akıllı tahtanın güncel kilit durumunu buluta bildir (terminal ikonu her zaman gerçek durumu yansıtsın)
+    if (window.CloudSync && typeof window.CloudSync.pushLiveDesktopLockStatus === 'function') {
+      window.CloudSync.pushLiveDesktopLockStatus(true, { unlockedBy: isRemoteLock ? 'terminal' : 'board' });
     }
   }
 
   function unlockApp(fromRemote = false) {
     isLocked = false;
+    if (window.LockScreensaver && typeof window.LockScreensaver.stop === 'function') {
+      window.LockScreensaver.stop();
+    }
     const overlay = document.getElementById('app-lock-overlay');
     if (!overlay) return;
     overlay.classList.remove('visible');
     setTimeout(() => { overlay.style.display = 'none'; }, 350);
 
-    // Masaüstünden manuel açıldıysa el terminalindeki ikonu güncelle
-    if (!fromRemote && window.CloudSync && typeof window.CloudSync.pushLiveDesktopLockStatus === 'function') {
-      window.CloudSync.pushLiveDesktopLockStatus(false);
+    // Kilit açıldığında buluttaki kilit durumunu güncelle (tahtadan şifreyle açıldıysa terminale anında bildir)
+    if (window.CloudSync && typeof window.CloudSync.pushLiveDesktopLockStatus === 'function') {
+      window.CloudSync.pushLiveDesktopLockStatus(false, { unlockedBy: fromRemote ? 'terminal' : 'board' });
     }
   }
 
@@ -211,7 +235,14 @@
   function removePassword() {
     const state = getState();
     if (!state) return;
-    state.appLock = { enabled: false, passwordHash: null, plainPassword: null, breakModeEnabled: false };
+    const prevScreensaver = state.appLock && state.appLock.screensaver ? state.appLock.screensaver : null;
+    state.appLock = {
+      enabled: false,
+      passwordHash: null,
+      plainPassword: null,
+      breakModeEnabled: false,
+      ...(prevScreensaver ? { screensaver: prevScreensaver } : {})
+    };
     saveCurrentState();
     if (breakCheckInterval) { clearInterval(breakCheckInterval); breakCheckInterval = null; }
   }

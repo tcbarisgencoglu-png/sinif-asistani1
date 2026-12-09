@@ -76,7 +76,48 @@
 
   <!-- ===== UYGULAMA KİLİT EKRANI ===== -->
   <div id="app-lock-overlay">
+    <!-- Tam Ekran Ekran Koruyucu Katmanı (Ders Afişleri & Bilgi Kartları) -->
+    <div id="lock-screensaver-stage" style="display: none;">
+      <div id="lock-ss-viewport"></div>
+
+      <!-- Sağ Üst Saat ve Durum Rozeti -->
+      <div class="lock-ss-top-hud">
+        <span id="lock-ss-status" class="lock-ss-status-pill" style="display: none;"></span>
+        <span id="lock-ss-clock" class="lock-ss-clock-pill">--:--</span>
+      </div>
+
+      <!-- Sağ Alt Kontrol Çubuğu -->
+      <div class="lock-ss-bottom-hud">
+        <div id="lock-ss-nav-wrap" class="lock-ss-nav-wrap">
+          <button type="button" id="btn-lock-ss-prev" class="lock-ss-nav-btn" title="Önceki Afiş">
+            <i data-lucide="chevron-left" style="width:18px;height:18px;"></i>
+          </button>
+          <span id="lock-ss-counter" class="lock-ss-counter">1 / 1</span>
+          <button type="button" id="btn-lock-ss-next" class="lock-ss-nav-btn" title="Sonraki Afiş">
+            <i data-lucide="chevron-right" style="width:18px;height:18px;"></i>
+          </button>
+        </div>
+        <button type="button" id="btn-lock-ss-unlock" class="lock-ss-action-pill">
+          <i data-lucide="lock" style="width:15px;height:15px;"></i>
+          <span>Kilidi Aç</span>
+        </button>
+        <button type="button" id="btn-lock-ss-close-preview" class="lock-ss-action-pill lock-ss-close-pill" style="display: none;">
+          <i data-lucide="x" style="width:16px;height:16px;"></i>
+          <span>Önizlemeyi Kapat</span>
+        </button>
+      </div>
+
+      <!-- Alt İlerleme Çubuğu -->
+      <div class="lock-ss-progress-track">
+        <div id="lock-ss-progress-bar" class="lock-ss-progress-bar"></div>
+      </div>
+    </div>
+
     <div id="lock-box">
+      <button type="button" id="btn-lock-back-to-screensaver" class="lock-back-ss-btn" title="Afişlere Geri Dön">
+        <i data-lucide="arrow-left" style="width:14px;height:14px;"></i>
+        <span>Afişlere Dön</span>
+      </button>
       <div class="lock-logo">
         <i data-lucide="graduation-cap"></i>
       </div>
@@ -114,6 +155,27 @@
     </div>
   </div>
   <!-- ===== KİLİT EKRANI SONU ===== -->
+
+  <!-- ===== EL TERMİNALİNDEN GELEN ÖĞRETMEN MESAJI PENCERESİ (KİLİT KAPALIYKEN) ===== -->
+  <div id="desktop-teacher-msg-modal" class="desktop-teacher-msg-overlay" style="display: none;">
+    <div id="desktop-teacher-msg-card" class="desktop-teacher-msg-card tone-info">
+      <div class="desktop-teacher-msg-header">
+        <div class="desktop-teacher-msg-badge">
+          <span id="desktop-teacher-msg-icon">📢</span>
+          <span id="desktop-teacher-msg-sender">Öğretmeninizden Mesaj</span>
+        </div>
+        <span id="desktop-teacher-msg-time" class="desktop-teacher-msg-time">--:--</span>
+      </div>
+      <div id="desktop-teacher-msg-body" class="desktop-teacher-msg-body"></div>
+      <div class="desktop-teacher-msg-footer">
+        <span class="desktop-teacher-msg-hint">El terminalinden uzaktan gönderildi</span>
+        <button type="button" id="btn-desktop-teacher-msg-close" class="desktop-teacher-msg-close-btn">
+          <i data-lucide="check" style="width: 17px; height: 17px;"></i>
+          <span>Tamam, Kapat</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Mobil Üst Bar -->
   <header class="mobile-header">
@@ -188,7 +250,7 @@
       <div id="sidebar-demo-container"></div>
       
       <div class="sidebar-footer" style="padding: 1rem; text-align: center; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color);">
-        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.145</span>
+        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.146</span>
       </div>
     </aside>
 
@@ -3749,6 +3811,65 @@
                 </div>
               </div>
 
+              <hr style="border:none;border-top:1px solid var(--border-color);margin:0;">
+
+              <!-- Kilit Ekranı Koruyucu (Ders Afişleri & Bilgi Kartları) -->
+              <div id="lock-screensaver-config-section">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:0.75rem;background:rgba(255,255,255,0.05);border-radius:8px;">
+                  <div style="flex:1;">
+                    <span style="font-weight:600;display:block;margin-bottom:0.25rem;">
+                      <i data-lucide="presentation" style="width:14px;height:14px;display:inline;vertical-align:middle;margin-right:4px;color:var(--primary);"></i>
+                      Kilit Ekranı Koruyucu (Afiş &amp; Bilgi Kartı)
+                    </span>
+                    <span style="font-size:0.8rem;color:var(--text-muted);display:block;">
+                      Tahta kilitlendiğinde (teneffüs veya el terminali) eklediğiniz ders afişleri ve bilgi kartları tam ekran döner.
+                    </span>
+                    <div id="config-screensaver-count-info" style="font-size:0.78rem;color:var(--primary);font-weight:600;margin-top:0.4rem;">
+                      Henüz afiş veya bilgi kartı eklenmemiş.
+                    </div>
+                  </div>
+                  <label class="lock-toggle">
+                    <input type="checkbox" id="config-screensaver-toggle" checked>
+                    <span class="lock-toggle-slider"></span>
+                  </label>
+                </div>
+
+                <div id="config-screensaver-details" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.75rem;padding:0.75rem;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:8px;">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                    <div>
+                      <label for="config-screensaver-interval" style="display:block;font-size:0.78rem;font-weight:600;color:var(--text-secondary);margin-bottom:0.3rem;">Geçiş Süresi</label>
+                      <select id="config-screensaver-interval" class="form-control" style="font-size:0.84rem;padding:0.4rem 0.6rem;">
+                        <option value="10">10 saniye</option>
+                        <option value="15" selected>15 saniye</option>
+                        <option value="20">20 saniye</option>
+                        <option value="30">30 saniye</option>
+                        <option value="60">60 saniye</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="config-screensaver-trigger" style="display:block;font-size:0.78rem;font-weight:600;color:var(--text-secondary);margin-bottom:0.3rem;">Ne Zaman Çalışsın?</label>
+                      <select id="config-screensaver-trigger" class="form-control" style="font-size:0.84rem;padding:0.4rem 0.6rem;">
+                        <option value="all" selected>Tüm Kilitlerde</option>
+                        <option value="break_and_remote">Teneffüs + El Terminali</option>
+                        <option value="break_only">Sadece Teneffüs Kilidi</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+                    <label style="display:inline-flex;align-items:center;gap:0.45rem;font-size:0.82rem;color:var(--text-secondary);cursor:pointer;">
+                      <input type="checkbox" id="config-screensaver-shuffle">
+                      <span>Karışık sırada göster</span>
+                    </label>
+                    <button type="button" id="btn-config-manage-posters" class="btn btn-outline-primary btn-sm" style="display:inline-flex;align-items:center;gap:0.35rem;font-weight:600;">
+                      <i data-lucide="images" style="width:14px;height:14px;"></i>
+                      <span>Afişleri &amp; Kartları Yönet</span>
+                      <i data-lucide="arrow-right" style="width:14px;height:14px;"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
@@ -6217,6 +6338,12 @@
             <button class="sub-tab-btn" id="tab-btn-materials-textbooks" data-materials-tab="textbooks">
               <i data-lucide="book-marked" style="width: 16px; height: 16px;"></i> Ders Kitapları (PDF)
             </button>
+            <button class="sub-tab-btn" id="tab-btn-materials-zkitaps" data-materials-tab="zkitaps">
+              <i data-lucide="monitor-play" style="width: 16px; height: 16px;"></i> Z-Kitaplarım
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-materials-posters" data-materials-tab="posters">
+              <i data-lucide="presentation" style="width: 16px; height: 16px;"></i> Afişler &amp; Bilgi Kartları
+            </button>
           </div>
           <div id="materials-notebooks-top-actions" style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto; padding-bottom: 0.35rem;">
             <button class="btn btn-primary btn-sm" id="btn-add-notebook-trigger" style="display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.95rem; font-weight: 700;">
@@ -6468,6 +6595,326 @@
           
           <div id="textbooks-grid" class="notebook-grid">
             <!-- Kitap kartları dinamik yüklenecek -->
+          </div>
+        </div>
+
+        <!-- Z-Kitaplarım Alt Sekmesi (Hibrit Z-Kitap Merkezi) -->
+        <div class="materials-tab-content" id="materials-zkitaps-section" style="display: none;">
+          <!-- Üst Başlık ve Hızlı İşlemler -->
+          <div class="glass-card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.25rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+              <div>
+                <h3 style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); margin: 0; font-size: 1.12rem; font-weight: 800;">
+                  <i data-lucide="monitor-play"></i> Z-Kitap Merkezi
+                  <span id="zkitap-count-badge" class="badge" style="background: rgba(99,102,241,0.15); color: var(--primary); font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; font-weight: 700;">0 Z-Kitap</span>
+                </h3>
+                <p style="color: var(--text-muted); font-size: 0.82rem; margin: 0.25rem 0 0 0;">
+                  Akıllı tahtadaki veya USB bellekteki yerel Z-Kitapları (.exe, .AppImage, .fernus, .pdf) ve Web Z-Kitap portallarını tek tıkla başlatın.
+                </p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-zkitap-capture-page" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.85rem; font-weight: 700;" title="Açık Z-Kitap penceresindeki aktif sayfayı doğrudan rafa kaydet">
+                  <i data-lucide="bookmark-plus" style="width: 16px; height: 16px;"></i> Açık Sayfayı Kaydet
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-zkitap-enter-minibar" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.85rem; font-weight: 700;" title="Sınıf Asistanı'nı Z-Kitap üzerinde duran yüzer mini çubuğa küçült">
+                  <i data-lucide="panel-top" style="width: 16px; height: 16px;"></i> Yüzer Mini Çubuk
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-zkitap-scan-folder" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.9rem; font-weight: 700;">
+                  <i data-lucide="folder-search" style="width: 16px; height: 16px;"></i> Klasör / USB Tara
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-zkitap-add" style="display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.95rem; font-weight: 700;">
+                  <i data-lucide="plus-circle" style="width: 16px; height: 16px;"></i> Z-Kitap / PDF Ekle
+                </button>
+              </div>
+            </div>
+            <label class="zk-auto-minibar-row">
+              <input type="checkbox" id="chk-zkitap-auto-minibar" checked>
+              <span>Z-Kitap başlatıldığında ekran üstünde duran <strong>Yüzer Mini Ders Çubuğu</strong>’na otomatik geç</span>
+            </label>
+          </div>
+
+          <!-- Hazır Web Z-Kitap Portalları -->
+          <div class="zk-section-block">
+            <div class="zk-section-header">
+              <span class="zk-section-title"><i data-lucide="globe" style="width: 15px; height: 15px;"></i> Hızlı Web Z-Kitap Portalları</span>
+              <span class="zk-section-hint">Kalıcı oturumlu Z-Kitap penceresinde açılır</span>
+            </div>
+            <div id="zkitap-portals-grid" class="zk-portals-grid"></div>
+          </div>
+
+          <!-- Kendi Z-Kitap Rafım + Arama & Filtreler -->
+          <div class="zk-section-block">
+            <div class="zk-shelf-toolbar">
+              <div class="zk-search-wrap">
+                <i data-lucide="search" style="width: 15px; height: 15px; color: var(--text-muted);"></i>
+                <input type="text" id="zkitap-search-input" placeholder="Z-Kitap, yayınevi, ders veya sınıf ara..." autocomplete="off">
+              </div>
+              <div class="zk-filter-pills">
+                <button type="button" class="zk-filter-pill active" data-zk-filter="all">Tümü</button>
+                <button type="button" class="zk-filter-pill" data-zk-filter="favorite">⭐ Favoriler</button>
+                <button type="button" class="zk-filter-pill" data-zk-filter="local">💻 Yerel / USB</button>
+                <button type="button" class="zk-filter-pill" data-zk-filter="pdf">📄 PDF</button>
+                <button type="button" class="zk-filter-pill" data-zk-filter="web">🌐 Web</button>
+              </div>
+            </div>
+
+            <div id="zkitap-shelf-grid" class="zk-shelf-grid"></div>
+          </div>
+
+          <!-- Z-Kitap Ekle / Düzenle Modalı -->
+          <div id="zkitap-add-modal" class="zk-modal-overlay" style="display: none;" data-active-kind="local">
+            <div class="zk-modal-card">
+              <div class="zk-modal-header">
+                <h3 id="zkitap-modal-title" style="margin: 0; font-size: 1.05rem; font-weight: 800;">Yeni Z-Kitap Ekle</h3>
+                <button type="button" id="btn-zkitap-modal-close" class="zk-icon-btn" title="Kapat">
+                  <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                </button>
+              </div>
+
+              <div class="zk-modal-body">
+                <div class="zk-kind-switch">
+                  <button type="button" id="zk-kind-btn-local" class="zk-kind-btn active">
+                    <i data-lucide="hard-drive" style="width: 15px; height: 15px;"></i> Yerel Dosya / USB
+                  </button>
+                  <button type="button" id="zk-kind-btn-web" class="zk-kind-btn">
+                    <i data-lucide="globe" style="width: 15px; height: 15px;"></i> Web Z-Kitap Linki
+                  </button>
+                </div>
+
+                <div id="zk-local-fields" class="zk-field-group">
+                  <label class="zk-label">Z-Kitap veya PDF Dosyası (.exe, .AppImage, .fernus, .frns, .pdf)</label>
+                  <div style="display: flex; gap: 0.5rem;">
+                    <input type="text" id="zk-input-path" class="zk-input" placeholder="Örn: D:\Z-Kitaplar\Matematik5.exe veya /home/etap/kitap.AppImage" style="flex: 1;">
+                    <button type="button" id="btn-zk-browse-file" class="btn btn-primary btn-sm" style="white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem;">
+                      <i data-lucide="folder-open" style="width: 15px; height: 15px;"></i> Gözat
+                    </button>
+                  </div>
+                </div>
+
+                <div id="zk-web-fields" class="zk-field-group" style="display: none;">
+                  <label class="zk-label">Web Z-Kitap Adresi (URL)</label>
+                  <input type="url" id="zk-input-url" class="zk-input" placeholder="https://...">
+                  <div style="margin-top: 0.6rem;">
+                    <label class="zk-label">Otomatik Açılacak Kitap Adı (İsteğe Bağlı — Kütüphane İçi Doğrudan Açılış)</label>
+                    <input type="text" id="zk-input-auto-book" class="zk-input" placeholder="Örn: TYT Türkçe Soru Bankası V25 (Kütüphane açılınca bu kitabı otomatik açar)">
+                  </div>
+                  <div style="margin-top: 0.6rem;">
+                    <label class="zk-label">Açılış Tercihi</label>
+                    <select id="zk-select-web-mode" class="zk-input">
+                      <option value="webview">Sınıf Asistanı Z-Kitap Penceresinde Aç (Önerilen — Oturumu Korur)</option>
+                      <option value="browser">Sistem Tarayıcısında Aç (Chrome / Firefox / Edge)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="zk-field-group">
+                  <label class="zk-label">Kitap Adı</label>
+                  <input type="text" id="zk-input-title" class="zk-input" placeholder="Örn: 5. Sınıf Matematik Akıllı Defter">
+                </div>
+
+                <div class="zk-field-row">
+                  <div class="zk-field-group">
+                    <label class="zk-label">Yayınevi (İsteğe Bağlı)</label>
+                    <input type="text" id="zk-input-publisher" class="zk-input" placeholder="Örn: Arı, Hız, Bilfen">
+                  </div>
+                  <div class="zk-field-group">
+                    <label class="zk-label">Ders</label>
+                    <input type="text" id="zk-input-subject" class="zk-input" placeholder="Örn: Matematik">
+                  </div>
+                  <div class="zk-field-group">
+                    <label class="zk-label">Sınıf</label>
+                    <input type="text" id="zk-input-grade" class="zk-input" placeholder="Örn: 5. Sınıf">
+                  </div>
+                </div>
+
+                <div class="zk-field-group">
+                  <label class="zk-label">Anahtar Kodu (İsteğe Bağlı — Sadece bu cihazda saklanır)</label>
+                  <input type="text" id="zk-input-access-key" class="zk-input" placeholder="Örn: GBB6MMBL (Açılışta panoya otomatik kopyalanır)" autocomplete="off">
+                </div>
+
+                <div class="zk-field-group">
+                  <label class="zk-label">Kapak Rengi</label>
+                  <input type="hidden" id="zk-input-color" value="#4f46e5">
+                  <div class="zk-color-palette">
+                    <button type="button" class="zk-color-dot selected" data-color="#4f46e5" style="background: #4f46e5;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#0284c7" style="background: #0284c7;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#0d9488" style="background: #0d9488;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#16a34a" style="background: #16a34a;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#d97706" style="background: #d97706;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#dc2626" style="background: #dc2626;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#9333ea" style="background: #9333ea;"></button>
+                    <button type="button" class="zk-color-dot" data-color="#e11d48" style="background: #e11d48;"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="zk-modal-footer">
+                <button type="button" id="btn-zkitap-modal-cancel" class="btn btn-outline-secondary btn-sm">İptal</button>
+                <button type="button" id="btn-zkitap-modal-save" class="btn btn-primary btn-sm">Rafa Kaydet</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Klasör / USB Tarama Sonuçları Modalı -->
+          <div id="zkitap-scan-modal" class="zk-modal-overlay" style="display: none;">
+            <div class="zk-modal-card zk-modal-wide">
+              <div class="zk-modal-header">
+                <div>
+                  <h3 style="margin: 0; font-size: 1.05rem; font-weight: 800;">Klasörde Bulunan Z-Kitaplar</h3>
+                  <div id="zk-scan-folder-label" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;"></div>
+                </div>
+                <button type="button" id="btn-zkitap-scan-close" class="zk-icon-btn" title="Kapat">
+                  <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                </button>
+              </div>
+              <div class="zk-modal-body">
+                <div id="zk-scan-results-list" class="zk-scan-list"></div>
+              </div>
+              <div class="zk-modal-footer">
+                <button type="button" id="btn-zkitap-scan-cancel" class="btn btn-outline-secondary btn-sm">Vazgeç</button>
+                <button type="button" id="btn-zkitap-scan-import" class="btn btn-primary btn-sm">Seçilenleri Rafa Ekle</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Afişler & Bilgi Kartları Alt Sekmesi (Kilit Ekranı Koruyucu İçerik Merkezi) -->
+        <div class="materials-tab-content" id="materials-posters-section" style="display: none;">
+          <div class="glass-card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.25rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+              <div>
+                <h3 style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); margin: 0; font-size: 1.12rem; font-weight: 800;">
+                  <i data-lucide="presentation"></i> Afişler &amp; Bilgi Kartları
+                  <span id="posters-count-badge" class="badge" style="background: rgba(99,102,241,0.15); color: var(--primary); font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; font-weight: 700;">0 Aktif / 0 Toplam</span>
+                </h3>
+                <p style="color: var(--text-muted); font-size: 0.82rem; margin: 0.25rem 0 0 0;">
+                  Tahta teneffüs moduyla veya el terminaliyle kilitlendiğinde aktif afişleriniz ve bilgi kartlarınız ekran koruyucu olarak tam ekran döner.
+                </p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+                <input type="file" id="posters-file-input" accept="image/*" multiple style="display: none;">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-posters-preview-all" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.85rem; font-weight: 700;">
+                  <i data-lucide="play" style="width: 15px; height: 15px;"></i> Tam Ekran Önizle
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btn-posters-add-card" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; font-weight: 700;">
+                  <i data-lucide="sparkles" style="width: 15px; height: 15px;"></i> Bilgi Kartı Oluştur
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-posters-upload" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.95rem; font-weight: 700;">
+                  <i data-lucide="image-plus" style="width: 16px; height: 16px;"></i> Afiş Yükle (Görsel)
+                </button>
+              </div>
+            </div>
+
+            <!-- Hızlı Ekran Koruyucu Çubuğu -->
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border-color);">
+              <label style="display: inline-flex; align-items: center; gap: 0.55rem; font-size: 0.84rem; font-weight: 600; color: var(--text-primary); cursor: pointer;">
+                <input type="checkbox" id="posters-screensaver-quick-toggle" checked>
+                <span>Kilit ekranında ekran koruyucu olarak otomatik oynat</span>
+              </label>
+              <div style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--text-secondary);">
+                <span>Geçiş:</span>
+                <select id="posters-screensaver-quick-interval" class="form-control" style="width: auto; font-size: 0.8rem; padding: 0.28rem 0.55rem;">
+                  <option value="10">10 sn</option>
+                  <option value="15" selected>15 sn</option>
+                  <option value="20">20 sn</option>
+                  <option value="30">30 sn</option>
+                  <option value="60">60 sn</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filtre, Arama ve Toplu Seçim Çubuğu -->
+          <div class="ss-toolbar">
+            <div class="ss-toolbar-row">
+              <div id="posters-filter-pills" class="zk-filter-pills">
+                <button type="button" class="zk-filter-pill active" data-ss-filter="all">Tümü</button>
+                <button type="button" class="zk-filter-pill" data-ss-filter="active">✅ Ekranda (Seçili)</button>
+                <button type="button" class="zk-filter-pill" data-ss-filter="inactive">📦 Arşivdekiler</button>
+                <button type="button" class="zk-filter-pill" data-ss-filter="poster">🖼️ Görsel Afişler</button>
+                <button type="button" class="zk-filter-pill" data-ss-filter="card">💡 Bilgi Kartları</button>
+              </div>
+              <div class="ss-bulk-actions">
+                <button type="button" id="btn-posters-select-visible" class="btn btn-outline-primary btn-sm" title="Şu an listelenen tüm kartları ekranda gösterilecek şekilde işaretle">
+                  <i data-lucide="check-square" style="width: 14px; height: 14px;"></i> Görünenleri İşaretle
+                </button>
+                <button type="button" id="btn-posters-clear-selection" class="btn btn-outline-secondary btn-sm" title="Eski kartları silmeden tüm işaretleri kaldır">
+                  <i data-lucide="square" style="width: 14px; height: 14px;"></i> Tüm İşaretleri Kaldır
+                </button>
+              </div>
+            </div>
+            <div class="ss-toolbar-row ss-search-row">
+              <div class="zk-search-wrap" style="flex: 1; min-width: 220px;">
+                <i data-lucide="search" style="width: 15px; height: 15px; color: var(--text-muted);"></i>
+                <input type="text" id="posters-search-input" placeholder="Afiş, bilgi kartı başlığı veya içerik ara..." autocomplete="off">
+              </div>
+              <select id="posters-category-filter" class="form-control" style="width: auto; min-width: 170px; font-size: 0.82rem; padding: 0.42rem 0.65rem;">
+                <option value="">Tüm Dersler / Kategoriler</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Afiş & Bilgi Kartı Izgarası -->
+          <div id="screensaver-slides-grid" class="ss-slides-grid"></div>
+
+          <!-- Bilgi Kartı Oluştur / Düzenle Modalı -->
+          <div class="modal" id="modal-screensaver-card" style="--max-width: 580px;">
+            <div class="modal-content" style="max-width: 580px; width: 94vw;">
+              <div class="modal-header">
+                <h3 id="ss-modal-heading" style="margin: 0; font-size: 1.05rem; font-weight: 800; display: flex; align-items: center; gap: 0.5rem;">
+                  <i data-lucide="sparkles" style="width: 18px; height: 18px; color: var(--primary);"></i>
+                  <span>Yeni Bilgi Kartı Oluştur</span>
+                </h3>
+                <button type="button" class="close-btn">&times;</button>
+              </div>
+              <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.9rem; padding: 1.25rem;">
+                <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 0.75rem;">
+                  <div>
+                    <label for="ss-card-title" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem;">Başlık</label>
+                    <input type="text" id="ss-card-title" class="form-control" placeholder="Örn: Biliyor muydunuz? / Kesirler">
+                  </div>
+                  <div>
+                    <label for="ss-card-category" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem;">Ders / Kategori (İsteğe bağlı)</label>
+                    <input type="text" id="ss-card-category" class="form-control" placeholder="Örn: Fen Bilimleri">
+                  </div>
+                </div>
+
+                <div id="ss-card-only-fields">
+                  <div style="margin-bottom: 0.85rem;">
+                    <label for="ss-card-body" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem;">Bilgi Metni</label>
+                    <textarea id="ss-card-body" class="form-control" rows="4" placeholder="Tahtada büyük ve okunaklı görünecek kısa bilgi, kural, formül veya günün sözünü yazın..."></textarea>
+                  </div>
+
+                  <div style="margin-bottom: 0.85rem;">
+                    <label for="ss-card-footer" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem;">Alt Not (İsteğe bağlı)</label>
+                    <input type="text" id="ss-card-footer" class="form-control" placeholder="Örn: 4. Sınıf • 3. Ünite Hatırlatma">
+                  </div>
+
+                  <div style="margin-bottom: 0.9rem;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.4rem;">Kart Teması</label>
+                    <div id="ss-card-theme-picker" style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+                      <button type="button" class="ss-theme-swatch active" data-theme="indigo" title="Gece İndigo" style="background: linear-gradient(135deg, #312e81, #0f172a);"></button>
+                      <button type="button" class="ss-theme-swatch" data-theme="emerald" title="Zümrüt Doğa" style="background: linear-gradient(135deg, #065f46, #022c22);"></button>
+                      <button type="button" class="ss-theme-swatch" data-theme="sky" title="Okyanus Mavi" style="background: linear-gradient(135deg, #0369a1, #082f49);"></button>
+                      <button type="button" class="ss-theme-swatch" data-theme="amber" title="Sıcak Güneş" style="background: linear-gradient(135deg, #92400e, #291408);"></button>
+                      <button type="button" class="ss-theme-swatch" data-theme="rose" title="Mercan Gül" style="background: linear-gradient(135deg, #9f1239, #2b0914);"></button>
+                      <button type="button" class="ss-theme-swatch" data-theme="slate" title="Kara Tahta" style="background: linear-gradient(135deg, #1e293b, #020617);"></button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style="display: block; font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.35rem;">Canlı Önizleme</label>
+                    <div id="ss-modal-live-preview" style="border-radius: 12px; padding: 1.15rem 1.25rem; min-height: 120px; display: flex; flex-direction: column; justify-content: center; text-align: center; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.9rem 1.25rem; border-top: 1px solid var(--border-color);">
+                <button type="button" id="btn-ss-card-cancel" class="btn btn-outline-secondary btn-sm">Vazgeç</button>
+                <button type="button" id="btn-ss-card-save" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <i data-lucide="save" style="width: 14px; height: 14px;"></i> Kaydet
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -10750,12 +11197,12 @@
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; background: var(--bg-secondary); border-radius: 10px; border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Mevcut:</span>
-            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.145</span>
+            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.146</span>
           </div>
           <i data-lucide="arrow-right" style="width: 16px; height: 16px; color: #6366f1;"></i>
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: #6366f1; font-weight: 600;">Yeni Sürüm:</span>
-            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.145</span>
+            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.146</span>
           </div>
         </div>
 
@@ -11019,7 +11466,7 @@
           <div>
             <h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               Sınıf Asistanı Masaüstü Uygulaması
-              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.145 (En Son)</span>
+              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.146 (En Son)</span>
             </h3>
             <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">Akıllı tahta ve bilgisayarınızda internet olmadan da tam performans çalışın.</p>
           </div>
@@ -11047,7 +11494,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani_1.0.145_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
+              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Pardus (.deb) İndir
               </a>
               <button type="button" onclick="window.openPardusInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(239, 68, 68, 0.12); border: 1px dashed rgba(239, 68, 68, 0.5); color: #f87171; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11074,7 +11521,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani_1.0.145_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
+              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Windows (.exe) İndir
               </a>
               <button type="button" onclick="window.openWinInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(2, 132, 199, 0.12); border: 1px dashed rgba(2, 132, 199, 0.5); color: #38bdf8; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11102,13 +11549,13 @@
             </div>
             <div>
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani_1.0.145_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
+                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Apple Silicon
                   </span>
                   <span style="font-size: 0.67rem; opacity: 0.92; font-weight: 500;">(M1 / M2 / M3 / M4)</span>
                 </a>
-                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani_1.0.145_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
+                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Intel Mac
                   </span>
@@ -11138,7 +11585,7 @@
                 Derste masaları gezerken tek dokunuşla ödev kontrolü, ders akışı ve hızlı yoklama için mobil uygulama paketi.
               </p>
             </div>
-            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
+            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> Android (.apk) İndir
             </a>
           </div>
@@ -11160,7 +11607,7 @@
                 <strong>Kurulum gerektirmez!</strong> Özellikle ortaokul modunda sınıf sınıf gezen branş öğretmenleri, uygulamayı Flash diskine (USB) yükleyerek tüm sınıflardaki akıllı tahtalarda doğrudan flash bellek üzerinden tak-çalıştır şeklinde kullanabilir.
               </p>
             </div>
-            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.145/sinif-asistani_1.0.145_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
+            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> AppImage (USB Uyumlu) İndir
             </a>
           </div>
@@ -11457,8 +11904,95 @@
   <script src="js/exam-analysis.js?v=35"></script>
   <script src="js/reports.js?v=35"></script>
   <script src="js/seating.js?v=35"></script>
+  <!-- Z-Kitap Yüzer Mini Ders Çubuğu (Always-on-Top Mini Bar) -->
+  <div id="zkitap-floating-minibar" class="zk-minibar" style="display: none;">
+    <div class="zk-minibar-top">
+      <div class="zk-minibar-drag" id="zk-mini-drag-handle" title="Sürükleyerek taşıyın">
+        <i data-lucide="grip-vertical" style="width: 16px; height: 16px;"></i>
+        <span class="zk-minibar-brand">Sınıf Asistanı</span>
+      </div>
+
+      <select id="zk-mini-branch-select" class="zk-mini-select" title="Aktif Şube"></select>
+
+      <button type="button" class="zk-mini-btn" id="zk-mini-random-btn" title="Rastgele Öğrenci Seç & Hızlı Puan Ver">
+        <i data-lucide="shuffle" style="width: 15px; height: 15px;"></i>
+        <span>Öğrenci</span>
+      </button>
+
+      <button type="button" class="zk-mini-btn" id="zk-mini-timer-btn" title="Ders / Soru Sayacı">
+        <i data-lucide="timer" style="width: 15px; height: 15px;"></i>
+        <span id="zk-mini-timer-badge">Süre</span>
+      </button>
+
+      <button type="button" class="zk-mini-btn zk-mini-key-btn" id="zk-mini-copy-key-btn" style="display: none;" title="Aktif Z-Kitap Anahtar Kodunu Kopyala">
+        <i data-lucide="key-round" style="width: 15px; height: 15px;"></i>
+        <span id="zk-mini-key-text">Kod</span>
+      </button>
+
+      <button type="button" class="zk-mini-btn" id="zk-mini-capture-btn" title="Açık Z-Kitap Sayfasını Rafa Kaydet">
+        <i data-lucide="bookmark-plus" style="width: 15px; height: 15px;"></i>
+        <span>Kaydet</span>
+      </button>
+
+      <button type="button" class="zk-mini-btn zk-mini-restore-btn" id="zk-mini-restore-btn" title="Sınıf Asistanı Tam Ekrana Dön">
+        <i data-lucide="maximize-2" style="width: 15px; height: 15px;"></i>
+        <span>Tam Ekran</span>
+      </button>
+    </div>
+
+    <div id="zk-mini-drawer" class="zk-minibar-drawer" style="display: none;">
+      <!-- Rastgele Öğrenci & Hızlı Puan Paneli -->
+      <div id="zk-mini-panel-student" class="zk-mini-panel" style="display: none;">
+        <div class="zk-mini-student-row">
+          <div class="zk-mini-student-card">
+            <div id="zk-mini-stu-avatar" class="zk-mini-stu-avatar">?</div>
+            <div class="zk-mini-stu-info">
+              <div id="zk-mini-stu-name" class="zk-mini-stu-name">Öğrenci seçmek için "Rastgele Seç"e basın</div>
+              <div id="zk-mini-stu-meta" class="zk-mini-stu-meta">Aktif sınıftan anında seçim ve puanlama</div>
+            </div>
+          </div>
+          <div class="zk-mini-stu-controls">
+            <button type="button" class="zk-mini-action-btn zk-btn-primary" id="zk-mini-pick-random-now">
+              <i data-lucide="dices" style="width: 15px; height: 15px;"></i> Rastgele Seç
+            </button>
+            <select id="zk-mini-student-select" class="zk-mini-select" style="max-width: 175px;" title="Listeden Öğrenci Seç"></select>
+          </div>
+        </div>
+        <div class="zk-mini-points-row">
+          <span style="font-size: 0.76rem; color: #94a3b8; font-weight: 700;">Hızlı Puan:</span>
+          <button type="button" class="zk-mini-pt-btn zk-pt-pos" data-mini-pt="1">+1 Puan</button>
+          <button type="button" class="zk-mini-pt-btn zk-pt-pos" data-mini-pt="5">+5 Puan</button>
+          <button type="button" class="zk-mini-pt-btn zk-pt-pos" data-mini-pt="10">+10 Puan</button>
+          <button type="button" class="zk-mini-pt-btn zk-pt-neg" data-mini-pt="-1">-1 Puan</button>
+          <button type="button" class="zk-mini-pt-btn zk-pt-neg" data-mini-pt="-5">-5 Puan</button>
+          <span id="zk-mini-feedback" class="zk-mini-feedback"></span>
+        </div>
+      </div>
+
+      <!-- Hızlı Süre / Geri Sayım Paneli -->
+      <div id="zk-mini-panel-timer" class="zk-mini-panel" style="display: none;">
+        <div class="zk-mini-timer-row">
+          <div id="zk-mini-timer-display" class="zk-mini-timer-display">02:00</div>
+          <div class="zk-mini-timer-presets">
+            <button type="button" class="zk-mini-preset-btn" data-mini-sec="60">1 dk</button>
+            <button type="button" class="zk-mini-preset-btn" data-mini-sec="120">2 dk</button>
+            <button type="button" class="zk-mini-preset-btn" data-mini-sec="180">3 dk</button>
+            <button type="button" class="zk-mini-preset-btn" data-mini-sec="300">5 dk</button>
+            <button type="button" class="zk-mini-preset-btn" data-mini-sec="600">10 dk</button>
+          </div>
+          <div class="zk-mini-timer-actions">
+            <button type="button" class="zk-mini-action-btn zk-btn-primary" id="zk-mini-timer-toggle">Başlat</button>
+            <button type="button" class="zk-mini-action-btn" id="zk-mini-timer-reset">Sıfırla</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="js/notebooks.js?v=37"></script>
+  <script src="js/zkitap.js?v=2"></script>
   <script src="js/contributions.js?v=37"></script>
+  <script src="js/screensaver.js?v=1"></script>
   <script src="js/app-lock.js?v=1"></script>
   <script src="js/manual.js?v=1"></script>
   <script src="js/app.js?v=37"></script>
@@ -11538,7 +12072,7 @@
       <iframe id="pdf-viewer-iframe" style="width: 100%; height: 100%; border: none;" src=""></iframe>
 
       <!-- Sağ Kenarda Dikey Açılan Taşınabilir Çizim Paleti -->
-      <div id="pdf-draw-palette" style="display: none; position: absolute; top: 18px; right: 18px; z-index: 40; width: 56px; background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); padding: 6px; flex-direction: column; align-items: center; gap: 5px; user-select: none; color: #f8fafc;">
+      <div id="pdf-draw-palette" style="display: none; position: absolute; top: 18px; right: 18px; z-index: 40; width: 56px; max-height: calc(100% - 28px); overflow-y: auto; scrollbar-width: none; background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); padding: 6px; flex-direction: column; align-items: center; gap: 5px; user-select: none; color: #f8fafc;">
         <div id="pdf-draw-palette-handle" title="Paleti Taşımak İçin Sürükleyin" style="width: 100%; height: 22px; display: flex; align-items: center; justify-content: center; cursor: grab; color: #94a3b8; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 3px; touch-action: none;">
           <i data-lucide="grip-horizontal" style="width: 16px; height: 16px;"></i>
         </div>
@@ -11565,7 +12099,10 @@
         <button type="button" class="pdf-draw-tool-btn" data-tool="arrow" title="Ok Çiz" style="width: 40px; height: 36px; border-radius: 10px; border: none; background: transparent; color: #e2e8f0; cursor: pointer; display: flex; align-items: center; justify-content: center;">
           <i data-lucide="arrow-up-right" style="width: 17px; height: 17px;"></i>
         </button>
-        <button type="button" class="pdf-draw-tool-btn" data-tool="eraser" title="Silgi (Çizgiye Dokunarak Sil)" style="width: 40px; height: 36px; border-radius: 10px; border: none; background: transparent; color: #fca5a5; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+        <button type="button" class="pdf-draw-tool-btn" data-tool="text" title="Yazı Ekle (Kitap Üzerine Not Yaz)" style="width: 40px; height: 36px; border-radius: 10px; border: none; background: transparent; color: #e2e8f0; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+          <i data-lucide="type" style="width: 17px; height: 17px;"></i>
+        </button>
+        <button type="button" class="pdf-draw-tool-btn" data-tool="eraser" title="Silgi (Çizgi veya Yazıya Dokunarak Sil)" style="width: 40px; height: 36px; border-radius: 10px; border: none; background: transparent; color: #fca5a5; cursor: pointer; display: flex; align-items: center; justify-content: center;">
           <i data-lucide="eraser" style="width: 17px; height: 17px;"></i>
         </button>
 

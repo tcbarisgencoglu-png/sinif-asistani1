@@ -109,13 +109,14 @@
 
   // PDF.js Kitap Üzeri Çizim & İşaretleme Durumu
   let pdfDrawPaletteOpen = false;
-  let pdfDrawTool = 'hand'; // 'hand' | 'line' | 'highlighter' | 'pen' | 'rect' | 'ellipse' | 'arrow' | 'eraser'
+  let pdfDrawTool = 'hand'; // 'hand' | 'line' | 'highlighter' | 'pen' | 'rect' | 'ellipse' | 'arrow' | 'text' | 'eraser'
   let pdfDrawColor = '#ef4444';
   let pdfDrawSize = 4;
   let activePdfAnnotations = {}; // { [pageNum]: Array<Shape> }
   let activePdfUndoStack = [];
   let activePdfRedoStack = [];
   let pdfDrawInitialized = false;
+  let activePdfTextEditor = null;
 
   // Numaralı Liste Sürekliliği (Modül Seviyesi - Her yerden erişilebilir)
   function syncOrderedListContinuity() {
@@ -432,30 +433,55 @@
     // Olay Dinleyicileri
     const btnMaterialsNotebooks = document.getElementById('tab-btn-materials-notebooks');
     const btnMaterialsTextbooks = document.getElementById('tab-btn-materials-textbooks');
+    const btnMaterialsZKitaps = document.getElementById('tab-btn-materials-zkitaps');
+    const btnMaterialsPosters = document.getElementById('tab-btn-materials-posters');
     const sectionMaterialsNotebooks = document.getElementById('materials-notebooks-section');
     const sectionMaterialsTextbooks = document.getElementById('materials-textbooks-section');
+    const sectionMaterialsZKitaps = document.getElementById('materials-zkitaps-section');
+    const sectionMaterialsPosters = document.getElementById('materials-posters-section');
     const topNotebooksActions = document.getElementById('materials-notebooks-top-actions');
 
     if (btnMaterialsNotebooks && btnMaterialsTextbooks) {
+      const activateMaterialsSubTab = (tabName) => {
+        btnMaterialsNotebooks.classList.toggle('active', tabName === 'notebooks');
+        btnMaterialsTextbooks.classList.toggle('active', tabName === 'textbooks');
+        if (btnMaterialsZKitaps) btnMaterialsZKitaps.classList.toggle('active', tabName === 'zkitaps');
+        if (btnMaterialsPosters) btnMaterialsPosters.classList.toggle('active', tabName === 'posters');
+
+        if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = tabName === 'notebooks' ? 'block' : 'none';
+        if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = tabName === 'textbooks' ? 'block' : 'none';
+        if (sectionMaterialsZKitaps) sectionMaterialsZKitaps.style.display = tabName === 'zkitaps' ? 'block' : 'none';
+        if (sectionMaterialsPosters) sectionMaterialsPosters.style.display = tabName === 'posters' ? 'block' : 'none';
+        if (topNotebooksActions) topNotebooksActions.style.display = tabName === 'notebooks' ? 'flex' : 'none';
+      };
+
       btnMaterialsNotebooks.addEventListener('click', () => {
-        btnMaterialsNotebooks.classList.add('active');
-        btnMaterialsTextbooks.classList.remove('active');
-        if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = 'block';
-        if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = 'none';
-        if (topNotebooksActions) topNotebooksActions.style.display = 'flex';
-        
+        activateMaterialsSubTab('notebooks');
         window.renderNotebooks();
       });
 
       btnMaterialsTextbooks.addEventListener('click', () => {
-        btnMaterialsNotebooks.classList.remove('active');
-        btnMaterialsTextbooks.classList.add('active');
-        if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = 'none';
-        if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = 'block';
-        if (topNotebooksActions) topNotebooksActions.style.display = 'none';
-        
+        activateMaterialsSubTab('textbooks');
         renderTextbooksList();
       });
+
+      if (btnMaterialsZKitaps) {
+        btnMaterialsZKitaps.addEventListener('click', () => {
+          activateMaterialsSubTab('zkitaps');
+          if (window.ZKitapManager && typeof window.ZKitapManager.render === 'function') {
+            window.ZKitapManager.render();
+          }
+        });
+      }
+
+      if (btnMaterialsPosters) {
+        btnMaterialsPosters.addEventListener('click', () => {
+          activateMaterialsSubTab('posters');
+          if (window.LockScreensaver && typeof window.LockScreensaver.render === 'function') {
+            window.LockScreensaver.render();
+          }
+        });
+      }
     }
 
     // Taşınabilir Defter Araç Paleti (Fare + Dokunmatik Sürükleme & Daraltma)
@@ -2947,6 +2973,7 @@
     }
     const palette = document.getElementById('pdf-draw-palette');
     if (palette) palette.style.display = 'none';
+    commitActivePdfTextEditor();
     pdfDrawPaletteOpen = false;
     pdfDrawTool = 'hand';
     activePdfAnnotations = {};
@@ -2994,6 +3021,309 @@
       console.warn('savePDFAnnotationsToIDB error:', e);
       return false;
     }
+  }
+
+  let _pdfTextMeasureCtx = null;
+  function getPdfTextFontSizePx(size, pageWidth) {
+    const scaleFactor = (pageWidth || 800) / 800;
+    const s = Number(size) || 4;
+    const basePx = s <= 2 ? 14 : (s >= 7 ? 28 : 20);
+    return Math.max(10, Math.round(basePx * scaleFactor * 10) / 10);
+  }
+
+  function measurePdfTextNormBounds(text, size, pageW, pageH) {
+    const w = Math.max(1, pageW || 800);
+    const h = Math.max(1, pageH || 1100);
+    const fontSize = getPdfTextFontSizePx(size, w);
+    const lineHeight = fontSize * 1.28;
+    const lines = String(text || '').split('\n');
+    if (!_pdfTextMeasureCtx) {
+      const c = document.createElement('canvas');
+      _pdfTextMeasureCtx = c.getContext('2d');
+    }
+    _pdfTextMeasureCtx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    let maxLineW = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const mw = _pdfTextMeasureCtx.measureText(lines[i] || ' ').width;
+      if (mw > maxLineW) maxLineW = mw;
+    }
+    const totalH = Math.max(lineHeight, lines.length * lineHeight);
+    return {
+      w: Math.max(0.025, Math.min(1, maxLineW / w)),
+      h: Math.max(0.018, Math.min(1, totalH / h))
+    };
+  }
+
+  function commitActivePdfTextEditor() {
+    if (activePdfTextEditor && typeof activePdfTextEditor.commit === 'function') {
+      activePdfTextEditor.commit();
+    }
+  }
+
+  function cancelActivePdfTextEditor() {
+    if (activePdfTextEditor && typeof activePdfTextEditor.cancel === 'function') {
+      activePdfTextEditor.cancel();
+    }
+  }
+
+  function openPdfTextEditor(pageNum, nx, ny, editIndex = -1) {
+    commitActivePdfTextEditor();
+    const slot = activePdfPageSlots[pageNum - 1];
+    if (!slot) return;
+
+    const slotW = slot.clientWidth || parseInt(slot.style.width, 10) || 800;
+    const slotH = slot.clientHeight || parseInt(slot.style.height, 10) || 1100;
+    const list = activePdfAnnotations[pageNum] || [];
+    const existing = (editIndex >= 0 && list[editIndex] && list[editIndex].type === 'text') ? list[editIndex] : null;
+
+    let curNx = existing ? existing.x : nx;
+    let curNy = existing ? existing.y : ny;
+    let curColor = existing ? (existing.color || pdfDrawColor) : pdfDrawColor;
+    let curSize = existing ? (existing.size || pdfDrawSize) : pdfDrawSize;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pdf-text-editor-box';
+    wrapper.style.cssText = 'position: absolute; z-index: 15; display: flex; flex-direction: column; align-items: flex-start;';
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position: absolute; top: -27px; left: 0; display: flex; align-items: center; gap: 3px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255,255,255,0.18); border-radius: 7px; padding: 2px 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.32); user-select: none; white-space: nowrap;';
+
+    const dragBtn = document.createElement('button');
+    dragBtn.type = 'button';
+    dragBtn.title = 'Yazıyı Taşımak İçin Sürükleyin';
+    dragBtn.textContent = '✥';
+    dragBtn.style.cssText = 'border: none; background: transparent; color: #cbd5e1; cursor: grab; font-size: 13px; line-height: 1; padding: 2px 5px; border-radius: 4px; touch-action: none;';
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.title = 'Kaydet (Enter)';
+    okBtn.textContent = '✓';
+    okBtn.style.cssText = 'border: none; background: rgba(22, 163, 74, 0.9); color: #fff; cursor: pointer; font-size: 12px; font-weight: 700; line-height: 1; padding: 3px 7px; border-radius: 4px;';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.title = 'İptal (ESC)';
+    cancelBtn.textContent = '✕';
+    cancelBtn.style.cssText = 'border: none; background: rgba(239, 68, 68, 0.85); color: #fff; cursor: pointer; font-size: 11px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 4px;';
+
+    bar.appendChild(dragBtn);
+    bar.appendChild(okBtn);
+    bar.appendChild(cancelBtn);
+
+    const textarea = document.createElement('textarea');
+    textarea.rows = 1;
+    textarea.placeholder = 'Yazın...';
+    textarea.value = existing ? String(existing.text || '') : '';
+    textarea.spellcheck = false;
+    textarea.style.cssText = [
+      'min-width: 110px',
+      'min-height: 28px',
+      'margin: 0',
+      'padding: 3px 6px',
+      'background: rgba(255, 255, 255, 0.88)',
+      'border: 1.5px dashed #6366f1',
+      'border-radius: 6px',
+      'outline: none',
+      'resize: none',
+      'overflow: hidden',
+      'white-space: pre',
+      'font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+      'font-weight: 700',
+      'line-height: 1.28',
+      'box-shadow: 0 4px 16px rgba(15, 23, 42, 0.22)',
+      'box-sizing: border-box'
+    ].join(';');
+
+    wrapper.appendChild(bar);
+    wrapper.appendChild(textarea);
+
+    const updatePosition = () => {
+      const pxLeft = Math.max(2, Math.min(Math.max(2, slotW - 120), Math.round(curNx * slotW) - 6));
+      const pxTop = Math.max(28, Math.min(Math.max(28, slotH - 36), Math.round(curNy * slotH) - 3));
+      wrapper.style.left = pxLeft + 'px';
+      wrapper.style.top = pxTop + 'px';
+      curNx = Math.max(0, Math.min(0.98, (pxLeft + 6) / Math.max(1, slotW)));
+      curNy = Math.max(0, Math.min(0.98, (pxTop + 3) / Math.max(1, slotH)));
+    };
+
+    const autoResize = () => {
+      const fontSize = getPdfTextFontSizePx(curSize, slotW);
+      const lines = (textarea.value || 'Yazın...').split('\n');
+      if (!_pdfTextMeasureCtx) {
+        const c = document.createElement('canvas');
+        _pdfTextMeasureCtx = c.getContext('2d');
+      }
+      _pdfTextMeasureCtx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      let maxW = 90;
+      for (let i = 0; i < lines.length; i++) {
+        const mw = _pdfTextMeasureCtx.measureText(lines[i] || ' ').width;
+        if (mw > maxW) maxW = mw;
+      }
+      const availW = Math.max(120, slotW - (parseInt(wrapper.style.left, 10) || 0) - 10);
+      textarea.style.width = Math.min(availW, Math.ceil(maxW + 24)) + 'px';
+      textarea.style.height = 'auto';
+      textarea.style.height = Math.max(Math.ceil(fontSize * 1.28 + 10), textarea.scrollHeight) + 'px';
+    };
+
+    const syncStyle = () => {
+      const fontSize = getPdfTextFontSizePx(curSize, slotW);
+      textarea.style.fontSize = fontSize + 'px';
+      textarea.style.color = curColor;
+      textarea.style.textShadow = (curColor || '').toLowerCase() === '#facc15'
+        ? '0 0 2px rgba(15,23,42,0.75)'
+        : '0 0 2px rgba(255,255,255,0.85)';
+      autoResize();
+    };
+
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      if (activePdfTextEditor && activePdfTextEditor.wrapperEl === wrapper) {
+        activePdfTextEditor = null;
+      }
+      redrawPageAnnotations(pageNum);
+    };
+
+    const commit = () => {
+      if (closed) return;
+      const rawText = textarea.value.replace(/\r\n/g, '\n');
+      const trimmed = rawText.trim();
+      const prevShapes = (activePdfAnnotations[pageNum] || []).slice();
+
+      if (trimmed) {
+        const bounds = measurePdfTextNormBounds(rawText, curSize, slotW, slotH);
+        const newShape = {
+          type: 'text',
+          x: Math.round(curNx * 10000) / 10000,
+          y: Math.round(curNy * 10000) / 10000,
+          w: Math.round(bounds.w * 10000) / 10000,
+          h: Math.round(bounds.h * 10000) / 10000,
+          text: rawText,
+          color: curColor,
+          size: curSize
+        };
+        if (!activePdfAnnotations[pageNum]) activePdfAnnotations[pageNum] = [];
+        if (existing && editIndex >= 0 && editIndex < activePdfAnnotations[pageNum].length) {
+          activePdfAnnotations[pageNum][editIndex] = newShape;
+        } else {
+          activePdfAnnotations[pageNum].push(newShape);
+        }
+        const nextShapes = activePdfAnnotations[pageNum].slice();
+        activePdfUndoStack.push({ pageNum, prevShapes, nextShapes });
+        if (activePdfUndoStack.length > 60) activePdfUndoStack.shift();
+        activePdfRedoStack = [];
+        savePDFAnnotationsToIDB(currentOpenPdfId, activePdfAnnotations);
+      } else if (existing && editIndex >= 0 && Array.isArray(activePdfAnnotations[pageNum])) {
+        activePdfAnnotations[pageNum].splice(editIndex, 1);
+        const nextShapes = activePdfAnnotations[pageNum].slice();
+        if (nextShapes.length === 0) delete activePdfAnnotations[pageNum];
+        activePdfUndoStack.push({ pageNum, prevShapes, nextShapes });
+        if (activePdfUndoStack.length > 60) activePdfUndoStack.shift();
+        activePdfRedoStack = [];
+        savePDFAnnotationsToIDB(currentOpenPdfId, activePdfAnnotations);
+      }
+      cleanup();
+    };
+
+    const cancel = () => {
+      if (closed) return;
+      cleanup();
+    };
+
+    const onOutsidePointerDown = (ev) => {
+      if (closed) return;
+      if (wrapper.contains(ev.target)) return;
+      const paletteEl = document.getElementById('pdf-draw-palette');
+      if (paletteEl && paletteEl.contains(ev.target)) return;
+      const clickedCanvas = ev.target && ev.target.classList && ev.target.classList.contains('pdf-annot-canvas');
+      if (clickedCanvas) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      commit();
+    };
+
+    // Taşıma (Sürükle-Bırak)
+    let isDraggingBox = false;
+    let dragStartX = 0, dragStartY = 0, dragStartLeft = 0, dragStartTop = 0;
+    dragBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      isDraggingBox = true;
+      dragBtn.style.cursor = 'grabbing';
+      try { dragBtn.setPointerCapture(ev.pointerId); } catch (err) {}
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragStartLeft = parseInt(wrapper.style.left, 10) || 0;
+      dragStartTop = parseInt(wrapper.style.top, 10) || 0;
+    });
+    dragBtn.addEventListener('pointermove', (ev) => {
+      if (!isDraggingBox) return;
+      ev.preventDefault();
+      const nextLeft = Math.max(2, Math.min(Math.max(2, slotW - 90), dragStartLeft + (ev.clientX - dragStartX)));
+      const nextTop = Math.max(28, Math.min(Math.max(28, slotH - 32), dragStartTop + (ev.clientY - dragStartY)));
+      wrapper.style.left = Math.round(nextLeft) + 'px';
+      wrapper.style.top = Math.round(nextTop) + 'px';
+      curNx = Math.max(0, Math.min(0.98, (nextLeft + 6) / Math.max(1, slotW)));
+      curNy = Math.max(0, Math.min(0.98, (nextTop + 3) / Math.max(1, slotH)));
+    });
+    const stopBoxDrag = (ev) => {
+      if (!isDraggingBox) return;
+      isDraggingBox = false;
+      dragBtn.style.cursor = 'grab';
+      try { if (ev && ev.pointerId !== undefined) dragBtn.releasePointerCapture(ev.pointerId); } catch (err) {}
+      textarea.focus();
+    };
+    dragBtn.addEventListener('pointerup', stopBoxDrag);
+    dragBtn.addEventListener('pointercancel', stopBoxDrag);
+
+    okBtn.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
+    okBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); commit(); });
+    cancelBtn.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
+    cancelBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); cancel(); });
+
+    textarea.addEventListener('input', autoResize);
+    textarea.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        commit();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cancel();
+      }
+    });
+
+    slot.appendChild(wrapper);
+    updatePosition();
+    syncStyle();
+
+    activePdfTextEditor = {
+      pageNum,
+      wrapperEl: wrapper,
+      textareaEl: textarea,
+      editIndex: existing ? editIndex : -1,
+      setColor(c) { curColor = c; syncStyle(); },
+      setSize(s) { curSize = s; syncStyle(); },
+      commit,
+      cancel
+    };
+
+    if (existing) {
+      redrawPageAnnotations(pageNum);
+    }
+
+    setTimeout(() => {
+      if (!closed) {
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        document.addEventListener('pointerdown', onOutsidePointerDown, true);
+      }
+    }, 0);
   }
 
   function drawSingleAnnotationShape(ctx, shape, w, h) {
@@ -3063,6 +3393,30 @@
       ctx.moveTo(x2, y2);
       ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
       ctx.stroke();
+    } else if (shape.type === 'text') {
+      const textStr = String(shape.text || '');
+      if (textStr) {
+        const fontSize = getPdfTextFontSizePx(shape.size, w);
+        const lineHeight = fontSize * 1.28;
+        const lines = textStr.split('\n');
+        const x = shape.x * w;
+        const y = shape.y * h;
+        ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const isLightColor = (shape.color || '').toLowerCase() === '#facc15';
+        ctx.strokeStyle = isLightColor ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.84)';
+        ctx.lineWidth = Math.max(1.8, fontSize * 0.14);
+        ctx.fillStyle = shape.color || '#ef4444';
+        ctx.globalAlpha = 0.98;
+        for (let i = 0; i < lines.length; i++) {
+          const ly = y + i * lineHeight;
+          ctx.strokeText(lines[i], x, ly);
+          ctx.fillText(lines[i], x, ly);
+        }
+      }
     }
     ctx.restore();
   }
@@ -3111,6 +3465,16 @@
       const norm = Math.hypot((nx - cx) / rx, (ny - cy) / ry);
       return Math.abs(norm - 1) <= Math.max(0.18, tol / Math.min(rx, ry));
     }
+    if (shape.type === 'text') {
+      const bw = Math.max(0.03, Number(shape.w) || 0.12);
+      const bh = Math.max(0.02, Number(shape.h) || 0.035);
+      return (
+        nx >= shape.x - tol &&
+        nx <= shape.x + bw + tol &&
+        ny >= shape.y - tol &&
+        ny <= shape.y + bh + tol
+      );
+    }
     return false;
   }
 
@@ -3136,6 +3500,9 @@
 
     const shapes = activePdfAnnotations[pageNum] || [];
     for (let i = 0; i < shapes.length; i++) {
+      if (activePdfTextEditor && activePdfTextEditor.pageNum === pageNum && activePdfTextEditor.editIndex === i) {
+        continue;
+      }
       drawSingleAnnotationShape(ctx, shapes[i], cssW, cssH);
     }
     if (previewShape) {
@@ -3153,6 +3520,10 @@
       annotCanvas.style.pointerEvents = 'auto';
       annotCanvas.style.touchAction = 'none';
       annotCanvas.style.cursor = 'cell';
+    } else if (pdfDrawTool === 'text') {
+      annotCanvas.style.pointerEvents = 'auto';
+      annotCanvas.style.touchAction = 'none';
+      annotCanvas.style.cursor = 'text';
     } else {
       annotCanvas.style.pointerEvents = 'auto';
       annotCanvas.style.touchAction = 'none';
@@ -3194,9 +3565,28 @@
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       e.preventDefault();
       e.stopPropagation();
-      try { annotCanvas.setPointerCapture(e.pointerId); } catch (err) {}
 
       const { x, y } = getNormCoords(e);
+
+      if (pdfDrawTool === 'text') {
+        if (activePdfTextEditor) {
+          commitActivePdfTextEditor();
+          return;
+        }
+        // Var olan bir yazıya tıklandıysa onu düzenle, aksi halde yeni yazı kutusu aç
+        const list = activePdfAnnotations[pageNum] || [];
+        let hitIdx = -1;
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i] && list[i].type === 'text' && hitTestAnnotationShape(list[i], x, y, 0.015)) {
+            hitIdx = i;
+            break;
+          }
+        }
+        openPdfTextEditor(pageNum, x, y, hitIdx);
+        return;
+      }
+
+      try { annotCanvas.setPointerCapture(e.pointerId); } catch (err) {}
       isDrawing = true;
 
       if (pdfDrawTool === 'eraser') {
@@ -3339,6 +3729,7 @@
   }
 
   function setPdfDrawTool(tool) {
+    commitActivePdfTextEditor();
     pdfDrawTool = tool || 'hand';
     document.querySelectorAll('#pdf-draw-palette .pdf-draw-tool-btn').forEach((btn) => {
       const isAct = btn.dataset.tool === pdfDrawTool;
@@ -3354,6 +3745,7 @@
   }
 
   function undoPdfAnnotation() {
+    commitActivePdfTextEditor();
     if (!activePdfUndoStack.length) return;
     const action = activePdfUndoStack.pop();
     activePdfRedoStack.push(action);
@@ -3367,6 +3759,7 @@
   }
 
   function redoPdfAnnotation() {
+    commitActivePdfTextEditor();
     if (!activePdfRedoStack.length) return;
     const action = activePdfRedoStack.pop();
     activePdfUndoStack.push(action);
@@ -3380,6 +3773,7 @@
   }
 
   function clearActivePageAnnotations() {
+    commitActivePdfTextEditor();
     const pageNum = activePdfCurrentPage || 1;
     const prevShapes = (activePdfAnnotations[pageNum] || []).slice();
     if (prevShapes.length === 0) return;
@@ -3433,6 +3827,10 @@
         if (pdfDrawTool === 'hand' || pdfDrawTool === 'eraser') {
           setPdfDrawTool('line');
         }
+        if (activePdfTextEditor) {
+          activePdfTextEditor.setColor(pdfDrawColor);
+          if (activePdfTextEditor.textareaEl) activePdfTextEditor.textareaEl.focus();
+        }
       });
     });
 
@@ -3447,6 +3845,10 @@
           const dot = b.querySelector('span');
           if (dot) dot.style.background = isAct ? '#fff' : '#cbd5e1';
         });
+        if (activePdfTextEditor) {
+          activePdfTextEditor.setSize(pdfDrawSize);
+          if (activePdfTextEditor.textareaEl) activePdfTextEditor.textareaEl.focus();
+        }
       });
     });
 
@@ -3713,6 +4115,7 @@
 
   async function changePdfJsZoom(newScale) {
     if (!activePdfDoc || !activePdfUsingJsViewer) return;
+    commitActivePdfTextEditor();
     const pos = computeCurrentPdfScrollPosition();
     activePdfScale = Math.max(0.5, Math.min(3.0, newScale));
     await buildPdfJsPageSlots(pos.page, pos.scrollRatio);
@@ -4012,6 +4415,14 @@
         }
       } else if (activeTab === 'textbooks') {
         renderTextbooksList();
+      } else if (activeTab === 'zkitaps') {
+        if (window.ZKitapManager && typeof window.ZKitapManager.render === 'function') {
+          window.ZKitapManager.render();
+        }
+      } else if (activeTab === 'posters') {
+        if (window.LockScreensaver && typeof window.LockScreensaver.render === 'function') {
+          window.LockScreensaver.render();
+        }
       }
     }
   };
@@ -4033,6 +4444,20 @@
       return true;
     }
     return false;
+  };
+
+  // Z-Kitap Merkezinden gelen yerel PDF'leri doğrudan çizim/defter PDF okuyucusunda aç
+  window.openLocalPdfInTextbookViewer = async (title, blob, customId) => {
+    const pdfMeta = {
+      id: customId || ('zkitap_pdf_' + Date.now()),
+      title: title || 'Z-Kitap PDF'
+    };
+    let initialPos = null;
+    try {
+      const saved = await loadAllTextbookPositionsFromIDB();
+      if (saved && saved[pdfMeta.id]) initialPos = saved[pdfMeta.id];
+    } catch (e) {}
+    return openTextbookWithPdfJs(pdfMeta, blob, initialPos);
   };
 
   window.getTextbooksListForAgenda = async () => {

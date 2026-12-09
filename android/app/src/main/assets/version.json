@@ -1,14 +1,14 @@
 {
-  "version": "1.0.145",
-  "releaseDate": "2026-12-07",
+  "version": "1.0.146",
+  "releaseDate": "2026-12-09",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.145 Yayında!",
-  "description": "Hızlı Menü Resimli Toplu Puan Ver, Yeni Canlı & Pastel Temalar, Sabit Boyutlu Öğrenci Profili ve Mobil QR Kamera Düzeltmesi",
+  "title": "Sınıf Asistanı v1.0.146 Yayında!",
+  "description": "Kitap Üzeri Yazı Aracı, Kilit Ekranı Koruyucu (Ders Afişleri & Bilgi Kartları), El Terminalinden Tahtaya Uzaktan Mesaj ve Hibrit Z-Kitap Merkezi",
   "features": [
-    "Hızlı Menü Puan Ver (Resimli Çoklu Seçim): Performans hızlı menüsüne eklenen Puan Ver butonuyla resimli sınıf listesinden birden fazla öğrenci işaretlenip tek seferde davranış puanı verilebilir.",
-    "Yenilenen Canlı ve Pastel Temalar: Canlı tema kobalt mavi + turuncu + beyaz ders kutularıyla, Pastel tema ise adaçayı + lavanta + sıcak krem paletiyle baştan tasarlandı.",
-    "Öğrenci Akademik Profili & Kısayollarım Düzenlemesi: Profil penceresi tüm sekmelerde sabit boyuta getirilerek yatay kaydırma kaldırıldı; Kısayollarım görselleri %30 küçültülüp Öğrenci Görevleri ile yer değiştirildi.",
-    "Mobil QR Kamera İzin Düzeltmesi: Cihaz eşleştirme QR tarayıcısında kamera izni verildikten sonra oluşan çakışma hatası giderildi."
+    "Kitap Çizim Paletine Yazı Aracı (T): Ders kitapları (PDF) üzerinde istenilen noktaya renkli ve boyutlandırılabilir metin ekleme, düzenleme, sürükleyip konumlandırma ve silgi/geri al desteği eklendi.",
+    "Kilit Ekranı Koruyucu (Ders Afişleri & Bilgi Kartları): Tahta teneffüs modu veya el terminali ile kilitlendiğinde seçili ders afişleri ve bilgi kartları tam ekran döner; Ders Materyalleri altından arama, kategori filtresi ve toplu işaretleme ile yönetilebilir.",
+    "El Terminalinden Tahtaya Uzaktan Mesaj: Öğretmen sınıfta değilken telefonundan tahtaya mesaj gönderebilir; ekran kilitliyse afişler yerine tam ekran büyük puntolarla sabitlenir, kilit kapalıysa duyuru penceresi açılır.",
+    "Hibrit Z-Kitap Merkezi & Yüzer Mini Ders Çubuğu: Yerel ve web Z-Kitapları tek yerden başlatma ve yüzer mini çubukla derse devam etme desteği."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

@@ -7068,6 +7068,794 @@ th:hover .hw-col-actions {
   opacity: 1;
 }
 
+/* ===== KİLİT EKRANI KORUYUCU (DERS AFİŞLERİ & BİLGİ KARTLARI) ===== */
+#app-lock-overlay.screensaver-active {
+  background: #020617;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#app-lock-overlay.screensaver-active #lock-box {
+  position: relative;
+  z-index: 20;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#app-lock-overlay.screensaver-active.lock-box-hidden #lock-box {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.95);
+}
+
+.lock-back-ss-btn {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.32rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+  margin-bottom: 0.85rem;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lock-back-ss-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+#app-lock-overlay.screensaver-active .lock-back-ss-btn {
+  display: inline-flex;
+}
+
+#lock-screensaver-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  user-select: none;
+}
+
+#lock-ss-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.lock-ss-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: lockSsFadeIn 0.55s ease;
+}
+
+@keyframes lockSsFadeIn {
+  from { opacity: 0; transform: scale(1.015); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.lock-ss-slide-poster {
+  background: #020617;
+  overflow: hidden;
+}
+
+.lock-ss-poster-blur {
+  position: absolute;
+  inset: -24px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(28px) brightness(0.42);
+  transform: scale(1.06);
+  z-index: 1;
+}
+
+.lock-ss-poster-img {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.lock-ss-poster-caption {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 0.45rem 0.9rem;
+  border-radius: 12px;
+  color: #f8fafc;
+  max-width: 60vw;
+}
+
+.lock-ss-caption-cat {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.35);
+  color: #e0e7ff;
+  white-space: nowrap;
+}
+
+.lock-ss-caption-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lock-ss-slide-card {
+  position: relative;
+  padding: 6vh 7vw;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.lock-ss-card-glow {
+  position: absolute;
+  width: 56vw;
+  height: 56vw;
+  border-radius: 50%;
+  opacity: 0.14;
+  filter: blur(110px);
+  pointer-events: none;
+}
+
+.lock-ss-card-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1120px;
+  width: 100%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 28px;
+  padding: clamp(2rem, 5vw, 4rem) clamp(1.75rem, 5vw, 4.5rem);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(12px);
+}
+
+.lock-ss-card-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 1.25rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: clamp(0.9rem, 1.4vw, 1.15rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lock-ss-card-title {
+  margin: 0;
+  font-size: clamp(2rem, 4.4vw, 4rem);
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.18;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+}
+
+.lock-ss-card-body {
+  font-size: clamp(1.25rem, 2.5vw, 2.25rem);
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.94);
+  line-height: 1.52;
+  max-width: 920px;
+}
+
+.lock-ss-card-footer {
+  font-size: clamp(0.92rem, 1.3vw, 1.15rem);
+  font-weight: 600;
+  opacity: 0.85;
+  margin-top: 0.4rem;
+}
+
+.lock-ss-top-hud {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  pointer-events: none;
+}
+
+.lock-ss-clock-pill,
+.lock-ss-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.lock-ss-status-pill {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.lock-ss-bottom-hud {
+  position: absolute;
+  right: 24px;
+  bottom: 22px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lock-ss-nav-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 0.22rem 0.4rem;
+  color: #e2e8f0;
+}
+
+.lock-ss-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #f8fafc;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lock-ss-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.lock-ss-counter {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0 0.35rem;
+  color: #cbd5e1;
+}
+
+.lock-ss-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.lock-ss-action-pill:hover {
+  background: rgba(99, 102, 241, 0.9);
+  transform: translateY(-1px);
+}
+
+.lock-ss-close-pill:hover {
+  background: rgba(239, 68, 68, 0.9);
+}
+
+.lock-ss-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 12;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.lock-ss-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6366f1, #38bdf8);
+}
+
+/* Yönetim Araç Çubuğu & Izgarası (Ders Materyalleri -> Afişler & Bilgi Kartları) */
+.ss-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.ss-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.ss-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.ss-bulk-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.35rem 0.7rem;
+}
+
+.ss-slides-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 1rem;
+}
+
+.ss-empty-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 3rem 1.5rem;
+  background: var(--bg-secondary);
+  border: 1.5px dashed var(--border-color);
+  border-radius: 14px;
+  color: var(--text-muted);
+}
+
+.ss-empty-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 0.85rem;
+  border-radius: 16px;
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ss-empty-state h4 {
+  margin: 0 0 0.4rem;
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.ss-empty-state p {
+  margin: 0 auto;
+  max-width: 460px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.ss-slide-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.ss-slide-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
+.ss-slide-card.is-selected {
+  border-color: rgba(16, 185, 129, 0.65);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16);
+}
+
+.ss-slide-card.is-inactive {
+  opacity: 0.68;
+}
+
+.ss-select-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+}
+
+.ss-select-pill:hover {
+  transform: scale(1.04);
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.ss-select-pill.selected {
+  background: rgba(16, 185, 129, 0.92);
+  border-color: rgba(167, 243, 208, 0.85);
+  color: #ffffff;
+}
+
+.ss-select-check {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ss-select-pill.selected .ss-select-check {
+  background: #ffffff;
+  color: #059669;
+  border-color: #ffffff;
+}
+
+.ss-thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  cursor: pointer;
+  background: #0f172a;
+}
+
+.ss-thumb-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ss-thumb-card {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 0.35rem;
+  color: #ffffff;
+}
+
+.ss-mini-cat {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.ss-mini-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.ss-mini-body {
+  font-size: 0.74rem;
+  color: rgba(248, 250, 252, 0.86);
+  line-height: 1.35;
+}
+
+.ss-type-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  padding: 2px 8px;
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+}
+
+.ss-card-meta {
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ss-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.ss-card-name {
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-card-cat {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(99, 102, 241, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ss-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.ss-active-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ss-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ss-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ss-icon-btn:hover {
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--primary);
+}
+
+.ss-icon-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+.ss-theme-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.ss-theme-swatch.active {
+  border-color: var(--primary, #6366f1);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
+  transform: scale(1.08);
+}
+
+/* ===== EL TERMİNALİNDEN GELEN UZAKTAN ÖĞRETMEN MESAJI ===== */
+.lock-ss-teacher-msg-inner {
+  max-width: 1220px;
+  padding: clamp(2.5rem, 6vw, 4.75rem) clamp(2rem, 6vw, 5rem);
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.lock-ss-teacher-msg-text {
+  font-size: clamp(2.1rem, 5vw, 4.6rem);
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.35);
+  word-break: break-word;
+  max-width: 1050px;
+}
+
+.desktop-teacher-msg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.desktop-teacher-msg-card {
+  width: 100%;
+  max-width: 720px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 2px solid rgba(99, 102, 241, 0.55);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+}
+
+.desktop-teacher-msg-card.tone-info {
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+.desktop-teacher-msg-card.tone-warning {
+  border-color: rgba(251, 191, 36, 0.72);
+}
+
+.desktop-teacher-msg-card.tone-urgent {
+  border-color: rgba(251, 113, 133, 0.8);
+}
+
+.desktop-teacher-msg-card.msg-pop-in {
+  animation: desktopTeacherMsgPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes desktopTeacherMsgPop {
+  from { opacity: 0; transform: scale(0.92) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.desktop-teacher-msg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.5rem;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.desktop-teacher-msg-card.tone-info .desktop-teacher-msg-header {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.35), rgba(79, 70, 229, 0.22));
+}
+
+.desktop-teacher-msg-card.tone-warning .desktop-teacher-msg-header {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.38), rgba(180, 83, 9, 0.22));
+}
+
+.desktop-teacher-msg-card.tone-urgent .desktop-teacher-msg-header {
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.44), rgba(159, 18, 57, 0.25));
+}
+
+.desktop-teacher-msg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.desktop-teacher-msg-time {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.82);
+  background: rgba(15, 23, 42, 0.45);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+}
+
+.desktop-teacher-msg-body {
+  padding: clamp(2rem, 4.5vw, 3.25rem) clamp(1.5rem, 4vw, 2.5rem);
+  text-align: center;
+  font-size: clamp(1.45rem, 2.8vw, 2.35rem);
+  font-weight: 800;
+  line-height: 1.38;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.desktop-teacher-msg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.95rem 1.5rem;
+  background: rgba(255, 255, 255, 0.04);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.desktop-teacher-msg-hint {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.desktop-teacher-msg-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #6366f1;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 0.6rem 1.25rem;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.desktop-teacher-msg-close-btn:hover {
+  background: #4f46e5;
+  transform: translateY(-1px);
+}
+
 #lock-box {
   background: var(--bg-glass, rgba(255,255,255,0.08));
   border: 1px solid rgba(255,255,255,0.15);

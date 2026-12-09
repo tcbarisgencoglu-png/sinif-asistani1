@@ -14,14 +14,19 @@ Sınıf Asistanı, akıllı tahta (masaüstü) ile el terminali (mobil) arasınd
 * **Lisans Motoru:** [`js/license-config.js`](file:///Users/tunc/Desktop/sınıf%20asistanı/js/license-config.js)
 
 ### Aktif Proje Bilgileri (Yeni)
+* **Supabase Hesap Girişi:** E-posta & Şifre (`sinifasistani@gmail.com` — 9 Kasım 2026 tarihli hesap; GitHub ile giriş yapılmamalıdır)
+* **Proje Ref / ID:** `gjmxfjavxvguyygbhkdi`
+* **Dashboard Paneli:** `https://supabase.com/dashboard/project/gjmxfjavxvguyygbhkdi`
 * **Supabase URL:** `https://gjmxfjavxvguyygbhkdi.supabase.co`
 * **Anon Public Key:** `sb_publishable_t69DnPs8cTxcM919qhwCvw_dSxKB68z`
 * **Durum:** Aktif / Healthy (5 GB taze kota)
 
 ### Önceki Proje Bilgileri (Arşiv / Kotası Dolan)
+* **Supabase Hesap Girişi:** GitHub OAuth (`tcbarisgencoglu-png` — `sinifasistani` organizasyonu / `sınıf-asistani-lisans` projesi)
+* **Proje Ref / ID:** `qcxpslujddythbpkaupn`
 * **Supabase URL:** `https://qcxpslujddythbpkaupn.supabase.co`
 * **Anon Public Key:** `sb_publishable_imv0QQkNvBDzVlLY2Gogrw_NWkbAWAR`
-* **Durum:** 20 Ekim - 20 Kasım 2026 döneminde 49 GB egress aşımı nedeniyle 402 kısıtlı.
+* **Durum:** 20 Ekim - 20 Kasım 2026 döneminde 49 GB egress aşımı nedeniyle 402 kısıtlı (kullanılmıyor).
 
 ---
 

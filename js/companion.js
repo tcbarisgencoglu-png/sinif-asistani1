@@ -735,9 +735,25 @@
       }
     },
 
-    setDesktopLockedState(isLocked) {
-      this.isDesktopLocked = !!isLocked;
+    setDesktopLockedState(isLocked, opts = {}) {
+      const prevLocked = Boolean(this.isDesktopLocked);
+      const nextLocked = Boolean(isLocked);
+      this.isDesktopLocked = nextLocked;
       this.updateDesktopLockUI();
+
+      if (prevLocked !== nextLocked && opts && opts.notify && !opts.silent && opts.unlockedBy !== 'terminal') {
+        if (!nextLocked) {
+          this.vibrate([20, 40, 20]);
+          if (typeof this.showToast === 'function') {
+            this.showToast('🔓 Akıllı tahta kilidi tahtadan açıldı', 'success', 3500);
+          }
+        } else {
+          this.vibrate(25);
+          if (typeof this.showToast === 'function') {
+            this.showToast('🔒 Akıllı tahta kilitlendi', 'warning', 3000);
+          }
+        }
+      }
     },
 
     updateDesktopLockUI() {
@@ -757,6 +773,121 @@
         btn.style.borderColor = '';
       }
       this.renderIcons();
+    },
+
+    // =========================================================================
+    // AKILLI TAHTAYA UZAKTAN MESAJ GÖNDERME
+    // =========================================================================
+    boardMessageTone: 'info',
+
+    openBoardMessageModal() {
+      if (!window.CloudSync || !window.CloudSync.syncCode) {
+        this.vibrate([40, 60, 40]);
+        if (typeof this.showToast === 'function') {
+          this.showToast('⚠️ Akıllı tahta ile eşleşme yapılmamış.', 'warning', 3500);
+        }
+        return;
+      }
+
+      const modal = document.getElementById('companion-board-msg-modal');
+      const banner = document.getElementById('companion-board-msg-status-banner');
+      const input = document.getElementById('companion-board-msg-input');
+      if (!modal) return;
+
+      if (banner) {
+        if (this.isDesktopLocked) {
+          banner.style.background = 'rgba(239, 68, 68, 0.12)';
+          banner.style.color = '#ef4444';
+          banner.style.borderColor = 'rgba(239, 68, 68, 0.3)';
+          banner.innerHTML = '<span>🔒 Tahta kilitli — Mesaj afişlerin yerine <strong>tam ekran büyük puntolarla</strong> sabitlenecek.</span>';
+        } else {
+          banner.style.background = 'rgba(99, 102, 241, 0.12)';
+          banner.style.color = '#6366f1';
+          banner.style.borderColor = 'rgba(99, 102, 241, 0.28)';
+          banner.innerHTML = '<span>🖥️ Tahta açık — Mesaj masaüstünde <strong>duyuru penceresi</strong> olarak açılacak.</span>';
+        }
+      }
+
+      this.selectBoardMessageTone(this.boardMessageTone || 'info');
+      modal.style.display = 'flex';
+      this.renderIcons();
+      setTimeout(() => { if (input) input.focus(); }, 120);
+    },
+
+    closeBoardMessageModal() {
+      const modal = document.getElementById('companion-board-msg-modal');
+      if (modal) modal.style.display = 'none';
+    },
+
+    fillBoardMessagePreset(text) {
+      const input = document.getElementById('companion-board-msg-input');
+      if (input) {
+        input.value = text || '';
+        input.focus();
+      }
+      this.vibrate(15);
+    },
+
+    selectBoardMessageTone(tone) {
+      this.boardMessageTone = tone || 'info';
+      const borderMap = { info: '#6366f1', warning: '#f59e0b', urgent: '#ef4444' };
+      document.querySelectorAll('#companion-board-msg-tones .c-board-tone-btn').forEach((btn) => {
+        const isAct = btn.dataset.tone === this.boardMessageTone;
+        btn.classList.toggle('active', isAct);
+        btn.style.borderColor = isAct ? (borderMap[btn.dataset.tone] || '#6366f1') : 'transparent';
+      });
+    },
+
+    async sendBoardMessage() {
+      if (!window.CloudSync || !window.CloudSync.syncCode) {
+        this.showToast('⚠️ Akıllı tahta ile eşleşme yok.', 'warning', 3000);
+        return;
+      }
+      const input = document.getElementById('companion-board-msg-input');
+      const text = input ? input.value.trim() : '';
+      if (!text) {
+        this.vibrate([30, 40, 30]);
+        this.showToast('Lütfen gönderilecek mesajı yazın.', 'warning', 2500);
+        if (input) input.focus();
+        return;
+      }
+
+      const teacherName = (this.profile && this.profile.teacherName)
+        ? String(this.profile.teacherName).trim()
+        : 'Öğretmeniniz';
+
+      try {
+        await window.CloudSync.pushLiveBoardMessage(text, {
+          action: 'show',
+          tone: this.boardMessageTone || 'info',
+          sender: teacherName
+        });
+        this.vibrate(25);
+        if (input) input.value = '';
+        this.closeBoardMessageModal();
+        this.showToast(
+          this.isDesktopLocked
+            ? '📢 Mesaj kilitli tahtaya tam ekran gönderildi!'
+            : '📢 Mesaj akıllı tahtaya pencere olarak gönderildi!',
+          'success',
+          3200
+        );
+      } catch (err) {
+        console.warn('sendBoardMessage error:', err);
+        this.showToast('Mesaj gönderilirken hata oluştu.', 'danger', 3000);
+      }
+    },
+
+    async clearBoardMessage() {
+      if (!window.CloudSync || !window.CloudSync.syncCode) return;
+      try {
+        await window.CloudSync.pushLiveBoardMessage('', { action: 'clear' });
+        this.vibrate(20);
+        this.closeBoardMessageModal();
+        this.showToast('Tahtadaki mesaj kaldırıldı.', 'info', 2500);
+      } catch (err) {
+        console.warn('clearBoardMessage error:', err);
+      }
     },
 
     // Eski kilit çağrılarını akıllı tahta kilidine yönlendir

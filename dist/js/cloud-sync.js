@@ -130,8 +130,18 @@
       if (!clean.startsWith('SA-') && clean.length <= 8) {
         clean = 'SA-' + clean;
       }
+      const codeChanged = this.syncCode !== clean;
       this.syncCode = clean;
       localStorage.setItem(SYNC_CODE_KEY, clean);
+
+      // Yeni eşleşme koduna geçildiğinde eski kodun gönderim önbelleklerini sıfırla
+      // (Aksi halde STUDENT_PHOTOS ve MASTER_STATE yeni koda gönderilmez)
+      if (codeChanged) {
+        this._lastPushedMasterFingerprint = null;
+        this._lastPushedPhotosFingerprint = null;
+        this.lastSeenUpdatedAtByExamId = {};
+        this.initialPollDone = false;
+      }
 
       // Hem masaüstünde hem mobil el terminalinde yeni koda ait canlı köprüyü anında başlat
       this.startLiveListener(true);
@@ -172,6 +182,10 @@
       this.wizardStep = step;
       this.updateSyncUI();
       if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      // 2. adımda QR kod gösterilirken MASTER_STATE ve STUDENT_PHOTOS paketlerinin yeni kodda hazır olmasını sağla
+      if (step === 2 && window.stateManager && this.syncCode) {
+        this.pushMasterData(true).catch(() => {});
+      }
     },
 
     cancelPairingWizard() {
@@ -206,8 +220,8 @@
       // 1. Buluta Eşleşmenin Sonlandırıldığı bilgisini yaz (Terminal anında bilsin ve kurulum sihirbazına dönsün)
       try {
         if (oldCode) {
-          // Eski koddaki MASTER_STATE kaydını sil
-          await this.request('DELETE', `teacher_sync?sync_code=eq.${encodeURIComponent(oldCode)}&exam_id=eq.MASTER_STATE`);
+          // Eski koddaki MASTER_STATE, STUDENT_PHOTOS ve BOARD_LOCK_STATUS kayıtlarını sil
+          await this.request('DELETE', `teacher_sync?sync_code=eq.${encodeURIComponent(oldCode)}&exam_id=in.(MASTER_STATE,STUDENT_PHOTOS,BOARD_LOCK_STATUS)`);
           
           // Eşleşme sonlandırıldı bildirim kaydı gönder (Soket ve polling için)
           await this.request('POST', 'teacher_sync', {
@@ -267,6 +281,9 @@
       localStorage.removeItem('sinif_device_paired');
 
       if (window.Companion) {
+        if (typeof window.Companion.setDesktopLockedState === 'function') {
+          window.Companion.setDesktopLockedState(false, { silent: true });
+        }
         if (typeof window.Companion.showToast === 'function') {
           window.Companion.showToast('ℹ️ Masaüstü bilgisayardan eşleşme sonlandırıldı. Lütfen yeni kurulumu başlatın.', 'warning', 5000);
         }
@@ -876,12 +893,12 @@
           photoFpParts.push(`${s.id}:${s.photo.length}:${s.photo.slice(-24)}`);
         }
       });
-      const currentPhotosFingerprint = photoFpParts.join('|');
-      const needPhotoPush = photoFpParts.length > 0 && (this._lastPushedPhotosFingerprint !== currentPhotosFingerprint);
+      const currentPhotosFingerprint = `${this.syncCode}::${photoFpParts.join('|')}`;
+      const needPhotoPush = photoFpParts.length > 0 && (!isAuto || this._lastPushedPhotosFingerprint !== currentPhotosFingerprint);
 
       // Otomatik arka plan gönderimlerinde içerik değişmediyse gereksiz trafik (Egress) harcama
       const fingerprintObj = { ...masterPayload, timestamp: '' };
-      const currentFingerprint = JSON.stringify(fingerprintObj);
+      const currentFingerprint = `${this.syncCode}::${JSON.stringify(fingerprintObj)}`;
       if (isAuto && this._lastPushedMasterFingerprint === currentFingerprint && !needPhotoPush) {
         this.isSyncing = false;
         this.updateSyncUI();
@@ -999,6 +1016,14 @@
         const chosenMaster = desktopMaster || anyMasterWithStudents || anyMaster;
         if (chosenMaster) masterItem = chosenMaster.payload;
 
+        // El terminalinde akıllı tahtanın güncel kilit durumunu da eşitle
+        if (!window.stateManager && window.Companion && typeof window.Companion.setDesktopLockedState === 'function') {
+          const lockStatusRec = allRes.find(r => r && r.exam_id === 'BOARD_LOCK_STATUS' && r.payload && r.payload.type === 'desktop_lock_status');
+          if (lockStatusRec) {
+            window.Companion.setDesktopLockedState(Boolean(lockStatusRec.payload.isLocked), { silent: true });
+          }
+        }
+
         // Tüm MASTER_STATE ve LIVE_EVENT (exam_deleted) kayıtlarındaki silinmiş sınav ID'lerini topla
         allRes.forEach(r => {
           if (!r || !r.payload) return;
@@ -1100,7 +1125,7 @@
         try {
           const photoRows = await this.request(
             'GET',
-            `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.STUDENT_PHOTOS&limit=1&select=*`
+            `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.STUDENT_PHOTOS&order=updated_at.desc&limit=1&select=*`
           );
           const remotePhotos = (Array.isArray(photoRows) && photoRows[0] && photoRows[0].payload && photoRows[0].payload.photos)
             ? photoRows[0].payload.photos
@@ -1871,16 +1896,60 @@
       return this.pushLiveEvent('desktop_lock', payload);
     },
 
-    // 2h. Akıllı Tahta Kilit Durumu Güncellemesi Gönder (Masaüstünden)
-    async pushLiveDesktopLockStatus(isLocked) {
+    // 2g-2. El Terminalinden Akıllı Tahtaya Uzaktan Mesaj Gönder / Kaldır
+    async pushLiveBoardMessage(text, options = {}) {
       if (!this.syncCode) return;
+      const isClear = options && options.action === 'clear';
+      const payload = {
+        type: 'board_message',
+        action: isClear ? 'clear' : 'show',
+        message: isClear ? '' : String(text || '').trim(),
+        sender: (options && options.sender) ? String(options.sender).trim() : 'Öğretmeniniz',
+        tone: (options && options.tone) ? String(options.tone) : 'info',
+        messageId: 'msg_' + Date.now(),
+        source: window.stateManager ? 'desktop' : 'terminal',
+        timestamp: new Date().toISOString()
+      };
+      return this.pushLiveEvent('board_message', payload);
+    },
+
+    // 2h. Akıllı Tahta Kilit Durumu Güncellemesi Gönder (Masaüstünden)
+    // Ayrı bir BOARD_LOCK_STATUS satırında tutulur ki diğer LIVE_EVENT'ler tarafından ezilmesin ve cihaz saat farkından etkilenmesin
+    async pushLiveDesktopLockStatus(isLocked, meta) {
+      if (!this.syncCode) return;
+      const nowIso = new Date().toISOString();
       const payload = {
         type: 'desktop_lock_status',
         isLocked: !!isLocked,
+        unlockedBy: (meta && meta.unlockedBy) ? meta.unlockedBy : 'board',
         source: 'desktop',
-        timestamp: new Date().toISOString()
+        timestamp: nowIso
       };
-      return this.pushLiveEvent('desktop_lock_status', payload);
+      const record = {
+        sync_code: this.syncCode,
+        exam_id: 'BOARD_LOCK_STATUS',
+        exam_name: 'Akıllı Tahta Kilit Durumu',
+        payload: payload,
+        updated_at: nowIso
+      };
+
+      if (!this.lastSeenUpdatedAtByExamId) this.lastSeenUpdatedAtByExamId = {};
+      this.lastSeenUpdatedAtByExamId['BOARD_LOCK_STATUS'] = nowIso;
+
+      const doSend = async () => {
+        try {
+          await this.request(
+            'DELETE',
+            `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.BOARD_LOCK_STATUS`
+          );
+          await this.request('POST', 'teacher_sync', record);
+        } catch (e) {
+          console.warn('Kilit durumu gönderme hatası:', e);
+        }
+      };
+
+      this._liveEventQueue = (this._liveEventQueue || Promise.resolve()).then(doSend, doSend);
+      return this._liveEventQueue;
     },
 
     // 3. Genel Canlı Olay Gönderimi (Supabase'e fırlat)
@@ -1944,16 +2013,32 @@
       // B) Açılışta Tek Seferlik Senkronizasyon (One-Shot Boot Sync)
       setTimeout(() => this.checkLiveUpdates(), 800);
 
-      // C) Yalnızca WebSocket Koptuğunda Devreye Giren Nadir Güvenlik Kontrolü (60 sn)
+      // C) Yalnızca WebSocket Koptuğunda veya Abonelik Kurulamadığında Devreye Giren Güvenlik Kontrolü
       if (this.pollingInterval) clearInterval(this.pollingInterval);
       this.pollingInterval = setInterval(() => {
-        // Canlı WebSocket hattı açıksa hiçbir HTTP isteği ATMA (Kota Tüketimi = 0 Byte)
-        if (this.realtimeWs && this.realtimeWs.readyState === WebSocket.OPEN) {
+        // Canlı WebSocket hattı açık ve postgres_changes aboneliği aktifse hiçbir HTTP isteği ATMA (Kota Tüketimi = 0 Byte)
+        if (this.realtimeWs && this.realtimeWs.readyState === WebSocket.OPEN && this._wsSubscribed) {
           return;
         }
-        // Yalnızca hat koptuğunda seyrek güvenlik kontrolü yap
+        // Yalnızca hat koptuğunda veya abonelik kurulamadığında 150 byte meta kontrolü yap
         this.checkLiveUpdates();
-      }, 60000);
+      }, 15000);
+
+      // D) Mobil / Masaüstü ekran uyandığında veya ağ geri geldiğinde tek seferlik yakalama (Catch-up)
+      if (!this._lifecycleListenersBound && typeof document !== 'undefined') {
+        this._lifecycleListenersBound = true;
+        const onWake = () => {
+          if (!this.liveListenerActive || !this.syncCode) return;
+          if (!this.realtimeWs || this.realtimeWs.readyState !== WebSocket.OPEN) {
+            this.connectRealtimeWebSocket();
+          }
+          this.checkLiveUpdates();
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') onWake();
+        });
+        window.addEventListener('online', onWake);
+      }
 
       this.updateSyncUI();
     },
@@ -1965,20 +2050,38 @@
         const wsHost = new URL(this.supabaseUrl).host;
         const wsUrl = `wss://${wsHost}/realtime/v1/websocket?apikey=${this.anonKey}&vsn=1.0.0`;
 
+        this._wsSubscribed = false;
         if (this.realtimeWs) {
-          try { this.realtimeWs.close(); } catch (e) {}
+          const prevWs = this.realtimeWs;
+          this.realtimeWs = null;
+          try { prevWs.close(); } catch (e) {}
         }
 
         const ws = new WebSocket(wsUrl);
         this.realtimeWs = ws;
 
         ws.onopen = () => {
-          // Supabase Realtime Phoenix topic'e katıl
+          if (this.realtimeWs !== ws) return;
+          // Supabase Realtime v2 Phoenix topic'e postgres_changes filtresiyle katıl
           const topic = `realtime:public:teacher_sync:sync_code=eq.${this.syncCode}`;
           ws.send(JSON.stringify({
             topic: topic,
             event: 'phx_join',
-            payload: {},
+            payload: {
+              config: {
+                broadcast: { ack: false, self: false },
+                presence: { key: '' },
+                postgres_changes: [
+                  {
+                    event: '*',
+                    schema: 'public',
+                    table: 'teacher_sync',
+                    filter: `sync_code=eq.${this.syncCode}`
+                  }
+                ]
+              },
+              access_token: this.anonKey
+            },
             ref: '1'
           }));
 
@@ -1996,15 +2099,29 @@
         ws.onmessage = (e) => {
           try {
             const msg = JSON.parse(e.data);
-            if (msg.event === 'INSERT' || msg.event === 'UPDATE' || msg.event === 'broadcast') {
-              const rec = msg.payload && (msg.payload.record || msg.payload.new || msg.payload);
-              if (rec) {
-                if (rec.exam_id && rec.updated_at) {
-                  if (!this.lastSeenUpdatedAtByExamId) this.lastSeenUpdatedAtByExamId = {};
-                  this.lastSeenUpdatedAtByExamId[rec.exam_id] = rec.updated_at;
-                }
-                this.handleIncomingLiveRecord(rec);
+            if (msg.event === 'phx_reply' && msg.ref === '1') {
+              this._wsSubscribed = Boolean(msg.payload && msg.payload.status === 'ok');
+              return;
+            }
+            if (msg.event === 'system' && msg.payload && msg.payload.status === 'error') {
+              this._wsSubscribed = false;
+              return;
+            }
+            let rec = null;
+            if (msg.event === 'postgres_changes') {
+              const data = msg.payload && msg.payload.data;
+              if (data && (data.type === 'INSERT' || data.type === 'UPDATE') && data.record) {
+                rec = data.record;
               }
+            } else if (msg.event === 'INSERT' || msg.event === 'UPDATE' || msg.event === 'broadcast') {
+              rec = msg.payload && (msg.payload.record || msg.payload.new || msg.payload);
+            }
+            if (rec) {
+              if (rec.exam_id && rec.updated_at) {
+                if (!this.lastSeenUpdatedAtByExamId) this.lastSeenUpdatedAtByExamId = {};
+                this.lastSeenUpdatedAtByExamId[rec.exam_id] = rec.updated_at;
+              }
+              this.handleIncomingLiveRecord(rec);
             }
           } catch (err) {}
         };
@@ -2013,6 +2130,8 @@
           console.warn('Realtime WS bağlantı uyarısı:', err);
         };
         ws.onclose = () => {
+          if (this.realtimeWs !== ws) return;
+          this._wsSubscribed = false;
           if (this.wsHeartbeat) clearInterval(this.wsHeartbeat);
           if (this.liveListenerActive) {
             // Hat koparsa 5 saniye sonra yeniden bağlanmayı dene
@@ -2100,6 +2219,8 @@
                   }
                 } else if (rec.exam_id === 'LIVE_EVENT') {
                   initialChangedIds.push('LIVE_EVENT');
+                } else if (rec.exam_id === 'BOARD_LOCK_STATUS') {
+                  initialChangedIds.push('BOARD_LOCK_STATUS');
                 } else if (String(rec.exam_id).startsWith('exam_')) {
                   initialChangedIds.push(rec.exam_id);
                 }
@@ -3114,6 +3235,23 @@
           }
         }
       }
+
+      // 3b. EL TERMİNALİNDEN AKILLI TAHTAYA UZAKTAN ÖĞRETMEN MESAJI
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'board_message') {
+        if (payload.action === 'clear') {
+          if (window.LockScreensaver && typeof window.LockScreensaver.clearTeacherMessage === 'function') {
+            window.LockScreensaver.clearTeacherMessage();
+          }
+          if (window.showToast) {
+            window.showToast('📱 Tahtadaki öğretmen mesajı kaldırıldı', 'info', 2500);
+          }
+        } else if (payload.message) {
+          if (window.LockScreensaver && typeof window.LockScreensaver.showTeacherMessage === 'function') {
+            window.LockScreensaver.showTeacherMessage(payload);
+          }
+          this.playDesktopLiveChime();
+        }
+      }
     },
 
     // Mobil El Terminali Canlı Olay İşleyicisi
@@ -3164,10 +3302,13 @@
         }
       }
 
-      // 4. CANLI AKILLI TAHTA KİLİT DURUMU (Masaüstünden güncellenince terminaldeki ikonu tazele)
-      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'desktop_lock_status') {
+      // 4. CANLI AKILLI TAHTA KİLİT DURUMU (Masaüstünden güncellenince terminaldeki ikonu tazele ve bildir)
+      else if ((record.exam_id === 'LIVE_EVENT' || record.exam_id === 'BOARD_LOCK_STATUS') && payload.type === 'desktop_lock_status') {
         if (window.Companion && typeof window.Companion.setDesktopLockedState === 'function') {
-          window.Companion.setDesktopLockedState(payload.isLocked);
+          window.Companion.setDesktopLockedState(payload.isLocked, {
+            notify: true,
+            unlockedBy: payload.unlockedBy || 'board'
+          });
         }
       }
     },

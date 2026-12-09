@@ -11,7 +11,7 @@
   <link rel="shortcut icon" href="icons/icon-128.png" type="image/png">
 
   <!-- Hafif Mobil Tasarım Sistemi -->
-  <link rel="stylesheet" href="css/companion.css?v=1.0.145">
+  <link rel="stylesheet" href="css/companion.css?v=1.0.146">
 
   <!-- Çevrim Dışı İkon Kütüphanesi -->
   <script src="js/lucide.min.js"></script>
@@ -30,6 +30,10 @@
       <!-- Ayarlar Butonu (YENİ) -->
       <button class="c-icon-btn" id="btn-companion-settings" title="Terminal Ayarları" onclick="window.Companion.openSettingsModal()">
         <i data-lucide="settings" style="width: 18px; height: 18px;"></i>
+      </button>
+      <!-- Akıllı Tahtaya Mesaj Gönder Butonu -->
+      <button class="c-icon-btn" id="btn-companion-board-msg" title="Akıllı Tahtaya Mesaj Gönder" onclick="window.Companion.openBoardMessageModal()">
+        <i data-lucide="message-square-text" style="width: 18px; height: 18px;"></i>
       </button>
       <!-- Akıllı Tahta Kilit Butonu -->
       <button class="c-icon-btn" id="btn-companion-desktop-lock" title="Akıllı Tahtayı Kilitle / Aç" onclick="window.Companion.toggleDesktopLock()">
@@ -443,7 +447,7 @@
           <div class="c-dash-info-teacher" id="appbar-teacher-name">Öğretmen</div>
         </div>
         <div class="c-dash-info-right">
-          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.145</span>
+          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.146</span>
         </div>
       </div>
     </section>
@@ -1987,7 +1991,7 @@
 
         <!-- Versiyon Bilgisi -->
         <div style="text-align: center; margin-top: 14px; font-size: 11px; color: #94a3b8; font-weight: 600;">
-          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.145</span>
+          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.146</span>
         </div>
 
       </div>
@@ -2743,20 +2747,84 @@
     </div>
   </div>
 
+  <!-- ==========================================================================
+       AKILLI TAHTAYA UZAKTAN MESAJ GÖNDERME MODALI
+       ========================================================================== -->
+  <div id="companion-board-msg-modal" class="c-modal-overlay" style="display: none;" onclick="if(event.target === this) window.Companion.closeBoardMessageModal();">
+    <div class="c-score-sheet" style="max-height: 86vh; display: flex; flex-direction: column;">
+      <div class="c-sheet-grabber"></div>
+      <div class="c-score-sheet-header">
+        <div>
+          <h3 style="font-size: 16px; font-weight: 800; margin: 0;">📢 Akıllı Tahtaya Mesaj Gönder</h3>
+          <span id="companion-board-msg-mode-hint" style="font-size: 11px; opacity: 0.78;">Tahta durumuna göre tam ekran veya pencere olarak görünür</span>
+        </div>
+        <button type="button" class="c-score-modal-close" onclick="window.Companion.closeBoardMessageModal()">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <div style="padding: 12px 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+        <!-- Tahta Kilit Durum Bilgisi -->
+        <div id="companion-board-msg-status-banner" style="padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; background: rgba(99, 102, 241, 0.12); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.28);">
+          <span>🖥️ Tahta açık — Mesaj masaüstünde duyuru penceresi olarak görünecek.</span>
+        </div>
+
+        <!-- Hızlı Mesaj Şablonları -->
+        <div>
+          <div style="font-size: 11px; font-weight: 700; opacity: 0.7; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em;">Hızlı Mesajlar</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <button type="button" class="c-btn c-btn-secondary" style="font-size: 11.5px; padding: 6px 10px; border-radius: 999px;" onclick="window.Companion.fillBoardMessagePreset('Sessizce kitap okuyalım 📚')">📚 Sessizce kitap okuyalım</button>
+            <button type="button" class="c-btn c-btn-secondary" style="font-size: 11.5px; padding: 6px 10px; border-radius: 999px;" onclick="window.Companion.fillBoardMessagePreset('5 dakikaya sınıftayım, yerlerinize oturun ⏱️')">⏱️ 5 dk sonra sınıftayım</button>
+            <button type="button" class="c-btn c-btn-secondary" style="font-size: 11.5px; padding: 6px 10px; border-radius: 999px;" onclick="window.Companion.fillBoardMessagePreset('Defterlerinizi ve kalemlerinizi hazırlayın ✏️')">✏️ Defterleri hazırlayın</button>
+            <button type="button" class="c-btn c-btn-secondary" style="font-size: 11.5px; padding: 6px 10px; border-radius: 999px;" onclick="window.Companion.fillBoardMessagePreset('Teneffüs bitince sessizce yerlerinize geçin 🔔')">🔔 Yerlerinize geçin</button>
+          </div>
+        </div>
+
+        <!-- Mesaj Metni -->
+        <div>
+          <label for="companion-board-msg-input" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px;">Mesajınız</label>
+          <textarea id="companion-board-msg-input" class="c-input" rows="3" maxlength="300" placeholder="Sınıfa iletmek istediğiniz mesajı yazın..." style="height: auto; min-height: 82px; padding: 10px 12px; font-size: 14px; line-height: 1.4; resize: vertical;"></textarea>
+        </div>
+
+        <!-- Vurgu / Renk Tonu -->
+        <div>
+          <div style="font-size: 11px; font-weight: 700; opacity: 0.7; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em;">Görünüm Tonu</div>
+          <div id="companion-board-msg-tones" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
+            <button type="button" class="c-board-tone-btn active" data-tone="info" onclick="window.Companion.selectBoardMessageTone('info')" style="padding: 8px 6px; border-radius: 10px; border: 2px solid #6366f1; background: rgba(99, 102, 241, 0.14); color: #6366f1; font-size: 12px; font-weight: 700; cursor: pointer;">📢 Bilgi</button>
+            <button type="button" class="c-board-tone-btn" data-tone="warning" onclick="window.Companion.selectBoardMessageTone('warning')" style="padding: 8px 6px; border-radius: 10px; border: 2px solid transparent; background: rgba(245, 158, 11, 0.12); color: #d97706; font-size: 12px; font-weight: 700; cursor: pointer;">⚠️ Uyarı</button>
+            <button type="button" class="c-board-tone-btn" data-tone="urgent" onclick="window.Companion.selectBoardMessageTone('urgent')" style="padding: 8px 6px; border-radius: 10px; border: 2px solid transparent; background: rgba(239, 68, 68, 0.12); color: #dc2626; font-size: 12px; font-weight: 700; cursor: pointer;">🚨 Acil</button>
+          </div>
+        </div>
+
+        <!-- Gönder & Kaldır Butonları -->
+        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+          <button type="button" id="btn-companion-send-board-msg" class="c-btn c-btn-primary" style="width: 100%; padding: 12px; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="window.Companion.sendBoardMessage()">
+            <i data-lucide="send" style="width: 16px; height: 16px;"></i>
+            <span>Akıllı Tahtaya Gönder</span>
+          </button>
+          <button type="button" id="btn-companion-clear-board-msg" class="c-btn c-btn-secondary" style="width: 100%; padding: 10px; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; color: #ef4444;" onclick="window.Companion.clearBoardMessage()">
+            <i data-lucide="x-circle" style="width: 15px; height: 15px;"></i>
+            <span>Tahtadaki Mesajı Kaldır</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- QR, Bulut & OMR Analiz Motorları -->
-  <script src="js/supabase-config.js?v=1.0.145"></script>
-  <script src="js/cloud-sync.js?v=1.0.145"></script>
+  <script src="js/supabase-config.js?v=1.0.146"></script>
+  <script src="js/cloud-sync.js?v=1.0.146"></script>
   <script src="js/qrcode.min.js"></script>
   <script src="js/jsqr.js"></script>
-  <script src="js/omr-engine.js?v=1.0.145"></script>
-  <script src="js/companion-omr.js?v=1.0.145"></script>
-  <script src="js/companion-behavior.js?v=1.0.145"></script>
-  <script src="js/companion-homework.js?v=1.0.145"></script>
-  <script src="js/companion-books.js?v=1.0.145"></script>
-  <script src="js/companion-schedule.js?v=1.0.145"></script>
-  <script src="js/companion-reports.js?v=1.0.145"></script>
+  <script src="js/omr-engine.js?v=1.0.146"></script>
+  <script src="js/companion-omr.js?v=1.0.146"></script>
+  <script src="js/companion-behavior.js?v=1.0.146"></script>
+  <script src="js/companion-homework.js?v=1.0.146"></script>
+  <script src="js/companion-books.js?v=1.0.146"></script>
+  <script src="js/companion-schedule.js?v=1.0.146"></script>
+  <script src="js/companion-reports.js?v=1.0.146"></script>
 
   <!-- Çekirdek Kontrolcü -->
-  <script src="js/companion.js?v=1.0.145"></script>
+  <script src="js/companion.js?v=1.0.146"></script>
 </body>
 </html>

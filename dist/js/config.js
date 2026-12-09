@@ -2440,6 +2440,11 @@ SADECE VE SADECE GEÇERLİ BİR JSON DİZİSİ DÖNDÜR. Markdown (örneğin \`\
       breakSummary.style.display = 'none';
     }
 
+    if (window.LockScreensaver) {
+      if (typeof window.LockScreensaver.syncSettingsUI === 'function') window.LockScreensaver.syncSettingsUI();
+      if (typeof window.LockScreensaver.render === 'function') window.LockScreensaver.render();
+    }
+
     window.safeCreateIcons();
   }
 
