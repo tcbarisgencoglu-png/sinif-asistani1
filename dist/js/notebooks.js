@@ -440,6 +440,7 @@
     const sectionMaterialsZKitaps = document.getElementById('materials-zkitaps-section');
     const sectionMaterialsPosters = document.getElementById('materials-posters-section');
     const topNotebooksActions = document.getElementById('materials-notebooks-top-actions');
+    const topTextbooksActions = document.getElementById('materials-textbooks-top-actions');
 
     if (btnMaterialsNotebooks && btnMaterialsTextbooks) {
       const activateMaterialsSubTab = (tabName) => {
@@ -453,6 +454,7 @@
         if (sectionMaterialsZKitaps) sectionMaterialsZKitaps.style.display = tabName === 'zkitaps' ? 'block' : 'none';
         if (sectionMaterialsPosters) sectionMaterialsPosters.style.display = tabName === 'posters' ? 'block' : 'none';
         if (topNotebooksActions) topNotebooksActions.style.display = tabName === 'notebooks' ? 'flex' : 'none';
+        if (topTextbooksActions) topTextbooksActions.style.display = tabName === 'textbooks' ? 'flex' : 'none';
       };
 
       btnMaterialsNotebooks.addEventListener('click', () => {

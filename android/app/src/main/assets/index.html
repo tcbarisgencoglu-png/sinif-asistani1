@@ -250,7 +250,7 @@
       <div id="sidebar-demo-container"></div>
       
       <div class="sidebar-footer" style="padding: 1rem; text-align: center; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color);">
-        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.146</span>
+        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.147</span>
       </div>
     </aside>
 
@@ -608,42 +608,37 @@
       </section>
       <!-- 4. KİTAP TAKİP SEKMESİ -->
       <section id="books" class="content-section">
-        <div class="page-header">
-          <div class="header-title">
-            <h2>Kitap Takip Asistanı</h2>
-            <p>Sınıf kitaplığını oluşturun ve öğrencilerin okuma süreçlerini yönetin.</p>
+        <input type="file" id="input-upload-books-file" style="display: none;" accept=".xlsx, .xls, .csv">
+        <div class="books-subtab-row" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid var(--border-color); margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+          <div class="sub-tab-menu" style="border-bottom: none; margin-bottom: 0; padding-bottom: 0;">
+            <button class="sub-tab-btn active" id="tab-btn-books-library" data-books-tab="library">
+              <i data-lucide="book-open" style="width: 16px; height: 16px;"></i> Ödünç & Liderlik Tablosu
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-books-student-library" data-books-tab="student-library">
+              <i data-lucide="contact-2" style="width: 16px; height: 16px;"></i> Öğrenci Kitaplığı
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-books-top20" data-books-tab="top20" style="display: none;">
+              <i data-lucide="award" style="width: 16px; height: 16px;"></i> En İyi 20 Okuyucu
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-books-leaderboard" data-books-tab="leaderboard">
+              <i data-lucide="library" style="width: 16px; height: 16px;"></i> Kitaplık (Kitap Yönetimi)
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-books-late" data-books-tab="late">
+              <i data-lucide="clock" style="width: 16px; height: 16px;"></i> Geciken Kitaplar
+            </button>
           </div>
-          <div class="header-actions">
-            <input type="file" id="input-upload-books-file" style="display: none;" accept=".xlsx, .xls, .csv">
-            <button class="btn btn-primary" id="btn-add-book" style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);">
+          <div style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto; padding-bottom: 0.35rem; flex-wrap: wrap;">
+            <button class="btn btn-primary btn-sm" id="btn-add-book" style="display: none; align-items: center; gap: 0.4rem; font-weight: 700; padding: 0.45rem 0.9rem; box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);">
               <i data-lucide="book-plus" style="width: 16px; height: 16px;"></i>
               <span>Kitap Ekle</span>
             </button>
-            <button class="btn btn-secondary btn-ai-gradient" id="btn-batch-ai-questions" title="Sorusu Olmayan Tüm Kitaplara Yapay Zeka ile Soru Hazırla" style="display: none; align-items: center; gap: 0.35rem;">
+            <button class="btn btn-secondary btn-sm btn-ai-gradient" id="btn-batch-ai-questions" title="Sorusu Olmayan Tüm Kitaplara Yapay Zeka ile Soru Hazırla" style="display: none; align-items: center; gap: 0.35rem; padding: 0.45rem 0.85rem;">
               <i data-lucide="sparkles" style="width: 15px; height: 15px;"></i> Toplu AI Soruları
             </button>
-            <button class="btn btn-primary" id="btn-borrow-book" style="display: inline-flex; align-items: center; gap: 0.4rem;">
-              <i data-lucide="bookmark-plus"></i> Ödünç Ver
+            <button class="btn btn-primary btn-sm" id="btn-borrow-book" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.95rem; font-weight: 700;">
+              <i data-lucide="bookmark-plus" style="width: 16px; height: 16px;"></i> Ödünç Ver
             </button>
           </div>
-        </div>
-
-        <div class="sub-tab-menu" style="margin-bottom: 1.5rem;">
-          <button class="sub-tab-btn active" id="tab-btn-books-library" data-books-tab="library">
-            <i data-lucide="book-open" style="width: 16px; height: 16px;"></i> Ödünç & Liderlik Tablosu
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-books-student-library" data-books-tab="student-library">
-            <i data-lucide="contact-2" style="width: 16px; height: 16px;"></i> Öğrenci Kitaplığı
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-books-top20" data-books-tab="top20" style="display: none;">
-            <i data-lucide="award" style="width: 16px; height: 16px;"></i> En İyi 20 Okuyucu
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-books-leaderboard" data-books-tab="leaderboard">
-            <i data-lucide="library" style="width: 16px; height: 16px;"></i> Kitaplık (Kitap Yönetimi)
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-books-late" data-books-tab="late">
-            <i data-lucide="clock" style="width: 16px; height: 16px;"></i> Geciken Kitaplar
-          </button>
         </div>
 
         <div class="books-tab-content active" id="books-library-section">
@@ -902,13 +897,6 @@
 
       <!-- 5. ÖDEV TAKİP SEKMESİ -->
       <section id="homework" class="content-section">
-        <div class="page-header">
-          <div class="header-title">
-            <h2>Ödev Takip Sistemi</h2>
-            <p>Ödevler oluşturun ve sınıf genelinde yapılış oranlarını izleyin.</p>
-          </div>
-        </div>
-
         <!-- Ödev Raporlama ve Filtreleme Çubuğu -->
         <div class="search-filter-bar" style="margin-bottom: 1.25rem; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
           <!-- Görünüm Seçici & Hafta/Şube Seçimi -->
@@ -1052,27 +1040,6 @@
 
       <!-- 6. HAFTALIK DEĞERLENDİRME SEKMESİ -->
       <section id="weekly" class="content-section">
-        <div class="page-header">
-          <div class="header-title">
-            <h2>Haftalık Sınav Sonuçları</h2>
-            <p>Sınavlar oluşturun, öğrencilerin doğru, boş ve yanlış sayılarını kaydedin ve başarı durumlarını izleyin.</p>
-          </div>
-          <div class="header-actions" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary" id="btn-back-from-exam-stats" style="display: none; align-items: center; gap: 0.4rem; border-color: rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.1); color: var(--primary); font-weight: 700;">
-              <i data-lucide="arrow-left"></i> Sınavlara Dön
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-open-exam-stats-panel" style="display: none; align-items: center; gap: 0.4rem; border-color: rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.08); color: var(--primary); font-weight: 700;">
-              <i data-lucide="bar-chart-3"></i> Sıralama ve İstatistikler
-            </button>
-            <button class="btn btn-secondary" id="btn-print-report" style="display: none;">
-              <i data-lucide="printer"></i> Rapor Al / PDF
-            </button>
-            <button class="btn btn-primary" id="btn-add-weekly-exam">
-              <i data-lucide="plus"></i> Sınav Ekle
-            </button>
-          </div>
-        </div>
-
         <div class="weekly-container" style="width: 100%; max-width: 100%; display: flex; flex-direction: column; gap: 1.5rem;">
           
           <!-- Sınav Listesi -->
@@ -1090,6 +1057,12 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-open-older-exams-modal" style="display: none; align-items: center; gap: 0.4rem; font-size: 0.8rem; padding: 0.42rem 0.85rem; height: auto; border-color: rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.08); color: var(--primary); font-weight: 700; cursor: pointer;">
                   <i data-lucide="list" style="width: 15px; height: 15px;"></i>
                   <span id="btn-open-older-exams-modal-text">Diğer Sınavlar (4, 5, 6...)</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="btn-print-report" style="display: none; align-items: center; gap: 0.4rem; font-size: 0.8rem; padding: 0.42rem 0.85rem; height: auto; font-weight: 700;">
+                  <i data-lucide="printer" style="width: 15px; height: 15px;"></i> Rapor Al / PDF
+                </button>
+                <button class="btn btn-primary btn-sm" id="btn-add-weekly-exam" style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; padding: 0.45rem 0.9rem; height: auto; font-weight: 700;">
+                  <i data-lucide="plus" style="width: 15px; height: 15px;"></i> Sınav Ekle
                 </button>
               </div>
             </div>
@@ -1307,13 +1280,6 @@
       <section id="games" class="content-section">
         <!-- Oyunlar Giriş (Landing) Paneli -->
         <div id="games-landing-view">
-          <div class="page-header">
-            <div class="header-title">
-              <h2>Sınıf Oyunları</h2>
-              <p>Öğrencileriniz için interaktif ve eğlenceli ölçme değerlendirme oyunları.</p>
-            </div>
-          </div>
-          
           <div class="games-grid">
             <!-- Oyun 1: Bilgi Yarışması -->
             <div class="game-landing-card glass-card">
@@ -2764,29 +2730,24 @@
 
       <!-- 7.5 GÖREVLER SEKMESİ -->
       <section id="tasks" class="content-section">
-        <div class="page-header">
-          <div class="header-title">
-            <h2>Görev Takip Asistanı</h2>
-            <p>Öğrencilerinize özel görevler tanımlayın, teslim tarihlerini ve puanlarını takip edin.</p>
-          </div>
-          <div class="header-actions">
-            <button class="btn btn-primary" id="btn-assign-task" style="display: flex; align-items: center; gap: 0.25rem;">
-              <i data-lucide="plus-circle"></i> Görev Tanımla / Ver
+        <!-- Alt Sekme Menüsü ve Görev Tanımla Butonu -->
+        <div class="tasks-subtab-row" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid var(--border-color); margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+          <div class="sub-tab-menu" style="border-bottom: none; margin-bottom: 0; padding-bottom: 0;">
+            <button class="sub-tab-btn active" id="tab-btn-tasks-active" data-tasks-tab="active">
+              <i data-lucide="play-circle" style="width: 16px; height: 16px;"></i> Aktif Görevler
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-tasks-completed" data-tasks-tab="completed">
+              <i data-lucide="check-circle-2" style="width: 16px; height: 16px;"></i> Teslim Edilenler
+            </button>
+            <button class="sub-tab-btn" id="tab-btn-tasks-passive" data-tasks-tab="passive">
+              <i data-lucide="alert-circle" style="width: 16px; height: 16px;"></i> Pasif Görevler
             </button>
           </div>
-        </div>
-
-        <!-- Alt Sekme Menüsü -->
-        <div class="sub-tab-menu" style="margin-bottom: 1.5rem;">
-          <button class="sub-tab-btn active" id="tab-btn-tasks-active" data-tasks-tab="active">
-            <i data-lucide="play-circle" style="width: 16px; height: 16px;"></i> Aktif Görevler
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-tasks-completed" data-tasks-tab="completed">
-            <i data-lucide="check-circle-2" style="width: 16px; height: 16px;"></i> Teslim Edilenler
-          </button>
-          <button class="sub-tab-btn" id="tab-btn-tasks-passive" data-tasks-tab="passive">
-            <i data-lucide="alert-circle" style="width: 16px; height: 16px;"></i> Pasif Görevler
-          </button>
+          <div style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto; padding-bottom: 0.35rem;">
+            <button class="btn btn-primary btn-sm" id="btn-assign-task" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.95rem; font-weight: 700;">
+              <i data-lucide="plus-circle" style="width: 16px; height: 16px;"></i> Görev Tanımla / Ver
+            </button>
+          </div>
         </div>
 
         <!-- Arama ve Filtre Çubuğu -->
@@ -4168,14 +4129,7 @@
       <section id="tools" class="content-section">
         <!-- Araçlar Hub Görünümü -->
         <div id="tools-landing-view">
-          <div class="page-header">
-            <div class="header-title">
-              <h2>Sınıf Yardımcı Araçları</h2>
-              <p>Sınıf yönetimini kolaylaştırmak için tasarlanmış özel yardımcı araçlar.</p>
-            </div>
-          </div>
-          
-          <div class="games-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 1.5rem;">
+          <div class="games-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 0.25rem;">
             <!-- Araç 1: Sınıf Nöbet Listesi -->
             <div class="game-landing-card glass-card" style="padding: 1.5rem; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); display: flex; flex-direction: column; justify-content: space-between; min-height: 220px; transition: transform 0.2s ease;">
               <div>
@@ -6298,19 +6252,7 @@
       </section>
       <!-- Raporlar Sekmesi -->
       <section id="reports" class="content-section">
-        <div class="page-header">
-          <div class="header-title">
-            <h2>Öğrenci Gelişim Raporları</h2>
-            <p>Öğrencilerinizin akademik, kitap okuma, ödev ve sorumluluk istatistiklerini içeren detaylı çıktılar üretin.</p>
-          </div>
-          <div class="header-actions">
-            <button class="btn btn-primary" id="btn-open-report-wizard" style="display: flex; align-items: center; gap: 0.5rem;">
-              <i data-lucide="file-plus"></i> Rapor Oluştur
-            </button>
-          </div>
-        </div>
-
-        <div id="reports-empty-state" class="glass-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 400px; text-align: center; padding: 3rem 2rem; margin: 2rem auto; max-width: 800px;">
+        <div id="reports-empty-state" class="glass-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 400px; text-align: center; padding: 3rem 2rem; margin: 1.5rem auto; max-width: 800px;">
           <div style="background: rgba(99, 102, 241, 0.1); color: var(--primary); width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 1.5rem;">
             <i data-lucide="printer" style="width: 40px; height: 40px;"></i>
           </div>
@@ -6348,6 +6290,11 @@
           <div id="materials-notebooks-top-actions" style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto; padding-bottom: 0.35rem;">
             <button class="btn btn-primary btn-sm" id="btn-add-notebook-trigger" style="display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.95rem; font-weight: 700;">
               <i data-lucide="plus-circle" style="width: 16px; height: 16px;"></i> Defter Ekle
+            </button>
+          </div>
+          <div id="materials-textbooks-top-actions" style="display: none; align-items: center; gap: 0.5rem; margin-left: auto; padding-bottom: 0.35rem;">
+            <button class="btn btn-primary btn-sm" id="btn-upload-pdf-trigger" style="display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.95rem; font-weight: 700;">
+              <i data-lucide="file-plus" style="width: 16px; height: 16px;"></i> Kitap Yükle (PDF)
             </button>
           </div>
         </div>
@@ -6575,24 +6522,8 @@
 
         <!-- Ders Kitapları Alt Sekmesi -->
         <div class="materials-tab-content" id="materials-textbooks-section" style="display: none;">
-          <div class="glass-card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
-              <div>
-                <h3 style="display: flex; align-items: center; gap: 0.5rem; color: var(--warning); margin: 0; font-size: 1.1rem; font-weight: 700;">
-                  <i data-lucide="book-marked"></i> Ders Kitapları (PDF)
-                </h3>
-                <p style="color: var(--text-muted); font-size: 0.8rem; margin: 0.25rem 0 0 0;">Ders esnasında açıp kullanmak istediğiniz PDF kitapları ekleyin.</p>
-              </div>
-              <div>
-                <button class="btn btn-primary" id="btn-upload-pdf-trigger" style="display: flex; align-items: center; gap: 0.5rem;">
-                  <i data-lucide="file-plus"></i> Kitap Yükle (PDF)
-                </button>
-                <input type="file" id="input-upload-pdf-file" style="display: none;" accept="application/pdf">
-                <input type="file" id="input-upload-cover-file" style="display: none;" accept="image/*">
-              </div>
-            </div>
-          </div>
-          
+          <input type="file" id="input-upload-pdf-file" style="display: none;" accept="application/pdf">
+          <input type="file" id="input-upload-cover-file" style="display: none;" accept="image/*">
           <div id="textbooks-grid" class="notebook-grid">
             <!-- Kitap kartları dinamik yüklenecek -->
           </div>
@@ -11197,12 +11128,12 @@
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; background: var(--bg-secondary); border-radius: 10px; border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Mevcut:</span>
-            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.146</span>
+            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.147</span>
           </div>
           <i data-lucide="arrow-right" style="width: 16px; height: 16px; color: #6366f1;"></i>
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: #6366f1; font-weight: 600;">Yeni Sürüm:</span>
-            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.146</span>
+            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.147</span>
           </div>
         </div>
 
@@ -11466,7 +11397,7 @@
           <div>
             <h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               Sınıf Asistanı Masaüstü Uygulaması
-              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.146 (En Son)</span>
+              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.147 (En Son)</span>
             </h3>
             <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">Akıllı tahta ve bilgisayarınızda internet olmadan da tam performans çalışın.</p>
           </div>
@@ -11494,7 +11425,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
+              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani_1.0.147_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Pardus (.deb) İndir
               </a>
               <button type="button" onclick="window.openPardusInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(239, 68, 68, 0.12); border: 1px dashed rgba(239, 68, 68, 0.5); color: #f87171; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11521,7 +11452,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
+              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani_1.0.147_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Windows (.exe) İndir
               </a>
               <button type="button" onclick="window.openWinInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(2, 132, 199, 0.12); border: 1px dashed rgba(2, 132, 199, 0.5); color: #38bdf8; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11549,13 +11480,13 @@
             </div>
             <div>
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
+                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani_1.0.147_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Apple Silicon
                   </span>
                   <span style="font-size: 0.67rem; opacity: 0.92; font-weight: 500;">(M1 / M2 / M3 / M4)</span>
                 </a>
-                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
+                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani_1.0.147_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Intel Mac
                   </span>
@@ -11585,7 +11516,7 @@
                 Derste masaları gezerken tek dokunuşla ödev kontrolü, ders akışı ve hızlı yoklama için mobil uygulama paketi.
               </p>
             </div>
-            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
+            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> Android (.apk) İndir
             </a>
           </div>
@@ -11607,7 +11538,7 @@
                 <strong>Kurulum gerektirmez!</strong> Özellikle ortaokul modunda sınıf sınıf gezen branş öğretmenleri, uygulamayı Flash diskine (USB) yükleyerek tüm sınıflardaki akıllı tahtalarda doğrudan flash bellek üzerinden tak-çalıştır şeklinde kullanabilir.
               </p>
             </div>
-            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.146/sinif-asistani_1.0.146_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
+            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.147/sinif-asistani_1.0.147_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> AppImage (USB Uyumlu) İndir
             </a>
           </div>

@@ -1,14 +1,13 @@
 {
-  "version": "1.0.146",
-  "releaseDate": "2026-12-09",
+  "version": "1.0.147",
+  "releaseDate": "2026-12-10",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.146 Yayında!",
-  "description": "Kitap Üzeri Yazı Aracı, Kilit Ekranı Koruyucu (Ders Afişleri & Bilgi Kartları), El Terminalinden Tahtaya Uzaktan Mesaj ve Hibrit Z-Kitap Merkezi",
+  "title": "Sınıf Asistanı v1.0.147 Yayında!",
+  "description": "Sadeleştirilmiş Sayfa Başlıkları, Sekme Yanı Hızlı Aksiyon Butonları ve El Terminali Mesaj Penceresi Düzeltmesi",
   "features": [
-    "Kitap Çizim Paletine Yazı Aracı (T): Ders kitapları (PDF) üzerinde istenilen noktaya renkli ve boyutlandırılabilir metin ekleme, düzenleme, sürükleyip konumlandırma ve silgi/geri al desteği eklendi.",
-    "Kilit Ekranı Koruyucu (Ders Afişleri & Bilgi Kartları): Tahta teneffüs modu veya el terminali ile kilitlendiğinde seçili ders afişleri ve bilgi kartları tam ekran döner; Ders Materyalleri altından arama, kategori filtresi ve toplu işaretleme ile yönetilebilir.",
-    "El Terminalinden Tahtaya Uzaktan Mesaj: Öğretmen sınıfta değilken telefonundan tahtaya mesaj gönderebilir; ekran kilitliyse afişler yerine tam ekran büyük puntolarla sabitlenir, kilit kapalıysa duyuru penceresi açılır.",
-    "Hibrit Z-Kitap Merkezi & Yüzer Mini Ders Çubuğu: Yerel ve web Z-Kitapları tek yerden başlatma ve yüzer mini çubukla derse devam etme desteği."
+    "Sadeleştirilmiş Sayfa Görünümü: Kitap Takip, Ödev Takip, Haftalık Sınavlar, Oyunlar, Görevler, Araçlar ve Raporlar sayfalarında canlı ders panelinin altındaki tekrarlayan başlık kutuları kaldırılarak çalışma alanı genişletildi.",
+    "Sekme Yanı Hızlı Aksiyonlar: Ödünç Ver, Görev Tanımla/Ver ve Kitap Yükle (PDF) butonları ilgili sekmelerin en sağına; Rapor Al ve Sınav Ekle butonları ise sınav aksiyon çubuğuna taşındı.",
+    "El Terminali Tahta Mesaj Penceresi Düzeltmesi: El terminalinden akıllı tahtaya mesaj gönderme alt penceresinin görünürlük animasyonu ve Android geri tuşu desteği düzeltildi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

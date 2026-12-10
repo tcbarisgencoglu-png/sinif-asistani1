@@ -55,7 +55,15 @@
     const sortedReports = [...reports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     let html = `
-      <div class="glass-card" style="padding: 1.5rem; margin: 1.5rem auto; max-width: 1000px;">
+      <div class="glass-card" style="padding: 1.5rem; margin: 0.75rem auto 1.5rem; max-width: 1000px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+          <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.45rem;">
+            <i data-lucide="file-text" style="width: 18px; height: 18px; color: var(--primary);"></i> Kayıtlı Gelişim Raporları
+          </h3>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-report-wizard-list" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.9rem; font-weight: 700;">
+            <i data-lucide="file-plus" style="width: 15px; height: 15px;"></i> Yeni Rapor Oluştur
+          </button>
+        </div>
         <div class="table-responsive">
           <table class="table" style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
             <thead>
@@ -106,6 +114,11 @@
     `;
 
     listView.innerHTML = html;
+
+    const btnListWizard = listView.querySelector('#btn-open-report-wizard-list');
+    if (btnListWizard && btnOpenWizardBody && typeof btnOpenWizardBody.onclick === 'function') {
+      btnListWizard.onclick = btnOpenWizardBody.onclick;
+    }
 
     // Bind event listeners
     listView.querySelectorAll('.btn-view-report').forEach(btn => {

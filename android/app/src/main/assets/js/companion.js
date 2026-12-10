@@ -810,13 +810,17 @@
 
       this.selectBoardMessageTone(this.boardMessageTone || 'info');
       modal.style.display = 'flex';
+      requestAnimationFrame(() => modal.classList.add('active'));
       this.renderIcons();
-      setTimeout(() => { if (input) input.focus(); }, 120);
+      setTimeout(() => { if (input) input.focus(); }, 220);
     },
 
     closeBoardMessageModal() {
       const modal = document.getElementById('companion-board-msg-modal');
-      if (modal) modal.style.display = 'none';
+      if (modal) {
+        modal.classList.remove('active');
+        setTimeout(() => { modal.style.display = 'none'; }, 200);
+      }
     },
 
     fillBoardMessagePreset(text) {
@@ -1446,6 +1450,17 @@
         window.CompanionOmr.closeOpticalInspectModal();
       } else {
         inspectModal.style.display = 'none';
+      }
+      return true;
+    }
+
+    const boardMsgModal = document.getElementById('companion-board-msg-modal');
+    if (boardMsgModal && boardMsgModal.style.display !== 'none') {
+      if (window.Companion && typeof window.Companion.closeBoardMessageModal === 'function') {
+        window.Companion.closeBoardMessageModal();
+      } else {
+        boardMsgModal.classList.remove('active');
+        boardMsgModal.style.display = 'none';
       }
       return true;
     }
