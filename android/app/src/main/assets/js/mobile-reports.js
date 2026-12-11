@@ -243,8 +243,15 @@
         return { id: s.id, count: sTx.length, pages: sPages };
       }).sort((a, b) => (b.pages - a.pages) || (b.count - a.count));
 
-      const rankIndex = classBookStats.findIndex(b => String(b.id) === String(student.id));
-      const bookRank = rankIndex !== -1 ? (rankIndex + 1) : '-';
+      let curBookRank = 1;
+      const bookRankMap = {};
+      classBookStats.forEach((b, idx) => {
+        if (idx > 0 && (b.pages < classBookStats[idx - 1].pages || b.count < classBookStats[idx - 1].count)) {
+          curBookRank = idx + 1;
+        }
+        bookRankMap[String(b.id)] = curBookRank;
+      });
+      const bookRank = bookRankMap[String(student.id)] !== undefined ? bookRankMap[String(student.id)] : '-';
       const readPct = libList.length > 0 ? ((readBooks.length / libList.length) * 100).toFixed(0) : '0';
 
       result.books = {
@@ -508,8 +515,15 @@
         };
       }).sort((a, b) => (b.weightedScore - a.weightedScore) || (b.totalNet - a.totalNet) || (b.participated - a.participated));
 
-      const examRankIdx = classExams.findIndex(x => String(x.id) === String(student.id));
-      const examRank = examRankIdx !== -1 ? (examRankIdx + 1) : '-';
+      let curExRank = 1;
+      const exRankMap = {};
+      classExams.forEach((x, idx) => {
+        if (idx > 0 && (x.weightedScore < classExams[idx - 1].weightedScore || x.totalNet < classExams[idx - 1].totalNet)) {
+          curExRank = idx + 1;
+        }
+        exRankMap[String(x.id)] = curExRank;
+      });
+      const examRank = exRankMap[String(student.id)] !== undefined ? exRankMap[String(student.id)] : '-';
 
       result.exams = {
         totalExams: evalList.length,

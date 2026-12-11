@@ -1334,6 +1334,8 @@ const DEFAULT_STATE = {
     }
   ],
   "tasks": [],
+  "taskTestTemplates": [],
+  "deletedTaskIds": [],
   "notebooks": [
     {
       "id": "notebook_1783807882134_2hrnzujhx",
@@ -3279,6 +3281,8 @@ class StateManager {
     };
 
     primary.tasks = mergeByIdArray(secondary.tasks, primary.tasks);
+    primary.taskTestTemplates = mergeByIdArray(secondary.taskTestTemplates, primary.taskTestTemplates);
+    primary.deletedTaskIds = Array.from(new Set([...(secondary.deletedTaskIds || []), ...(primary.deletedTaskIds || [])].map(String)));
     primary.plans = mergeByIdArray(secondary.plans, primary.plans);
     primary.documents = mergeByIdArray(secondary.documents, primary.documents);
     primary.reports = mergeByIdArray(secondary.reports, primary.reports);
@@ -3853,6 +3857,8 @@ class StateManager {
       performance: parsed.performance || [],
       weeklyEvaluations: parsed.weeklyEvaluations || [],
       tasks: parsed.tasks || [],
+      taskTestTemplates: Array.isArray(parsed.taskTestTemplates) ? parsed.taskTestTemplates : [],
+      deletedTaskIds: Array.isArray(parsed.deletedTaskIds) ? parsed.deletedTaskIds : [],
       notebooks: parsed.notebooks || [],
       homeworkSettings: hs,
       weeklyExamSettings: wes,
@@ -5718,64 +5724,363 @@ class StateManager {
     this.saveState();
   }
 
-  // GÖREV İŞLEMLERİ
-  addTaskAssignment(studentId, description, points, dueDate) {
+  // GÖREV İŞLEMLERİ (PROJE & OPTİK TEST GÖREVLERİ)
+  normalizeTaskTestSubjects(subjectsInput, fallbackTitle = 'Görev Testi', fallbackTotalQ = 20) {
+    let rawList = Array.isArray(subjectsInput) ? subjectsInput.filter(s => s && (parseInt(s.questionCount, 10) || 0) > 0) : [];
+    if (rawList.length === 0) {
+      rawList = [{ id: 'sub_0', name: fallbackTitle || 'Görev Testi', questionCount: Math.max(1, parseInt(fallbackTotalQ, 10) || 20) }];
+    }
+    // Her bir ders cebi maksimum 20 soru alır (A5 kilitli baloncuk merkezlerini %100 korumak için).
+    // 20 sorudan uzun tekil ders girilmişse otomatik olarak 20'şer soruluk ardışık ceplere bölünür (toplam maks 8 cep = 160 soru).
+    const expanded = [];
+    rawList.forEach((subj) => {
+      const baseName = String(subj.name || fallbackTitle || 'Ders').trim() || 'Ders';
+      let rem = Math.max(1, parseInt(subj.questionCount, 10) || 10);
+      if (rem <= 20) {
+        expanded.push({ name: baseName, questionCount: rem });
+      } else {
+        let part = 1;
+        let startQ = 1;
+        while (rem > 0 && expanded.length < 8) {
+          const chunk = Math.min(20, rem);
+          const endQ = startQ + chunk - 1;
+          expanded.push({
+            name: `${baseName} (${startQ}-${endQ})`,
+            questionCount: chunk
+          });
+          rem -= chunk;
+          startQ += chunk;
+          part++;
+        }
+      }
+    });
+    return expanded.slice(0, 8).map((s, idx) => ({
+      id: `sub_${idx}`,
+      name: s.name,
+      questionCount: Math.min(20, Math.max(1, parseInt(s.questionCount, 10) || 10))
+    }));
+  }
+
+  saveTaskTestTemplate(templateData, silent = false) {
+    if (!templateData) return null;
+    if (!Array.isArray(this.state.taskTestTemplates)) {
+      this.state.taskTestTemplates = [];
+    }
+    const nowIso = new Date().toISOString();
+    const tplId = templateData.id || ('ttpl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+    const subjects = this.normalizeTaskTestSubjects(
+      templateData.subjects,
+      templateData.title || 'Görev Testi',
+      templateData.totalQuestions || 20
+    );
+    const totalQuestions = subjects.reduce((sum, s) => sum + (parseInt(s.questionCount, 10) || 0), 0);
+    const choicesCount = [3, 4, 5].includes(parseInt(templateData.choicesCount, 10))
+      ? parseInt(templateData.choicesCount, 10)
+      : 4;
+
+    const cleanKey = {};
+    const rawKey = templateData.answerKey && typeof templateData.answerKey === 'object' ? templateData.answerKey : {};
+    for (let q = 1; q <= totalQuestions; q++) {
+      const val = String(rawKey[q] || '').trim().toUpperCase();
+      if (['A', 'B', 'C', 'D', 'E'].includes(val)) {
+        cleanKey[q] = val;
+      }
+    }
+
+    const normalizedTpl = {
+      id: tplId,
+      title: String(templateData.title || 'Görev Testi').trim(),
+      choicesCount,
+      subjects,
+      totalQuestions,
+      answerKey: cleanKey,
+      maxPoints: Math.max(1, parseInt(templateData.maxPoints, 10) || 10),
+      dueDate: templateData.dueDate || '',
+      createdAt: templateData.createdAt || nowIso,
+      updatedAt: nowIso
+    };
+
+    const existingIdx = this.state.taskTestTemplates.findIndex(t => t && String(t.id) === String(tplId));
+    if (existingIdx >= 0) {
+      this.state.taskTestTemplates[existingIdx] = {
+        ...this.state.taskTestTemplates[existingIdx],
+        ...normalizedTpl
+      };
+    } else {
+      this.state.taskTestTemplates.push(normalizedTpl);
+    }
+
+    // Şablon cevap anahtarı güncellendiyse bu şablona bağlı tamamlanmış görevlerin puanlarını yeniden hesapla
+    if (Array.isArray(this.state.tasks)) {
+      this.state.tasks.forEach(task => {
+        if (task && task.taskType === 'test' && String(task.templateId) === String(tplId) && task.status === 'completed' && task.testResult && task.testResult.answers) {
+          this.recalculateTaskTestEvaluation(task.id, true);
+        }
+      });
+    }
+
+    if (!silent) {
+      this.saveState('Görev testi şablonu kaydedildi');
+    }
+    return normalizedTpl;
+  }
+
+  getTaskTestTemplate(templateId) {
+    if (!templateId || !Array.isArray(this.state.taskTestTemplates)) return null;
+    return this.state.taskTestTemplates.find(t => t && String(t.id) === String(templateId)) || null;
+  }
+
+  evaluateTaskTestAnswers(template, answersMap, maxTaskPoints) {
+    if (!template) return null;
+    const subjects = Array.isArray(template.subjects) && template.subjects.length > 0
+      ? template.subjects
+      : [{ id: 'sub_0', name: template.title || 'Görev Testi', questionCount: parseInt(template.totalQuestions, 10) || 20 }];
+    const totalQuestions = subjects.reduce((sum, s) => sum + (parseInt(s.questionCount, 10) || 0), 0);
+    const key = template.answerKey || {};
+    const ans = answersMap && typeof answersMap === 'object' ? answersMap : {};
+
+    let correct = 0;
+    let wrong = 0;
+    let blank = 0;
+    const cleanAnswers = {};
+
+    for (let q = 1; q <= totalQuestions; q++) {
+      const marked = String(ans[q] || '').trim().toUpperCase();
+      const expected = String(key[q] || '').trim().toUpperCase();
+      if (marked) {
+        cleanAnswers[q] = marked;
+        if (expected && marked === expected) {
+          correct++;
+        } else {
+          wrong++;
+        }
+      } else {
+        blank++;
+      }
+    }
+
+    const successPercent = totalQuestions > 0 ? parseFloat(((correct / totalQuestions) * 100).toFixed(1)) : 0;
+    const baseMaxPts = Math.max(0, parseInt(maxTaskPoints !== undefined ? maxTaskPoints : template.maxPoints, 10) || 0);
+    const earnedPoints = Math.round(baseMaxPts * (successPercent / 100));
+
+    return {
+      correct,
+      wrong,
+      blank,
+      totalQuestions,
+      successPercent,
+      earnedPoints,
+      answers: cleanAnswers,
+      scannedAt: new Date().toISOString()
+    };
+  }
+
+  addTaskAssignment(studentId, description, points, dueDate, extra = {}) {
+    const nowIso = new Date().toISOString();
+    const pts = parseInt(points, 10) || 0;
     const assignment = {
-      id: 'task_asm_' + Date.now() + Math.random().toString(36).substr(2, 5),
+      id: extra.id || ('task_asm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5)),
       studentId,
       description,
-      points: parseInt(points) || 0,
+      points: pts,
+      initialPoints: pts,
       dueDate,
+      taskType: extra.taskType === 'test' ? 'test' : 'project',
+      templateId: extra.templateId || null,
+      groupId: extra.groupId || null,
+      testResult: null,
       status: 'active', // 'active' (devam ediyor), 'completed' (teslim edildi)
       completedDate: null,
       performanceId: null,
-      createdAt: new Date().toISOString()
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
     if (!this.state.tasks) {
       this.state.tasks = [];
     }
     this.state.tasks.push(assignment);
-    this.saveState();
+    if (!extra.silent) {
+      this.saveState('Görev atandı');
+    }
     return assignment;
   }
 
-  completeTaskAssignment(id, completedDate, customPoints) {
+  addBulkTaskAssignments(studentIds, description, points, dueDate, options = {}) {
+    const ids = Array.isArray(studentIds) ? studentIds.filter(Boolean) : [];
+    if (ids.length === 0) return [];
+
+    const taskType = options.taskType === 'test' ? 'test' : 'project';
+    const groupId = options.groupId || ('tgrp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
+    let templateId = options.templateId || null;
+
+    if (taskType === 'test' && options.testConfig) {
+      const savedTpl = this.saveTaskTestTemplate({
+        ...options.testConfig,
+        title: description,
+        maxPoints: parseInt(points, 10) || 10,
+        dueDate
+      }, true);
+      if (savedTpl) templateId = savedTpl.id;
+    }
+
+    const created = ids.map(sid => this.addTaskAssignment(sid, description, points, dueDate, {
+      taskType,
+      templateId,
+      groupId,
+      silent: true
+    }));
+
+    this.saveState(`${created.length} öğrenciye ${taskType === 'test' ? 'test görevi' : 'proje görevi'} atandı`);
+    return created;
+  }
+
+  completeTaskAssignment(id, completedDate, customPoints, testResultInput = null) {
     if (!this.state.tasks) return false;
-    const task = this.state.tasks.find(t => t.id === id);
+    const task = this.state.tasks.find(t => String(t.id) === String(id));
     if (task) {
+      // Daha önce tamamlanmışsa eski performans puanını temizle (çift puan oluşmasını engelle)
+      if (task.performanceId) {
+        this.deletePerformance(task.performanceId);
+      }
+      if (Array.isArray(this.state.performance)) {
+        this.state.performance = this.state.performance.filter(p => {
+          if (task.performanceId && String(p.id) === String(task.performanceId)) return false;
+          if (p.taskId && String(p.taskId) === String(task.id)) return false;
+          if (p.extraData && p.extraData.taskId && String(p.extraData.taskId) === String(task.id)) return false;
+          return true;
+        });
+      }
+
       task.status = 'completed';
-      task.completedDate = completedDate || window.formatLocalDate();
-      
-      // İlk belirlenen puanı sakla (geri alma işlemi için)
-      if (task.initialPoints === undefined) {
+      task.completedDate = completedDate || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10));
+      task.updatedAt = new Date().toISOString();
+
+      // İlk belirlenen maksimum görev puanını sakla (geri alma ve yüzdelik hesap için)
+      if (task.initialPoints === undefined || task.initialPoints === null) {
         task.initialPoints = task.points !== undefined ? task.points : 5;
       }
 
-      // Öğretmenin teslim alırken belirlediği nihai puan
-      const finalPoints = (customPoints !== undefined && customPoints !== null && !isNaN(parseInt(customPoints, 10)))
-        ? parseInt(customPoints, 10)
-        : (task.points || 0);
+      let computedTestResult = null;
+      if (task.taskType === 'test' && testResultInput) {
+        const tpl = this.getTaskTestTemplate(task.templateId);
+        if (tpl && testResultInput.answers) {
+          computedTestResult = this.evaluateTaskTestAnswers(tpl, testResultInput.answers, task.initialPoints);
+        } else {
+          const totalQ = parseInt(testResultInput.totalQuestions, 10) || 1;
+          const corr = parseInt(testResultInput.correct, 10) || 0;
+          const wrg = parseInt(testResultInput.wrong, 10) || 0;
+          const blk = parseInt(testResultInput.blank, 10) || Math.max(0, totalQ - corr - wrg);
+          const pct = testResultInput.successPercent !== undefined
+            ? parseFloat(testResultInput.successPercent)
+            : parseFloat(((corr / totalQ) * 100).toFixed(1));
+          computedTestResult = {
+            correct: corr,
+            wrong: wrg,
+            blank: blk,
+            totalQuestions: totalQ,
+            successPercent: pct,
+            earnedPoints: Math.round((task.initialPoints || 0) * (pct / 100)),
+            answers: testResultInput.answers || {},
+            scannedAt: testResultInput.scannedAt || new Date().toISOString()
+          };
+        }
+      }
+
+      // Nihai görev puanı: Öğretmen özel puan verdiyse o, yoksa test başarı yüzdesi puanı, yoksa görev puanı
+      let finalPoints;
+      if (customPoints !== undefined && customPoints !== null && !isNaN(parseInt(customPoints, 10))) {
+        finalPoints = parseInt(customPoints, 10);
+      } else if (computedTestResult) {
+        finalPoints = computedTestResult.earnedPoints;
+      } else {
+        finalPoints = task.initialPoints !== undefined ? task.initialPoints : (task.points || 0);
+      }
+
+      if (computedTestResult) {
+        computedTestResult.earnedPoints = finalPoints;
+        // Kota koruması: Ağır görsel veya questionDetails asla saklanmaz
+        delete computedTestResult.thumbUrl;
+        delete computedTestResult.pdfDataUrl;
+        delete computedTestResult.questionDetails;
+        task.testResult = computedTestResult;
+      }
 
       task.points = finalPoints;
 
-      // Öğrencinin Dojo performans akışına puan ekle
-      const weekId = window.getISOWeek(task.completedDate);
-      
+      // Öğrencinin Dojo performans akışına görev puanı olarak ekle (Haftalık sınav ortalamalarına dahil edilmez!)
+      const weekId = window.getISOWeek ? window.getISOWeek(task.completedDate) : '';
+      const reasonSuffix = (task.taskType === 'test' && task.testResult)
+        ? `"${task.description}" Test Görevi (%${task.testResult.successPercent} Başarı)`
+        : `"${task.description}" Görevi Teslim Edildi`;
+
       const perfRecord = this.addPerformance(
         task.studentId,
         finalPoints >= 0 ? 'positive' : 'development',
         finalPoints,
-        `"${task.description}" Görevi Teslim Edildi`,
+        reasonSuffix,
         weekId,
         { taskId: task.id }
       );
-      
-      // Performans kaydının id'sini göreve bağla
-      task.performanceId = perfRecord.id;
-      this.saveState();
+
+      task.performanceId = perfRecord ? perfRecord.id : null;
+      this.saveState('Görev tamamlandı');
       return true;
     }
     return false;
+  }
+
+  recalculateTaskTestEvaluation(taskId, silent = false) {
+    if (!Array.isArray(this.state.tasks)) return null;
+    const task = this.state.tasks.find(t => t && String(t.id) === String(taskId));
+    if (!task || task.taskType !== 'test' || !task.testResult || !task.testResult.answers) return null;
+    const tpl = this.getTaskTestTemplate(task.templateId);
+    if (!tpl) return null;
+
+    const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl.maxPoints || task.points || 10);
+    const updatedRes = this.evaluateTaskTestAnswers(tpl, task.testResult.answers, maxPts);
+    if (!updatedRes) return null;
+
+    task.testResult = updatedRes;
+    task.points = updatedRes.earnedPoints;
+    task.updatedAt = new Date().toISOString();
+
+    if (task.status === 'completed') {
+      if (Array.isArray(this.state.performance)) {
+        const perf = this.state.performance.find(p =>
+          p && ((task.performanceId && String(p.id) === String(task.performanceId)) || String(p.taskId) === String(task.id))
+        );
+        if (perf) {
+          perf.point = updatedRes.earnedPoints;
+          perf.type = updatedRes.earnedPoints >= 0 ? 'positive' : 'development';
+          perf.reason = `"${task.description}" Test Görevi (%${updatedRes.successPercent} Başarı)`;
+        }
+      }
+    }
+
+    if (!silent) {
+      this.saveState('Görev testi karnesi güncellendi');
+    }
+    return updatedRes;
+  }
+
+  updateTaskTestAnswer(taskId, globalQuestionNo, newLetter) {
+    if (!Array.isArray(this.state.tasks)) return null;
+    const task = this.state.tasks.find(t => t && String(t.id) === String(taskId));
+    if (!task || task.taskType !== 'test') return null;
+    if (!task.testResult) {
+      task.testResult = { answers: {} };
+    }
+    if (!task.testResult.answers) {
+      task.testResult.answers = {};
+    }
+    const qKey = String(globalQuestionNo);
+    const cleanLetter = String(newLetter || '').trim().toUpperCase();
+    if (!cleanLetter || cleanLetter === '-' || cleanLetter === 'BOŞ') {
+      delete task.testResult.answers[qKey];
+    } else {
+      task.testResult.answers[qKey] = cleanLetter;
+    }
+    return this.recalculateTaskTestEvaluation(taskId, false);
   }
 
   undoTaskAssignmentCompletion(id) {
@@ -5796,10 +6101,12 @@ class StateManager {
       task.status = 'active';
       task.completedDate = null;
       task.performanceId = null;
+      task.testResult = null;
+      task.updatedAt = new Date().toISOString();
       if (task.initialPoints !== undefined) {
         task.points = task.initialPoints;
       }
-      this.saveState();
+      this.saveState('Görev teslimi geri alındı');
       return true;
     }
     return false;
@@ -5809,6 +6116,12 @@ class StateManager {
     if (!this.state.tasks) return;
     const task = this.state.tasks.find(t => String(t.id) === String(id));
     if (task) {
+      if (!Array.isArray(this.state.deletedTaskIds)) {
+        this.state.deletedTaskIds = [];
+      }
+      if (!this.state.deletedTaskIds.includes(String(task.id))) {
+        this.state.deletedTaskIds.push(String(task.id));
+      }
       if (task.performanceId) {
         this.deletePerformance(task.performanceId);
       }
@@ -5820,8 +6133,16 @@ class StateManager {
           return true;
         });
       }
+      const tplId = task.templateId;
       this.state.tasks = this.state.tasks.filter(t => String(t.id) !== String(id));
-      this.saveState();
+      // Başka hiçbir görev bu şablonu kullanmıyorsa yetim şablonu temizle
+      if (tplId && Array.isArray(this.state.taskTestTemplates)) {
+        const stillUsed = this.state.tasks.some(t => t && String(t.templateId) === String(tplId));
+        if (!stillUsed) {
+          this.state.taskTestTemplates = this.state.taskTestTemplates.filter(tpl => tpl && String(tpl.id) !== String(tplId));
+        }
+      }
+      this.saveState('Görev silindi');
     }
   }
 

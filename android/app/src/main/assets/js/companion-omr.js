@@ -651,6 +651,8 @@
       const data = this.getData();
       const exam = (data.weeklyEvaluations || []).find(e => String(e.id) === String(examId));
       if (exam) {
+        this.scanContext = 'exam';
+        this.activeTaskScanId = null;
         this.activeExam = exam;
         try {
           localStorage.setItem('companion_last_active_exam_id', exam.id);
@@ -663,17 +665,75 @@
     },
 
     backToExamsList() {
+      this.scanContext = 'exam';
+      this.activeTaskScanId = null;
       this.viewState = 'list';
       this.isRanked = false;
       this.renderHub();
       if (window.Companion) window.Companion.vibrate(15);
     },
 
+    switchOmrSectionTab(tabName) {
+      this.omrSectionTab = tabName === 'task_tests' ? 'task_tests' : 'exams';
+      this.scanContext = this.omrSectionTab === 'task_tests' ? 'task_test' : 'exam';
+      this.activeTaskScanId = null;
+      if (this.omrSectionTab === 'task_tests') {
+        this.viewState = 'list';
+      }
+      this.renderHub();
+      if (window.Companion) window.Companion.vibrate(15);
+    },
+
+    setTaskTestsFilter(filterVal) {
+      this.taskTestsFilter = filterVal === 'completed' ? 'completed' : 'pending';
+      this.renderHub();
+      if (window.Companion) window.Companion.vibrate(12);
+    },
+
+    getSectionTaskTestsData() {
+      const data = this.getData();
+      const allTasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const templates = Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : [];
+      const tplMap = new Map(templates.filter(t => t && t.id).map(t => [String(t.id), t]));
+      const activeStudents = this.getActiveStudents();
+      const activeStudentIdSet = new Set(activeStudents.map(s => String(s.id)));
+      const allStudents = Array.isArray(data.students) ? data.students : activeStudents;
+      const stuMap = new Map(allStudents.filter(s => s && s.id).map(s => [String(s.id), s]));
+
+      const testTasks = allTasks.filter(t => {
+        if (!t || t.taskType !== 'test') return false;
+        if (activeStudentIdSet.size > 0 && !activeStudentIdSet.has(String(t.studentId))) return false;
+        return stuMap.has(String(t.studentId));
+      });
+
+      const pending = testTasks.filter(t => t.status !== 'completed');
+      const completed = testTasks.filter(t => t.status === 'completed');
+      return { data, testTasks, pending, completed, tplMap, stuMap, activeStudents, allStudents };
+    },
+
+    renderOmrModeTabsHTML(examsCount, pendingTasksCount, completedTasksCount) {
+      const curTab = this.omrSectionTab === 'task_tests' ? 'task_tests' : 'exams';
+      const totalTaskTests = pendingTasksCount + completedTasksCount;
+      const badgeText = pendingTasksCount > 0 ? `${pendingTasksCount} Bekleyen` : `${totalTaskTests}`;
+      return `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: rgba(15, 23, 42, 0.55); padding: 4px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); margin-bottom: 12px;">
+          <button type="button" onclick="window.CompanionOmr.switchOmrSectionTab('exams')" style="border: none; border-radius: 9px; padding: 8px 10px; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; background: ${curTab === 'exams' ? 'linear-gradient(135deg, #4f46e5, #6366f1)' : 'transparent'}; color: ${curTab === 'exams' ? '#ffffff' : '#cbd5e1'};">
+            <span>📊 Haftalık Sınavlar (${examsCount})</span>
+          </button>
+          <button type="button" onclick="window.CompanionOmr.switchOmrSectionTab('task_tests')" style="border: none; border-radius: 9px; padding: 8px 10px; font-size: 12px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; background: ${curTab === 'task_tests' ? 'linear-gradient(135deg, #059669, #10b981)' : 'transparent'}; color: ${curTab === 'task_tests' ? '#ffffff' : '#cbd5e1'};">
+            <span>🎯 Görev Testleri (${badgeText})</span>
+          </button>
+        </div>
+      `;
+    },
+
     renderHub() {
       const container = document.getElementById('view-omr');
       if (!container) return;
 
-      if (this.viewState === 'detail' && this.activeExam) {
+      if (this.omrSectionTab === 'task_tests') {
+        this.renderTaskTestsHubView(container);
+      } else if (this.viewState === 'detail' && this.activeExam) {
         this.renderExamDetailView(container);
       } else {
         this.renderExamsListView(container);
@@ -696,17 +756,18 @@
       if (anyDeduped) this.saveData(data);
       const students = this.getActiveStudents();
       const totalStudents = students.length || 1;
+      const taskStats = this.getSectionTaskTestsData();
 
       container.innerHTML = `
         <!-- Üst Gezinme Barı -->
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
           <div style="display: flex; align-items: center; gap: 10px;">
             <button type="button" class="c-icon-btn" onclick="window.Companion.showView('dashboard')">
               <i data-lucide="arrow-left" style="width: 20px; height: 20px;"></i>
             </button>
             <div>
-              <h2 style="font-size: 18px; font-weight: 800; color: #ffffff; line-height: 1.2;">Optik Sınavlar</h2>
-              <span style="font-size: 11px; color: #93c5fd;">${exams.length} Sınav • Canlı Bulut Köprüsü</span>
+              <h2 style="font-size: 18px; font-weight: 800; color: #ffffff; line-height: 1.2;">Optik Okuyucu</h2>
+              <span style="font-size: 11px; color: #93c5fd;">${exams.length} Sınav • ${taskStats.testTasks.length} Görev Testi</span>
             </div>
           </div>
           <button type="button" class="c-btn-primary" style="padding: 7px 12px; font-size: 12.5px; gap: 6px; background: linear-gradient(135deg, #4f46e5, #6366f1);" onclick="window.CompanionOmr.openCreateExamModal()">
@@ -714,6 +775,8 @@
             <span>Yeni Sınav</span>
           </button>
         </div>
+
+        ${this.renderOmrModeTabsHTML(exams.length, taskStats.pending.length, taskStats.completed.length)}
 
         <!-- Bilgi Rozeti -->
         <div class="c-behavior-tip-box" style="margin-bottom: 14px;">
@@ -2348,6 +2411,10 @@
 
     // Görüntü Analizi (OMREngine, ArUco ve QR Kod Okuma)
     async processImageCanvas(canvas, bounds = null, liveQr = null, liveAruco = null, isBatchScan = false) {
+      if (this.scanContext === 'task_test' || this.omrSectionTab === 'task_tests') {
+        return await this.processTaskTestImageCanvas(canvas, bounds, liveQr, liveAruco, isBatchScan);
+      }
+
       const students = this.getActiveStudents();
       const exam = this.activeExam;
 
@@ -5281,6 +5348,7 @@
       const data = this.getData();
       const exam = (data.weeklyEvaluations || []).find(e => String(e.id) === String(examId));
       if (exam) {
+        this.scanContext = 'exam';
         this.activeExam = exam;
         try {
           localStorage.setItem('companion_last_active_exam_id', exam.id);
@@ -5291,6 +5359,998 @@
         if (window.Companion) {
           window.Companion.showToast(`🎯 Sınav seçildi: ${exam.examName} (${exam.isMultiSubject ? exam.subjects.length + ' Ders' : 'Tek Ders'})`);
         }
+      }
+    },
+
+    // ==========================================================================
+    // GÖREV TESTLERİ OPTİK OKUMA & MOBİL SINAV KARNESİ (ORTALAMAYA DAHİL EDİLMEZ)
+    // ==========================================================================
+
+    escapeHtmlSafe(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    },
+
+    formatDateShortTR(dateStr) {
+      if (!dateStr) return '-';
+      const p = String(dateStr).slice(0, 10).split('-');
+      return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : dateStr;
+    },
+
+    evaluateTaskAnswersLocal(tpl, answersMap, maxTaskPoints) {
+      const pockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
+        ? tpl.subjects
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: parseInt(tpl.totalQuestions, 10) || 20 }];
+      const totalQuestions = pockets.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0);
+      const key = tpl.answerKey || {};
+      const ans = answersMap && typeof answersMap === 'object' ? answersMap : {};
+
+      let correct = 0;
+      let wrong = 0;
+      let blank = 0;
+      const cleanAnswers = {};
+
+      for (let q = 1; q <= totalQuestions; q++) {
+        const marked = String(ans[q] || '').trim().toUpperCase();
+        const expected = String(key[q] || '').trim().toUpperCase();
+        if (marked) {
+          cleanAnswers[q] = marked;
+          if (expected && marked === expected) correct++;
+          else wrong++;
+        } else {
+          blank++;
+        }
+      }
+
+      const successPercent = totalQuestions > 0 ? parseFloat(((correct / totalQuestions) * 100).toFixed(1)) : 0;
+      const maxPts = Math.max(0, parseInt(maxTaskPoints !== undefined ? maxTaskPoints : tpl.maxPoints, 10) || 0);
+      const earnedPoints = Math.round(maxPts * (successPercent / 100));
+
+      return {
+        correct,
+        wrong,
+        blank,
+        totalQuestions,
+        successPercent,
+        earnedPoints,
+        answers: cleanAnswers,
+        scannedAt: new Date().toISOString()
+      };
+    },
+
+    renderTaskTestsHubView(container) {
+      const { data, testTasks, pending, completed, tplMap, stuMap } = this.getSectionTaskTestsData();
+      const examsCount = Array.isArray(data.weeklyEvaluations) ? data.weeklyEvaluations.length : 0;
+      const filterMode = this.taskTestsFilter === 'completed' ? 'completed' : 'pending';
+      const listToShow = filterMode === 'completed'
+        ? [...completed].sort((a, b) => String(b.completedDate || b.updatedAt || '').localeCompare(String(a.completedDate || a.updatedAt || '')))
+        : [...pending].sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+
+      container.innerHTML = `
+        <!-- Üst Gezinme Barı -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button type="button" class="c-icon-btn" onclick="window.Companion.showView('dashboard')">
+              <i data-lucide="arrow-left" style="width: 20px; height: 20px;"></i>
+            </button>
+            <div>
+              <h2 style="font-size: 18px; font-weight: 800; color: #ffffff; line-height: 1.2;">Görev Testi Optik</h2>
+              <span style="font-size: 11px; color: #6ee7b7;">${pending.length} Bekleyen • ${completed.length} Okutulan</span>
+            </div>
+          </div>
+          <button type="button" class="c-icon-btn" title="Masaüstünden Görevleri Çek" onclick="window.Companion.handleRefreshButton()">
+            <i data-lucide="refresh-cw" style="width: 17px; height: 17px;"></i>
+          </button>
+        </div>
+
+        ${this.renderOmrModeTabsHTML(examsCount, pending.length, completed.length)}
+
+        <!-- Ortalamadan İzolasyon Bilgi Kutusu -->
+        <div class="c-behavior-tip-box" style="margin-bottom: 12px; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.12);">
+          <i data-lucide="shield-check" style="width: 16px; height: 16px; color: #34d399; flex-shrink: 0;"></i>
+          <span>Görev testleri haftalık sınav ortalamasına katılmaz; doğru yüzdesine göre doğrudan <strong>görev puanı</strong> kazandırır.</span>
+        </div>
+
+        <!-- Alt Filtre: Bekleyenler vs Okutulanlar & Karneler -->
+        <div style="display: flex; gap: 6px; margin-bottom: 12px;">
+          <button type="button" onclick="window.CompanionOmr.setTaskTestsFilter('pending')" style="flex: 1; padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1px solid ${filterMode === 'pending' ? '#10b981' : 'rgba(255,255,255,0.12)'}; background: ${filterMode === 'pending' ? 'rgba(16, 185, 129, 0.22)' : 'rgba(15, 23, 42, 0.45)'}; color: ${filterMode === 'pending' ? '#a7f3d0' : '#94a3b8'};">
+            ⏳ Bekleyenler (${pending.length})
+          </button>
+          <button type="button" onclick="window.CompanionOmr.setTaskTestsFilter('completed')" style="flex: 1; padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1px solid ${filterMode === 'completed' ? '#6366f1' : 'rgba(255,255,255,0.12)'}; background: ${filterMode === 'completed' ? 'rgba(99, 102, 241, 0.25)' : 'rgba(15, 23, 42, 0.45)'}; color: ${filterMode === 'completed' ? '#c7d2fe' : '#94a3b8'};">
+            📊 Okutulanlar / Karneler (${completed.length})
+          </button>
+        </div>
+
+        <!-- Görev Testleri Listesi -->
+        <div style="display: flex; flex-direction: column; gap: 10px; padding-bottom: 84px;">
+          ${testTasks.length === 0 ? `
+            <div class="c-setup-card" style="text-align: center; padding: 32px 16px;">
+              <div class="c-card-icon-wrap primary" style="width: 52px; height: 52px; margin: 0 auto 10px; background: rgba(16, 185, 129, 0.15); color: #10b981;">
+                <i data-lucide="clipboard-check" style="width: 26px; height: 26px;"></i>
+              </div>
+              <h3 style="font-size: 15px; font-weight: 800; color: var(--c-text-primary, #0f172a); margin-bottom: 4px;">Henüz Test Görevi Yok</h3>
+              <p style="font-size: 12px; color: #64748b; margin-bottom: 14px;">
+                Masaüstündeki <strong>Görevler</strong> menüsünden öğrencilere "Test Görevi (Optik Formlu)" tanımlayıp yenile butonuna dokunun.
+              </p>
+              <button type="button" class="c-btn-primary" style="margin: 0 auto; background: linear-gradient(135deg, #059669, #10b981);" onclick="window.Companion.handleRefreshButton()">
+                <i data-lucide="download-cloud" style="width: 16px; height: 16px;"></i>
+                <span>Masaüstünden Görevleri Eşitle</span>
+              </button>
+            </div>
+          ` : (listToShow.length === 0 ? `
+            <div class="c-setup-card" style="text-align: center; padding: 26px 16px;">
+              <p style="font-size: 12.5px; color: #64748b; margin: 0; font-weight: 700;">
+                ${filterMode === 'pending' ? '🎉 Bekleyen okutulmamış görev testi kalmadı!' : 'Henüz okutulmuş görev testi bulunmuyor.'}
+              </p>
+            </div>
+          ` : listToShow.map(task => {
+            const stu = stuMap.get(String(task.studentId)) || { name: 'Öğrenci', surname: '', number: '-' };
+            const tpl = tplMap.get(String(task.templateId));
+            const pocketCnt = tpl && Array.isArray(tpl.subjects) ? tpl.subjects.length : 1;
+            const totalQ = tpl ? tpl.totalQuestions : (task.testResult?.totalQuestions || 20);
+            const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl?.maxPoints || task.points || 10);
+            const tr = task.testResult || null;
+
+            if (task.status === 'completed' && tr) {
+              return `
+                <div class="c-setup-card" style="padding: 12px 14px; cursor: pointer;" onclick="window.CompanionOmr.openMobileTaskReportModal('${this.escapeHtmlSafe(task.id)}')">
+                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                    <div style="min-width: 0; flex: 1;">
+                      <div style="font-size: 14px; font-weight: 800; color: var(--c-text-primary, #0f172a);">
+                        ${this.escapeHtmlSafe(stu.name)} ${this.escapeHtmlSafe(stu.surname)}
+                        <span style="font-size: 11px; font-weight: 700; color: #64748b;">(No: ${this.escapeHtmlSafe(stu.number || '-')}${stu.branch ? ' • ' + this.escapeHtmlSafe(stu.branch) : ''})</span>
+                      </div>
+                      <div style="font-size: 12px; font-weight: 700; color: #4f46e5; margin-top: 2px;">${this.escapeHtmlSafe(task.description)}</div>
+                    </div>
+                    <span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 12px; font-weight: 900; padding: 3px 8px; border-radius: 8px; white-space: nowrap;">
+                      +${task.points} / ${maxPts} Puan
+                    </span>
+                  </div>
+                  <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(148,163,184,0.35); display: flex; justify-content: space-between; align-items: center; font-size: 11.5px;">
+                    <span><strong style="color:#059669;">✓ ${tr.correct}D</strong> • <strong style="color:#dc2626;">✗ ${tr.wrong}Y</strong> • <span style="color:#64748b;">${tr.blank}B</span> <strong style="color:#4f46e5; margin-left: 4px;">(%${tr.successPercent})</strong></span>
+                    <span style="font-weight: 800; color: #4f46e5; display: inline-flex; align-items: center; gap: 4px;">
+                      <i data-lucide="file-check-2" style="width: 13px; height: 13px;"></i> Sınav Karnesi
+                    </span>
+                  </div>
+                </div>
+              `;
+            }
+
+            return `
+              <div class="c-setup-card" style="padding: 12px 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="font-size: 14px; font-weight: 800; color: var(--c-text-primary, #0f172a);">
+                      ${this.escapeHtmlSafe(stu.name)} ${this.escapeHtmlSafe(stu.surname)}
+                      <span style="font-size: 11px; font-weight: 700; color: #64748b;">(No: ${this.escapeHtmlSafe(stu.number || '-')}${stu.branch ? ' • ' + this.escapeHtmlSafe(stu.branch) : ''})</span>
+                    </div>
+                    <div style="font-size: 12px; font-weight: 700; color: #059669; margin-top: 2px;">${this.escapeHtmlSafe(task.description)}</div>
+                    <div style="font-size: 11px; color: #64748b; margin-top: 3px;">
+                      📚 ${pocketCnt} Cep • ${totalQ} Soru • Maks: <strong>+${maxPts} Puan</strong> • Son: ${this.escapeHtmlSafe(this.formatDateShortTR(task.dueDate))}
+                    </div>
+                  </div>
+                  <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                    <button type="button" class="c-btn-secondary" style="padding: 7px 9px; font-size: 11px;" title="A4 Görev Optik Formu Yazdır" onclick="window.CompanionOmr.printMobileTaskOpticalForm('${this.escapeHtmlSafe(task.id)}')">
+                      <i data-lucide="printer" style="width: 14px; height: 14px; color: #059669;"></i>
+                    </button>
+                    <button type="button" class="c-btn-primary" style="padding: 7px 11px; font-size: 11.5px; gap: 5px; background: linear-gradient(135deg, #059669, #10b981);" onclick="window.CompanionOmr.openTaskTestScanner('${this.escapeHtmlSafe(task.id)}', false)">
+                      <i data-lucide="scan-line" style="width: 14px; height: 14px;"></i>
+                      <span>Tara</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join(''))}
+        </div>
+
+        <!-- Sabit Alt Eylem Çubuğu: Masaüstüne Gönder & Akıllı Görev Formu Tara -->
+        <div class="c-omr-sticky-actions">
+          <button type="button" class="c-btn-save-results" onclick="window.CompanionOmr.sendTaskTestResultsToDesktop()" style="background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); flex: 1.25; justify-content: center;">
+            <i data-lucide="cloud-upload" style="width: 18px; height: 18px;"></i>
+            <span>Masaüstüne Gönder${completed.length > 0 ? ` (${completed.length})` : ''}</span>
+          </button>
+
+          <div style="display: flex; gap: 6px; flex: 1.3;">
+            <button type="button" class="c-btn-qr-scan-bottom" style="flex: 1;" onclick="window.CompanionOmr.openTaskTestScanner(null, false)" title="ArUco ile öğrenciyi otomatik tanıyan A4 Görev Tarayıcı">
+              <i data-lucide="sparkles" style="width: 20px; height: 20px; color: #6ee7b7;"></i>
+              <span>Akıllı Tara</span>
+            </button>
+            <button type="button" class="c-icon-btn" style="width: 48px; height: 48px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;" onclick="window.CompanionOmr.openTaskTestScanner(null, true)" title="Canlı Kamera Vizörü">
+              <i data-lucide="camera" style="width: 20px; height: 20px; color: #94a3b8;"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    },
+
+    openTaskTestScanner(targetTaskId = null, forceLiveCamera = false) {
+      const { testTasks, tplMap } = this.getSectionTaskTestsData();
+      if (testTasks.length === 0) {
+        if (window.Companion) window.Companion.showToast('⚠️ Okutulacak görev testi bulunamadı. Önce masaüstünden eşitleyin.');
+        return;
+      }
+
+      this.scanContext = 'task_test';
+      this.activeTaskScanId = targetTaskId || null;
+
+      // Vizör kağıt formatını görevdeki cep sayısına göre otomatik ayarla (5..8 cep -> Tam A4 Dikey 1, 1..4 cep -> Yarım Kutu 2)
+      let hasMultiHalf = false;
+      if (targetTaskId) {
+        const t = testTasks.find(item => String(item.id) === String(targetTaskId));
+        const tpl = t ? tplMap.get(String(t.templateId)) : null;
+        if (tpl && Array.isArray(tpl.subjects) && tpl.subjects.length > 4) hasMultiHalf = true;
+      } else {
+        hasMultiHalf = testTasks.some(t => {
+          const tpl = tplMap.get(String(t.templateId));
+          return tpl && Array.isArray(tpl.subjects) && tpl.subjects.length > 4;
+        });
+      }
+      this.currentPaperFormat = hasMultiHalf ? 1 : 2;
+
+      if (!forceLiveCamera && window.AndroidBridge && typeof window.AndroidBridge.startDocumentScan === 'function') {
+        window.AndroidBridge.startDocumentScan(targetTaskId ? 1 : 30);
+        return;
+      }
+
+      this.openLiveCamera().then(() => {
+        const examNameTag = document.getElementById('omr-camera-exam-name');
+        if (examNameTag) {
+          if (targetTaskId) {
+            const t = testTasks.find(item => String(item.id) === String(targetTaskId));
+            examNameTag.textContent = t ? `🎯 ${t.description}` : '🎯 Görev Testi';
+          } else {
+            examNameTag.textContent = '🎯 Görev Testi (Otomatik ArUco)';
+          }
+        }
+        const formatSelect = document.getElementById('omr-paper-format-select');
+        if (formatSelect) formatSelect.value = String(this.currentPaperFormat);
+        this.applyGuideBoxFormat(this.currentPaperFormat);
+      });
+    },
+
+    cropTaskHalfCanvas(srcCanvas, yStartRatio, yEndRatio) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const y0 = Math.max(0, Math.round(h * yStartRatio));
+      const y1 = Math.min(h, Math.round(h * yEndRatio));
+      const subH = Math.max(1, y1 - y0);
+      const sub = document.createElement('canvas');
+      sub.width = w;
+      sub.height = subH;
+      sub.getContext('2d').drawImage(srcCanvas, 0, y0, w, subH, 0, 0, w, subH);
+      return sub;
+    },
+
+    buildVirtualTaskHalfExam(tpl, pocketsSlice, globalOffset) {
+      const subKey = {};
+      let localGlobalQ = 1;
+      pocketsSlice.forEach((p, idx) => {
+        const cnt = parseInt(p.questionCount, 10) || 10;
+        for (let q = 1; q <= cnt; q++) {
+          const ans = (tpl.answerKey || {})[globalOffset + localGlobalQ];
+          if (ans) {
+            subKey[localGlobalQ] = ans;
+            subKey[`sub_${idx}_${q}`] = ans;
+          }
+          localGlobalQ++;
+        }
+      });
+      const sliceTotal = pocketsSlice.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0);
+      return {
+        id: `${tpl.id}_part_${globalOffset}`,
+        examName: tpl.title || 'Görev Testi',
+        choicesCount: tpl.choicesCount || 4,
+        perPage: 2,
+        isMultiSubject: true,
+        subjects: pocketsSlice.map((p, idx) => ({
+          id: `sub_${idx}`,
+          name: p.name,
+          questionCount: parseInt(p.questionCount, 10) || 10
+        })),
+        totalQuestions: sliceTotal,
+        answerKey: subKey,
+        wrongAffects: false,
+        penaltyRate: 0
+      };
+    },
+
+    async processTaskTestImageCanvas(canvas, bounds = null, liveQr = null, liveAruco = null, isBatchScan = false) {
+      if (!window.OmrEngine || typeof window.OmrEngine.scanDocumentPage !== 'function') {
+        this.isProcessingFrame = false;
+        return null;
+      }
+
+      // Bounds verilmişse (Canlı vizör) önce ilgili bölgeyi kırp
+      let workCanvas = canvas;
+      if (bounds && typeof bounds.minX === 'number') {
+        const bw = Math.max(1, bounds.maxX - bounds.minX);
+        const bh = Math.max(1, bounds.maxY - bounds.minY);
+        const c = document.createElement('canvas');
+        c.width = bw;
+        c.height = bh;
+        c.getContext('2d').drawImage(canvas, bounds.minX, bounds.minY, bw, bh, 0, 0, bw, bh);
+        workCanvas = c;
+      }
+
+      const data = this.getData();
+      const allStudents = Array.isArray(data.students) ? data.students : [];
+      const activeRoster = this.getActiveStudents();
+      const roster = activeRoster.length > 0 ? activeRoster : allStudents;
+      const allTasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const templates = Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : [];
+      const tplMap = new Map(templates.filter(t => t && t.id).map(t => [String(t.id), t]));
+
+      const isPortraitA4 = workCanvas.height > workCanvas.width * 1.12;
+      const topSourceCanvas = isPortraitA4 ? this.cropTaskHalfCanvas(workCanvas, 0, 0.55) : workCanvas;
+
+      // 1. Hedef görev seçili mi kontrol et, değilse ArUco'dan öğrenciyi tanı ve aktif test görevini bul
+      let targetTask = this.activeTaskScanId
+        ? allTasks.find(t => t && String(t.id) === String(this.activeTaskScanId) && t.taskType === 'test')
+        : null;
+
+      let detectedStudent = null;
+      if (!targetTask) {
+        const probeExam = {
+          id: 'probe_task_mobile',
+          examName: 'Görev',
+          choicesCount: 4,
+          perPage: 2,
+          isMultiSubject: true,
+          subjects: [{ id: 'sub_0', name: 'Ders', questionCount: 5 }],
+          totalQuestions: 5,
+          answerKey: {}
+        };
+        const probeRes = await window.OmrEngine.scanDocumentPage(topSourceCanvas, probeExam, roster, {
+          isDoubleForm: false,
+          perPage: 2,
+          sensitivity: this.currentSensitivity,
+          isMobileCamera: true,
+          liveDetectedQr: liveQr,
+          liveAruco: liveAruco
+        });
+        const pCard = probeRes && probeRes.success && Array.isArray(probeRes.cards) ? probeRes.cards[0] : null;
+        if (pCard) {
+          detectedStudent = pCard.matched || null;
+          if (!detectedStudent && (pCard.arucoStudentNumber || pCard.rawStudentNo)) {
+            const rawNo = String(pCard.arucoStudentNumber || pCard.rawStudentNo).trim();
+            const rawInt = parseInt(rawNo, 10);
+            if (rawNo && rawNo !== '-' && rawNo !== '0') {
+              detectedStudent = allStudents.find(s => s && (String(s.number || '').trim() === rawNo || (rawInt > 0 && parseInt(s.number, 10) === rawInt))) || null;
+            }
+          }
+        }
+
+        if (!detectedStudent) {
+          if (!isBatchScan && window.Companion) {
+            playNoticeBeep();
+            window.Companion.showToast('⚠️ Öğrenci ArUco kimlik kodu okunamadı.');
+          }
+          this.isProcessingFrame = false;
+          this.scanCooldownUntil = Date.now() + 1200;
+          return null;
+        }
+
+        const stuTestTasks = allTasks.filter(t => t && t.taskType === 'test' && String(t.studentId) === String(detectedStudent.id));
+        const activeStuTasks = stuTestTasks.filter(t => t.status !== 'completed');
+        targetTask = activeStuTasks[0] || stuTestTasks[0] || null;
+
+        if (!targetTask) {
+          if (!isBatchScan && window.Companion) {
+            playNoticeBeep();
+            window.Companion.showToast(`⚠️ ${detectedStudent.name} ${detectedStudent.surname} adına tanımlı test görevi yok.`);
+          }
+          this.isProcessingFrame = false;
+          this.scanCooldownUntil = Date.now() + 1500;
+          return null;
+        }
+      } else {
+        detectedStudent = allStudents.find(s => s && String(s.id) === String(targetTask.studentId)) || null;
+      }
+
+      const tpl = tplMap.get(String(targetTask.templateId));
+      if (!tpl) {
+        if (!isBatchScan && window.Companion) window.Companion.showToast('⚠️ Görev cevap anahtarı şablonu bulunamadı.');
+        this.isProcessingFrame = false;
+        return null;
+      }
+
+      const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
+        ? tpl.subjects
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
+      const topPockets = allPockets.slice(0, 4);
+      const bottomPockets = allPockets.slice(4, 8);
+
+      // 2. Üst Kutuyu Oku (1..4. Ders Cepleri)
+      const examPart1 = this.buildVirtualTaskHalfExam(tpl, topPockets, 0);
+      const resPart1 = await window.OmrEngine.scanDocumentPage(topSourceCanvas, examPart1, roster, {
+        isDoubleForm: false,
+        perPage: 2,
+        sensitivity: this.currentSensitivity,
+        isMobileCamera: true,
+        liveDetectedQr: liveQr,
+        liveAruco: liveAruco
+      });
+      const card1 = resPart1 && resPart1.success && Array.isArray(resPart1.cards) ? resPart1.cards[0] : null;
+      if (!card1) {
+        if (!isBatchScan && window.Companion) {
+          playNoticeBeep();
+          window.Companion.showToast('Optik form köşe referansları algılanamadı.');
+        }
+        this.isProcessingFrame = false;
+        this.scanCooldownUntil = Date.now() + 1200;
+        return null;
+      }
+
+      // Belirli bir öğrencinin kartından "Tara" denmişse ArUco kimlik uyuşmazlığını engelle
+      if (this.activeTaskScanId && card1.matched && detectedStudent && String(card1.matched.id) !== String(detectedStudent.id)) {
+        if (!isBatchScan && window.Companion) {
+          playNoticeBeep();
+          window.Companion.showToast(`⚠️ Bu form ${card1.matched.name} ${card1.matched.surname} adına ait! Beklenen: ${detectedStudent.name}`);
+        }
+        this.isProcessingFrame = false;
+        this.scanCooldownUntil = Date.now() + 1800;
+        return null;
+      }
+
+      const combinedAnswers = {};
+      const topTotalQ = examPart1.totalQuestions;
+      for (let q = 1; q <= topTotalQ; q++) {
+        if (card1.answers && card1.answers[q]) {
+          combinedAnswers[q] = card1.answers[q];
+        }
+      }
+
+      // 3. 5..8 Ders Cebi Varsa Alt Kutuyu Oku ve Birleştir
+      if (bottomPockets.length > 0) {
+        if (!isPortraitA4) {
+          if (!isBatchScan && window.Companion) {
+            playNoticeBeep();
+            window.Companion.showToast('⚠️ 5-8 cepli görev için tüm A4 sayfasını dikey olarak kadraja alın.');
+          }
+          this.isProcessingFrame = false;
+          this.scanCooldownUntil = Date.now() + 1500;
+          return null;
+        }
+        const bottomSourceCanvas = this.cropTaskHalfCanvas(workCanvas, 0.45, 1.0);
+        const examPart2 = this.buildVirtualTaskHalfExam(tpl, bottomPockets, topTotalQ);
+        const resPart2 = await window.OmrEngine.scanDocumentPage(bottomSourceCanvas, examPart2, roster, {
+          isDoubleForm: false,
+          perPage: 2,
+          sensitivity: this.currentSensitivity,
+          isMobileCamera: true
+        });
+        const card2 = resPart2 && resPart2.success && Array.isArray(resPart2.cards) ? resPart2.cards[0] : null;
+        if (!card2) {
+          if (!isBatchScan && window.Companion) {
+            playNoticeBeep();
+            window.Companion.showToast('⚠️ Alt optik kutu (5-8. cepler) tam görünmüyor. Tüm A4 kağıdını çekin.');
+          }
+          this.isProcessingFrame = false;
+          this.scanCooldownUntil = Date.now() + 1400;
+          return null;
+        }
+        for (let q = 1; q <= examPart2.totalQuestions; q++) {
+          if (card2.answers && card2.answers[q]) {
+            combinedAnswers[topTotalQ + q] = card2.answers[q];
+          }
+        }
+      }
+
+      // 4. Başarı Yüzdesine Göre Görev Puanını Hesapla ve Yerel Hafızaya Kaydet
+      const maxPts = targetTask.initialPoints !== undefined ? targetTask.initialPoints : (tpl.maxPoints || targetTask.points || 10);
+      const evalRes = this.evaluateTaskAnswersLocal(tpl, combinedAnswers, maxPts);
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      targetTask.status = 'completed';
+      targetTask.completedDate = todayIso;
+      targetTask.initialPoints = maxPts;
+      targetTask.points = evalRes.earnedPoints;
+      targetTask.testResult = evalRes;
+      targetTask.updatedAt = new Date().toISOString();
+      this.saveData(data);
+
+      // Tekli hedef okuma tamamlandıysa sonraki okumalar için kilidi serbest bırak
+      if (this.activeTaskScanId && String(this.activeTaskScanId) === String(targetTask.id)) {
+        this.activeTaskScanId = null;
+      }
+
+      const stuName = detectedStudent ? `${detectedStudent.name} ${detectedStudent.surname || ''}`.trim() : (card1.studentName || 'Öğrenci');
+      const stuNo = detectedStudent ? (detectedStudent.number || '-') : (card1.studentNo || '-');
+      const stuId = detectedStudent ? String(detectedStudent.id) : String(targetTask.studentId);
+
+      const cardResult = {
+        taskId: targetTask.id,
+        studentId: stuId,
+        studentName: stuName,
+        studentNo: stuNo,
+        correct: evalRes.correct,
+        wrong: evalRes.wrong,
+        blank: evalRes.blank,
+        net: evalRes.correct,
+        score: evalRes.earnedPoints,
+        successPercent: evalRes.successPercent,
+        maxPoints: maxPts,
+        answers: evalRes.answers,
+        thumbUrl: card1.thumbUrl
+      };
+
+      this.activeCardResult = cardResult;
+      if (!isBatchScan) {
+        playSuccessBeep();
+        if (window.Companion) window.Companion.vibrate([40, 30, 40]);
+      }
+
+      const cameraModal = document.getElementById('companion-omr-camera-modal');
+      const isCameraOpen = cameraModal && cameraModal.style.display !== 'none';
+      if (isCameraOpen) {
+        this.showResultHud(cardResult);
+        const examNameElem = document.getElementById('omr-hud-exam-name');
+        const examTypeElem = document.getElementById('omr-hud-exam-type');
+        if (examNameElem) examNameElem.textContent = `🎯 ${targetTask.description}`;
+        if (examTypeElem) examTypeElem.textContent = `%${evalRes.successPercent} Başarı → +${evalRes.earnedPoints}/${maxPts} Görev Puanı`;
+
+        if (this.autoAdvance) {
+          const nextBtnText = document.getElementById('omr-btn-next-text');
+          let count = 2;
+          if (nextBtnText) nextBtnText.textContent = `Sonraki Görev Formu (${count})`;
+          this.autoAdvanceTimer = setInterval(() => {
+            count--;
+            if (count > 0) {
+              if (nextBtnText) nextBtnText.textContent = `Sonraki Görev Formu (${count})`;
+            } else {
+              clearInterval(this.autoAdvanceTimer);
+              this.autoAdvanceTimer = null;
+              this.acceptResultAndNext();
+            }
+          }, 700);
+        }
+      } else if (!isBatchScan) {
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+        if (window.Companion) {
+          window.Companion.showToast(`✅ ${stuName}: %${evalRes.successPercent} Başarı → +${evalRes.earnedPoints} Görev Puanı!`, 'success');
+        }
+      }
+
+      return [cardResult];
+    },
+
+    async sendTaskTestResultsToDesktop() {
+      const { completed, stuMap } = this.getSectionTaskTestsData();
+      const validCompleted = completed.filter(t => t && t.testResult && t.testResult.answers);
+
+      if (validCompleted.length === 0) {
+        if (window.Companion) {
+          window.Companion.vibrate([40, 40]);
+          window.Companion.showToast('⚠️ Henüz okutulmuş görev testi sonucu bulunmuyor.');
+        }
+        return;
+      }
+
+      if (window.Companion) {
+        window.Companion.showToast('🚀 Görev testi sonuçları masaüstüne aktarılıyor...');
+      }
+
+      const payloadList = validCompleted.map(t => {
+        const stu = stuMap.get(String(t.studentId)) || {};
+        return {
+          taskId: t.id,
+          templateId: t.templateId || null,
+          studentId: t.studentId,
+          studentNo: stu.number || '',
+          studentName: `${stu.name || ''} ${stu.surname || ''}`.trim(),
+          completedDate: t.completedDate || new Date().toISOString().slice(0, 10),
+          earnedPoints: t.points,
+          testResult: t.testResult
+        };
+      });
+
+      if (window.CloudSync && typeof window.CloudSync.pushLiveTaskTestResults === 'function') {
+        try {
+          await window.CloudSync.pushLiveTaskTestResults(payloadList, 'terminal');
+          playCelebrationChime();
+          if (window.Companion) {
+            window.Companion.vibrate([30, 40, 50]);
+            window.Companion.showToast(`✅ ${payloadList.length} öğrencinin görev testi puanı masaüstüne aktarıldı!`, 'success');
+          }
+        } catch (err) {
+          console.error('Görev testi gönderim hatası:', err);
+          if (window.Companion) window.Companion.showToast('Aktarım sırasında hata oluştu.');
+        }
+      }
+    },
+
+    handleRemoteTaskTestResults(resultsList) {
+      if (!Array.isArray(resultsList) || resultsList.length === 0) return;
+      const data = this.getData();
+      if (!Array.isArray(data.tasks)) return;
+      let changed = false;
+      resultsList.forEach(r => {
+        if (!r || !r.taskId) return;
+        const t = data.tasks.find(item => item && String(item.id) === String(r.taskId));
+        if (t) {
+          t.status = 'completed';
+          t.completedDate = r.completedDate || new Date().toISOString().slice(0, 10);
+          if (r.earnedPoints !== undefined) t.points = parseInt(r.earnedPoints, 10);
+          if (r.testResult) t.testResult = r.testResult;
+          t.updatedAt = new Date().toISOString();
+          changed = true;
+        }
+      });
+      if (changed) {
+        this.saveData(data);
+        if (this.omrSectionTab === 'task_tests') this.renderHub();
+      }
+    },
+
+    printMobileTaskOpticalForm(taskId) {
+      const { testTasks, tplMap, stuMap, allStudents } = this.getSectionTaskTestsData();
+      const task = testTasks.find(t => String(t.id) === String(taskId));
+      const tpl = task ? tplMap.get(String(task.templateId)) : null;
+      const stu = task ? stuMap.get(String(task.studentId)) : null;
+      if (!task || !tpl || !stu) {
+        if (window.Companion) window.Companion.showToast('Form verisi bulunamadı.');
+        return;
+      }
+
+      const sorted = [...allStudents].sort((a, b) => `${a.name || ''} ${a.surname || ''}`.localeCompare(`${b.name || ''} ${b.surname || ''}`, 'tr'));
+      const canonicalIdx = sorted.findIndex(s => String(s.id) === String(stu.id)) + 1;
+      const fullName = `${stu.name || ''} ${stu.surname || ''}`.trim();
+      const letters = ['A', 'B', 'C', 'D', 'E'].slice(0, tpl.choicesCount || 4);
+      const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
+        ? tpl.subjects
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
+
+      const topPockets = allPockets.slice(0, 4);
+      const bottomPockets = allPockets.slice(4, 8);
+
+      const topCard = this.generateSingleOpticalCardHTML({
+        examName: `[GÖREV${bottomPockets.length > 0 ? ' 1/2' : ''}] ${tpl.title || task.description}`,
+        studentName: fullName,
+        studentNo: stu.number || '',
+        studentId: stu.id || '',
+        studentIndex: canonicalIdx,
+        examId: tpl.id,
+        totalQuestions: topPockets.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0),
+        letters,
+        perPage: 2,
+        isMultiSubject: true,
+        subjects: topPockets
+      });
+
+      const bottomCard = bottomPockets.length > 0
+        ? this.generateSingleOpticalCardHTML({
+            examName: `[GÖREV 2/2] ${tpl.title || task.description}`,
+            studentName: fullName,
+            studentNo: stu.number || '',
+            studentId: stu.id || '',
+            studentIndex: canonicalIdx,
+            examId: tpl.id,
+            totalQuestions: bottomPockets.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0),
+            letters,
+            perPage: 2,
+            isMultiSubject: true,
+            subjects: bottomPockets
+          })
+        : `<div style="height: 128mm; max-height: 128mm; width: 100%; border: 1.2px dashed #94a3b8; border-radius: 6px; padding: 10px 14px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; color: #475569;"><div style="font-size: 12px; font-weight: 700;">📝 ÖĞRENCİ ÇÖZÜM &amp; GÖREV NOT ALANI (${this.escapeHtmlSafe(fullName)} • No: ${this.escapeHtmlSafe(stu.number || '-')})</div><div style="font-size: 10px; text-align: right;">Sınıf Asistanı • Görev Testi A4 Formu</div></div>`;
+
+      const pageHtml = `<div class="omr-print-page omr-per-page-2">${topCard}${bottomCard}</div>`;
+      const docHtml = this.buildMobileOpticalPrintDocument(pageHtml, `Gorev_Optik_${fullName}`);
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.printHtml === 'function') {
+        window.AndroidBridge.printHtml(docHtml, `Gorev_Optik_${fullName}`);
+        return;
+      }
+      const win = window.open('', '_blank');
+      if (win) {
+        win.document.open();
+        win.document.write(docHtml);
+        win.document.close();
+        setTimeout(() => { win.focus(); win.print(); }, 250);
+      }
+    },
+
+    buildMobileTaskReportData(taskId) {
+      const data = this.getData();
+      const task = (data.tasks || []).find(t => t && String(t.id) === String(taskId));
+      if (!task || task.taskType !== 'test') return null;
+      const tpl = (data.taskTestTemplates || []).find(item => item && String(item.id) === String(task.templateId));
+      const stu = (data.students || []).find(s => s && String(s.id) === String(task.studentId));
+      if (!tpl || !stu) return null;
+
+      const pockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
+        ? tpl.subjects
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
+      const key = tpl.answerKey || {};
+      const answers = (task.testResult && task.testResult.answers) ? task.testResult.answers : {};
+      const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl.maxPoints || task.points || 10);
+
+      let globalQ = 1;
+      let totalCorrect = 0;
+      let totalWrong = 0;
+      let totalBlank = 0;
+
+      const pocketAnalyses = pockets.map((p, idx) => {
+        const qCount = parseInt(p.questionCount, 10) || 10;
+        let pC = 0, pW = 0, pB = 0;
+        const items = [];
+        for (let lq = 1; lq <= qCount; lq++) {
+          const marked = String(answers[globalQ] || '').trim().toUpperCase();
+          const expected = String(key[globalQ] || '').trim().toUpperCase();
+          let status = 'blank';
+          if (!marked) { pB++; totalBlank++; }
+          else if (expected && marked === expected) { pC++; totalCorrect++; status = 'correct'; }
+          else { pW++; totalWrong++; status = 'wrong'; }
+          items.push({ globalQ, localQ: lq, marked, expected, status });
+          globalQ++;
+        }
+        return {
+          index: idx + 1,
+          name: p.name || `Bölüm ${idx + 1}`,
+          questionCount: qCount,
+          correct: pC,
+          wrong: pW,
+          blank: pB,
+          percent: qCount > 0 ? Math.round((pC / qCount) * 100) : 0,
+          items
+        };
+      });
+
+      const totalQuestions = globalQ - 1;
+      const successPercent = totalQuestions > 0 ? parseFloat(((totalCorrect / totalQuestions) * 100).toFixed(1)) : 0;
+      return {
+        data,
+        task,
+        tpl,
+        stu,
+        maxPts,
+        earnedPoints: task.points || 0,
+        totalQuestions,
+        totalCorrect,
+        totalWrong,
+        totalBlank,
+        successPercent,
+        pocketAnalyses
+      };
+    },
+
+    openMobileTaskReportModal(taskId) {
+      const rep = this.buildMobileTaskReportData(taskId);
+      if (!rep) {
+        if (window.Companion) window.Companion.showToast('Karne verisi bulunamadı.');
+        return;
+      }
+      this.activeMobileReportTaskId = taskId;
+
+      let modal = document.getElementById('companion-task-report-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'companion-task-report-modal';
+        modal.style.cssText = 'position: fixed; inset: 0; z-index: 9500; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; flex-direction: column; justify-content: flex-end;';
+        document.body.appendChild(modal);
+      }
+
+      const { stu, task, maxPts, earnedPoints, totalQuestions, totalCorrect, totalWrong, totalBlank, successPercent, pocketAnalyses } = rep;
+
+      modal.innerHTML = `
+        <div style="background: #0f172a; color: #f8fafc; border-top-left-radius: 20px; border-top-right-radius: 20px; border-top: 1px solid rgba(255,255,255,0.14); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
+          <!-- Başlık -->
+          <div style="padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+            <div style="min-width: 0;">
+              <div style="font-size: 11px; color: #6ee7b7; font-weight: 800; text-transform: uppercase;">GÖREV TESTİ SINAV KARNESİ</div>
+              <div style="font-size: 16px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                ${this.escapeHtmlSafe(stu.name)} ${this.escapeHtmlSafe(stu.surname)} (No: ${this.escapeHtmlSafe(stu.number || '-')})
+              </div>
+            </div>
+            <button type="button" class="c-icon-btn" onclick="window.CompanionOmr.closeMobileTaskReportModal()">
+              <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+            </button>
+          </div>
+
+          <!-- İçerik -->
+          <div style="padding: 14px 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px;">
+            <!-- Puan & Başarı Yüzdesi Kartı -->
+            <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <div>
+                <div style="font-size: 13px; font-weight: 800; color: #ffffff;">${this.escapeHtmlSafe(task.description)}</div>
+                <div style="font-size: 11.5px; color: #a7f3d0; margin-top: 3px;">
+                  ${totalQuestions} Soru: <strong>${totalCorrect}D</strong> • <strong>${totalWrong}Y</strong> • ${totalBlank}B → <strong>%${successPercent} Başarı</strong>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; background: rgba(15, 23, 42, 0.7); padding: 6px 8px; border-radius: 10px;">
+                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', -1)" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff; font-weight: 900;">-</button>
+                <div style="text-align: center; min-width: 54px;">
+                  <div style="font-size: 15px; font-weight: 900; color: #34d399;">+${earnedPoints}/${maxPts}</div>
+                  <div style="font-size: 9px; color: #94a3b8; font-weight: 700;">GÖREV P.</div>
+                </div>
+                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', 1)" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff; font-weight: 900;">+</button>
+              </div>
+            </div>
+
+            <!-- Ders Cepleri Özeti -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              ${pocketAnalyses.map(pa => `
+                <div style="background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 10px;">
+                  <div style="display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 800; margin-bottom: 4px;">
+                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${pa.index}. ${this.escapeHtmlSafe(pa.name)}</span>
+                    <span style="color: #93c5fd;">%${pa.percent}</span>
+                  </div>
+                  <div style="height: 5px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; margin-bottom: 4px;">
+                    <div style="height: 100%; width: ${pa.percent}%; background: ${pa.percent >= 75 ? '#10b981' : (pa.percent >= 50 ? '#f59e0b' : '#ef4444')};"></div>
+                  </div>
+                  <div style="font-size: 10.5px; color: #cbd5e1;">
+                    <span style="color:#34d399; font-weight:700;">${pa.correct}D</span> • <span style="color:#f87171; font-weight:700;">${pa.wrong}Y</span> • ${pa.blank}B
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Soru Bazlı Doğru/Yanlış Çipleri -->
+            <div style="font-size: 11px; color: #94a3b8;">💡 Şık kutusuna dokunarak işaretlenen şıkkı düzeltebilirsiniz:</div>
+            ${pocketAnalyses.map(pa => `
+              <div style="background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px;">
+                <div style="font-size: 12px; font-weight: 800; color: #e2e8f0; margin-bottom: 6px;">${pa.index}. ${this.escapeHtmlSafe(pa.name)}</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                  ${pa.items.map(it => {
+                    const bg = it.status === 'correct' ? 'rgba(16,185,129,0.2)' : (it.status === 'wrong' ? 'rgba(239,68,68,0.22)' : 'rgba(148,163,184,0.14)');
+                    const brd = it.status === 'correct' ? '#10b981' : (it.status === 'wrong' ? '#ef4444' : 'rgba(255,255,255,0.15)');
+                    const col = it.status === 'correct' ? '#6ee7b7' : (it.status === 'wrong' ? '#fca5a5' : '#cbd5e1');
+                    const txt = it.status === 'correct'
+                      ? `${it.localQ}.${it.marked}✓`
+                      : (it.status === 'wrong' ? `${it.localQ}.${it.marked}✗(D:${it.expected})` : `${it.localQ}.-(D:${it.expected})`);
+                    return `<button type="button" onclick="window.CompanionOmr.cycleMobileTaskQuestionAnswer('${this.escapeHtmlSafe(task.id)}', ${it.globalQ})" style="padding: 4px 7px; border-radius: 6px; border: 1px solid ${brd}; background: ${bg}; color: ${col}; font-size: 11px; font-weight: 800;">${this.escapeHtmlSafe(txt)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Alt Paylaşım & Yazdırma Aksiyonları -->
+          <div style="padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 8px;">
+            <button type="button" class="c-btn-secondary" style="flex: 1; justify-content: center; gap: 6px; font-size: 12px;" onclick="window.CompanionOmr.printMobileTaskReportCard('${this.escapeHtmlSafe(task.id)}')">
+              <i data-lucide="printer" style="width: 15px; height: 15px;"></i>
+              <span>Karne Yazdır</span>
+            </button>
+            <button type="button" class="c-btn-primary" style="flex: 1.3; justify-content: center; gap: 6px; font-size: 12px; background: linear-gradient(135deg, #059669, #10b981);" onclick="window.CompanionOmr.shareMobileTaskReportWhatsApp('${this.escapeHtmlSafe(task.id)}')">
+              <i data-lucide="share-2" style="width: 15px; height: 15px;"></i>
+              <span>WhatsApp / Paylaş</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      modal.style.display = 'flex';
+      if (window.Companion) window.Companion.renderIcons();
+    },
+
+    closeMobileTaskReportModal() {
+      const modal = document.getElementById('companion-task-report-modal');
+      if (modal) modal.style.display = 'none';
+    },
+
+    adjustMobileTaskPoints(taskId, delta) {
+      const data = this.getData();
+      const task = (data.tasks || []).find(t => t && String(t.id) === String(taskId));
+      if (!task) return;
+      const nextPts = Math.max(0, (parseInt(task.points, 10) || 0) + delta);
+      task.points = nextPts;
+      if (task.testResult) task.testResult.earnedPoints = nextPts;
+      task.updatedAt = new Date().toISOString();
+      this.saveData(data);
+      this.openMobileTaskReportModal(taskId);
+      this.renderHub();
+    },
+
+    cycleMobileTaskQuestionAnswer(taskId, globalQ) {
+      const rep = this.buildMobileTaskReportData(taskId);
+      if (!rep) return;
+      const { data, task, tpl, maxPts } = rep;
+      const letters = ['', ...['A', 'B', 'C', 'D', 'E'].slice(0, tpl.choicesCount || 4)];
+      if (!task.testResult) task.testResult = { answers: {} };
+      if (!task.testResult.answers) task.testResult.answers = {};
+      const cur = String(task.testResult.answers[globalQ] || '').toUpperCase();
+      const next = letters[(letters.indexOf(cur) + 1) % letters.length];
+      if (!next) delete task.testResult.answers[globalQ];
+      else task.testResult.answers[globalQ] = next;
+
+      const evalRes = this.evaluateTaskAnswersLocal(tpl, task.testResult.answers, maxPts);
+      task.testResult = evalRes;
+      task.points = evalRes.earnedPoints;
+      task.updatedAt = new Date().toISOString();
+      this.saveData(data);
+      this.openMobileTaskReportModal(taskId);
+      this.renderHub();
+    },
+
+    shareMobileTaskReportWhatsApp(taskId) {
+      const rep = this.buildMobileTaskReportData(taskId);
+      if (!rep) return;
+      const { stu, task, maxPts, earnedPoints, totalQuestions, totalCorrect, totalWrong, totalBlank, successPercent, pocketAnalyses } = rep;
+
+      const lines = [
+        `📊 *GÖREV TESTİ SINAV KARNESİ*`,
+        `👤 *Öğrenci:* ${stu.name} ${stu.surname} (No: ${stu.number || '-'})`,
+        `📝 *Görev:* ${task.description}`,
+        `✅ *Sonuç:* ${totalQuestions} Soruda ${totalCorrect} Doğru, ${totalWrong} Yanlış, ${totalBlank} Boş (%${successPercent} Başarı)`,
+        `🌟 *Kazanılan Görev Puanı:* +${earnedPoints} / ${maxPts} Puan`,
+        ``
+      ];
+
+      pocketAnalyses.forEach(pa => {
+        const wrongList = pa.items
+          .filter(it => it.status !== 'correct')
+          .map(it => it.status === 'wrong' ? `S${it.localQ}(${it.marked}→${it.expected})` : `S${it.localQ}(Boş→${it.expected})`)
+          .join(', ');
+        lines.push(`📚 *${pa.name}:* ${pa.correct}D ${pa.wrong}Y ${pa.blank}B (%${pa.percent})${wrongList ? `\n   🔍 Hatalı/Boş: ${wrongList}` : ''}`);
+      });
+
+      const text = lines.join('\n');
+      if (navigator.share) {
+        navigator.share({ title: `${stu.name} Görev Karnesi`, text }).catch(() => {});
+        return;
+      }
+      const phone = String(stu.parentPhone || '').replace(/\D/g, '');
+      const waPhone = phone.length === 10 ? '90' + phone : (phone.startsWith('0') && phone.length === 11 ? '9' + phone : phone);
+      const url = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank');
+    },
+
+    printMobileTaskReportCard(taskId) {
+      const rep = this.buildMobileTaskReportData(taskId);
+      if (!rep) return;
+      const { stu, task, maxPts, earnedPoints, totalQuestions, totalCorrect, totalWrong, totalBlank, successPercent, pocketAnalyses } = rep;
+      const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8"><title>Görev Karnesi</title>
+      <style>
+        @page { size: A4 portrait; margin: 8mm; }
+        body { font-family: system-ui, sans-serif; color: #0f172a; margin: 0; padding: 0; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
+        th, td { border: 1px solid #94a3b8; padding: 6px 8px; }
+        th { background: #f1f5f9; }
+      </style></head><body>
+        <div style="border: 2px solid #0f172a; border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-size: 11px; font-weight: 800; color: #475569;">SINIF ASİSTANI • GÖREV TESTİ SINAV KARNESİ</div>
+            <div style="font-size: 18px; font-weight: 900;">${this.escapeHtmlSafe(stu.name)} ${this.escapeHtmlSafe(stu.surname)} (No: ${this.escapeHtmlSafe(stu.number || '-')})</div>
+            <div style="font-size: 13px; font-weight: 700;">${this.escapeHtmlSafe(task.description)}</div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 12px; font-weight: 800;">Başarı: %${successPercent}</div>
+            <div style="font-size: 20px; font-weight: 900; color: #059669;">+${earnedPoints} / ${maxPts} Puan</div>
+            <div style="font-size: 11px;">${totalQuestions}S: ${totalCorrect}D • ${totalWrong}Y • ${totalBlank}B</div>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th style="text-align:left;">Ders / Bölüm</th><th>Soru</th><th>Doğru</th><th>Yanlış</th><th>Boş</th><th>Başarı %</th></tr></thead>
+          <tbody>
+            ${pocketAnalyses.map(pa => `<tr><td><strong>${pa.index}. ${this.escapeHtmlSafe(pa.name)}</strong></td><td align="center">${pa.questionCount}</td><td align="center">${pa.correct}</td><td align="center">${pa.wrong}</td><td align="center">${pa.blank}</td><td align="center"><strong>%${pa.percent}</strong></td></tr>`).join('')}
+          </tbody>
+        </table>
+        ${pocketAnalyses.map(pa => `
+          <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; margin-bottom: 8px;">
+            <div style="font-size: 12px; font-weight: 800; margin-bottom: 5px;">${pa.index}. ${this.escapeHtmlSafe(pa.name)}</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+              ${pa.items.map(it => `<span style="font-size: 10.5px; font-weight: 700; padding: 2px 5px; border-radius: 4px; border: 1px solid #cbd5e1; background: ${it.status === 'correct' ? '#dcfce7' : (it.status === 'wrong' ? '#fee2e2' : '#f8fafc')};">${it.localQ}:${it.marked || '-'}${it.status === 'correct' ? '✓' : `(${it.expected})`}</span>`).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </body></html>`;
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.printHtml === 'function') {
+        window.AndroidBridge.printHtml(html, `Gorev_Karnesi_${stu.name}`);
+        return;
+      }
+      const win = window.open('', '_blank');
+      if (win) {
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        setTimeout(() => { win.focus(); win.print(); }, 250);
       }
     }
   };
@@ -5343,6 +6403,12 @@
       const cameraModal = document.getElementById('companion-omr-camera-modal');
       if (cameraModal && cameraModal.style.display !== 'none') {
         CompanionOmr.closeCamera();
+        return true;
+      }
+
+      const taskReportModal = document.getElementById('companion-task-report-modal');
+      if (taskReportModal && taskReportModal.style.display !== 'none') {
+        CompanionOmr.closeMobileTaskReportModal();
         return true;
       }
 

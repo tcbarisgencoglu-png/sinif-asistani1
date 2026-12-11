@@ -1830,12 +1830,12 @@ select option {
   color: var(--warning);
 }
 
-/* Öğrenci Detay Modalı Profili (Sabit Boyut & Yatay Kaydırmasız) */
+/* Öğrenci Detay Modalı Profili (Genişletilmiş Sabit Boyut & Yatay Kaydırmasız) */
 #modal-student-detail .modal-content {
-  width: min(940px, 94vw);
-  max-width: 940px;
-  height: min(660px, 86vh);
-  max-height: 86vh;
+  width: min(1140px, 95vw);
+  max-width: 1140px;
+  height: min(700px, 88vh);
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1936,10 +1936,57 @@ select option {
 
 #modal-student-detail .table th,
 #modal-student-detail .table td {
-  padding: 0.55rem 0.6rem;
-  white-space: normal;
-  word-break: break-word;
+  padding: 0.6rem 0.75rem;
+  vertical-align: middle;
+  word-break: normal;
   overflow-wrap: break-word;
+}
+
+#modal-student-detail .table th {
+  white-space: nowrap;
+}
+
+/* Sayısal, puan, tarih, durum ve işlem sütunlarında harf/satır kırılmasını kesin olarak engelle */
+#detail-perf .table th:nth-child(2),
+#detail-perf .table td:nth-child(2) {
+  white-space: nowrap;
+  text-align: center;
+  width: 84px;
+}
+
+#detail-perf .table th:nth-child(3),
+#detail-perf .table td:nth-child(3) {
+  white-space: nowrap;
+  width: 148px;
+}
+
+#detail-perf .table th:nth-child(4),
+#detail-perf .table td:nth-child(4) {
+  white-space: nowrap;
+  text-align: center;
+  width: 64px;
+}
+
+#detail-tasks .table th:nth-child(n+2),
+#detail-tasks .table td:nth-child(n+2),
+#detail-hw .table th:nth-child(n+2),
+#detail-hw .table td:nth-child(n+2),
+#detail-eval .table th:nth-child(n+2),
+#detail-eval .table td:nth-child(n+2),
+#detail-books .table th:first-child,
+#detail-books .table th:nth-child(n+4),
+#detail-books .table td:nth-child(n+4) {
+  white-space: nowrap;
+}
+
+#detail-books .table:first-of-type th:first-child,
+#detail-books .table:first-of-type td:first-child {
+  white-space: normal;
+}
+
+#detail-books .table:first-of-type th:nth-child(3),
+#detail-books .table:first-of-type td:nth-child(3) {
+  white-space: nowrap;
 }
 
 /* Bildirimler (Toast Alerts) */

@@ -8498,12 +8498,16 @@ function prepareAdvancedPrintLayout(reportTitle, reportSubtitle, examDetailText,
         if (b.net !== a.net) return b.net - a.net;
         return 0;
       });
+      let prevRankCursor = 1;
       prevParticipants.forEach((p, idx) => {
-        prevRankMap[p.studentId] = idx + 1;
+        if (idx > 0 && p.score < prevParticipants[idx - 1].score) {
+          prevRankCursor = idx + 1;
+        }
+        prevRankMap[p.studentId] = prevRankCursor;
       });
     }
 
-    // Bu sınavdaki sıralamaları çıkar
+    // Bu sınavdaki sıralamaları çıkar (Standart 1224 ortak sıralama)
     const currentParticipantsList = [];
     students.forEach(std => {
       const m = extractStudentExamMetrics(currentExam, std);
@@ -8521,8 +8525,12 @@ function prepareAdvancedPrintLayout(reportTitle, reportSubtitle, examDetailText,
       return 0;
     });
     const currentRankMap = {};
+    let curRankCursor = 1;
     currentParticipantsList.forEach((p, idx) => {
-      currentRankMap[p.studentId] = idx + 1;
+      if (idx > 0 && p.score < currentParticipantsList[idx - 1].score) {
+        curRankCursor = idx + 1;
+      }
+      currentRankMap[p.studentId] = curRankCursor;
     });
 
     // Öğrenci listesini oluştur

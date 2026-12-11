@@ -637,8 +637,15 @@
           return nameA.localeCompare(nameB, 'tr');
         });
 
-        const rankIndex = classGrades.findIndex(g => g.studentId === student.id);
-        const examRank = rankIndex !== -1 ? rankIndex + 1 : '-';
+        let gradeRank = 1;
+        const gradeRankMap = {};
+        classGrades.forEach((g, idx) => {
+          if (idx > 0 && (g.weightedScore < classGrades[idx - 1].weightedScore || g.totalNet < classGrades[idx - 1].totalNet)) {
+            gradeRank = idx + 1;
+          }
+          gradeRankMap[g.studentId] = gradeRank;
+        });
+        const examRank = gradeRankMap[student.id] !== undefined ? gradeRankMap[student.id] : '-';
 
         sectionsHtml += `
           <div class="report-section-card">

@@ -1,6 +1,6 @@
 {
   "name": "sinif-asistani",
-  "version": "1.0.147",
+  "version": "1.0.148",
   "description": "Sınıf Asistanı - Dijital Öğretmen Yardımcısı",
   "scripts": {
     "tauri": "tauri",

@@ -1256,7 +1256,32 @@
             }
           }
         }
-        this.showToast(`✅ ${examCount} sınavın optik sonuçları masaüstüne gönderildi!`);
+        let taskTestCount = 0;
+        if (Array.isArray(data.tasks) && typeof window.CloudSync.pushLiveTaskTestResults === 'function') {
+          const completedTests = data.tasks.filter(t => t && t.taskType === 'test' && t.status === 'completed' && t.testResult && t.testResult.answers);
+          if (completedTests.length > 0) {
+            const stuMap = new Map((data.students || []).filter(s => s && s.id).map(s => [String(s.id), s]));
+            const batch = completedTests.map(t => {
+              const stu = stuMap.get(String(t.studentId)) || {};
+              return {
+                taskId: t.id,
+                templateId: t.templateId || null,
+                studentId: t.studentId,
+                studentNo: stu.number || '',
+                studentName: `${stu.name || ''} ${stu.surname || ''}`.trim(),
+                completedDate: t.completedDate || new Date().toISOString().slice(0, 10),
+                earnedPoints: t.points,
+                testResult: t.testResult
+              };
+            });
+            await window.CloudSync.pushLiveTaskTestResults(batch, 'terminal');
+            taskTestCount = batch.length;
+          }
+        }
+        const summaryMsg = taskTestCount > 0
+          ? `✅ ${examCount} sınav ve ${taskTestCount} görev testi sonucu masaüstüne gönderildi!`
+          : `✅ ${examCount} sınavın optik sonuçları masaüstüne gönderildi!`;
+        this.showToast(summaryMsg);
       } catch (e) {
         this.showToast('Aktarım sırasında bir sorun oluştu: ' + e.message);
       }

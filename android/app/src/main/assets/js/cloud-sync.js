@@ -65,6 +65,10 @@
       this.debouncedMasterTimer = setTimeout(async () => {
         try {
           if (this._quotaErrorUntil && Date.now() < this._quotaErrorUntil) return;
+          // Açılışta terminalden kapalıyken gönderilen ödev/puan kuyruğu henüz çekilmediyse önce onu çek
+          if (this.liveListenerActive && !this.initialPollDone) {
+            await this.checkLiveUpdates();
+          }
           console.log('[CloudSync] Masaüstü verileri otomatik olarak buluta aktarılıyor (Kod: ' + this.syncCode + ')...');
           await this.pushMasterData(true);
         } catch (e) {
@@ -843,6 +847,17 @@
         return true;
       });
 
+      const slimTasks = (Array.isArray(localData.tasks) ? localData.tasks : []).map(t => {
+        if (!t || typeof t !== 'object') return t;
+        if (t.testResult && typeof t.testResult === 'object') {
+          const { thumbUrl, pdfDataUrl, questionDetails, ...cleanTestRes } = t.testResult;
+          return { ...t, testResult: cleanTestRes };
+        }
+        return t;
+      });
+      const taskTestTemplates = Array.isArray(localData.taskTestTemplates) ? localData.taskTestTemplates : [];
+      const deletedTaskIds = Array.isArray(localData.deletedTaskIds) ? localData.deletedTaskIds : [];
+
       const masterPayload = {
         type: 'MASTER_STATE',
         source: source,
@@ -873,9 +888,15 @@
         },
         weeklyEvaluations: weeklyEvaluations,
         deletedExamIds: Array.isArray(localData.deletedExamIds) ? localData.deletedExamIds : [],
+        tasks: slimTasks,
+        taskTestTemplates: taskTestTemplates,
+        deletedTaskIds: deletedTaskIds,
         homeworks: homework,
         contributions: contributions,
         performanceBehaviors: performanceBehaviors,
+        homeworkSettings: localData.homeworkSettings || (window.stateManager && typeof window.stateManager.getHomeworkSettings === 'function' ? window.stateManager.getHomeworkSettings() : null),
+        weeklyExamSettings: localData.weeklyExamSettings || (window.stateManager && typeof window.stateManager.getWeeklyExamSettings === 'function' ? window.stateManager.getWeeklyExamSettings() : null),
+        bookSettings: localData.bookSettings || (window.stateManager && window.stateManager.state ? window.stateManager.state.bookSettings : null),
         attendance: (localData.attendance || (window.stateManager && window.stateManager.state ? window.stateManager.state.attendance : {})) || {},
         performance: cleanPerformance,
         scheduleGrid: localData.scheduleGrid || (window.stateManager && window.stateManager.state ? window.stateManager.state.scheduleGrid : {}) || {},
@@ -1229,8 +1250,20 @@
       if (Array.isArray(masterItem.homework) && masterItem.homework.length > 0) {
         localData.homework = masterItem.homework;
       }
-      if (Array.isArray(masterItem.performance) && masterItem.performance.length > 0) {
+      if (Array.isArray(masterItem.performance)) {
         if (!localData.performance) localData.performance = [];
+        // El terminalindeysek ve paket Masaüstünden geldiyse, Masaüstünde silinmiş eski kayıtları temizle
+        // (yalnızca son 2 dakika içinde terminalde eklenip henüz masaüstüne gitmemiş taze kayıtları koru)
+        if (!window.stateManager && masterItem.source === 'desktop') {
+          const masterPerfIdSet = new Set(masterItem.performance.filter(Boolean).map(p => String(p.id)));
+          const masterTs = masterItem.timestamp ? new Date(masterItem.timestamp).getTime() : Date.now();
+          localData.performance = localData.performance.filter(lp => {
+            if (!lp) return false;
+            if (lp.id && masterPerfIdSet.has(String(lp.id))) return true;
+            const lpTime = lp.date ? new Date(lp.date).getTime() : 0;
+            return lpTime > (masterTs - 120000);
+          });
+        }
         const existingPerfIds = new Set(localData.performance.map(p => String(p.id)));
         const makePerfKey = (perf, sId) => `${sId || perf.studentId}_${String(perf.date || '').slice(0, 10)}_${String(perf.reason || '').trim().toLowerCase()}_${perf.point || 0}`;
         const existingPerfKeys = new Set((localData.performance || []).map(p => makePerfKey(p, p.studentId)));
@@ -1263,7 +1296,12 @@
           }
 
           const perfKey = makePerfKey(p, targetStuId);
-          if (!existingPerfIds.has(String(p.id)) && !existingPerfKeys.has(perfKey)) {
+          if (existingPerfIds.has(String(p.id))) {
+            if (!window.stateManager && masterItem.source === 'desktop') {
+              const idx = localData.performance.findIndex(lp => lp && String(lp.id) === String(p.id));
+              if (idx >= 0) localData.performance[idx] = { ...localData.performance[idx], ...p };
+            }
+          } else if (!existingPerfKeys.has(perfKey)) {
             localData.performance.push(p);
             existingPerfIds.add(String(p.id));
             existingPerfKeys.add(perfKey);
@@ -1312,9 +1350,18 @@
         localData.educationLevel = masterItem.educationLevel;
       }
 
-      // 5. Davranış Kriterleri (Pozitif & Geliştirilmeli)
+      // 5. Davranış Kriterleri & Puanlama Ayarları (Masaüstü ile %100 Birebir Puan Hesabı İçin)
       if (masterItem.performanceBehaviors) {
         localData.performanceBehaviors = masterItem.performanceBehaviors;
+      }
+      if (masterItem.homeworkSettings && typeof masterItem.homeworkSettings === 'object') {
+        localData.homeworkSettings = masterItem.homeworkSettings;
+      }
+      if (masterItem.weeklyExamSettings && typeof masterItem.weeklyExamSettings === 'object') {
+        localData.weeklyExamSettings = masterItem.weeklyExamSettings;
+      }
+      if (masterItem.bookSettings && typeof masterItem.bookSettings === 'object') {
+        localData.bookSettings = masterItem.bookSettings;
       }
 
       // 6. Yoklama Verileri (Devamsızlık Kayıtları)
@@ -1395,6 +1442,75 @@
       }
       if (Array.isArray(masterItem.plans) && masterItem.plans.length > 0) {
         localData.plans = masterItem.plans;
+      }
+
+      // 9. Görevler & Görev Testi Şablonları (Proje + Optik Test Görevleri)
+      if (!Array.isArray(localData.deletedTaskIds)) localData.deletedTaskIds = [];
+      if (Array.isArray(masterItem.deletedTaskIds)) {
+        masterItem.deletedTaskIds.forEach(id => {
+          if (id && !localData.deletedTaskIds.includes(String(id))) {
+            localData.deletedTaskIds.push(String(id));
+          }
+        });
+      }
+      const deletedTaskSet = new Set(localData.deletedTaskIds.map(String));
+
+      if (Array.isArray(masterItem.taskTestTemplates)) {
+        if (!Array.isArray(localData.taskTestTemplates)) localData.taskTestTemplates = [];
+        const tplMap = new Map();
+        localData.taskTestTemplates.forEach(tpl => {
+          if (tpl && tpl.id) tplMap.set(String(tpl.id), tpl);
+        });
+        masterItem.taskTestTemplates.forEach(tpl => {
+          if (!tpl || !tpl.id) return;
+          const prev = tplMap.get(String(tpl.id));
+          if (!prev) {
+            tplMap.set(String(tpl.id), tpl);
+          } else {
+            const prevTime = prev.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
+            const nextTime = tpl.updatedAt ? new Date(tpl.updatedAt).getTime() : 0;
+            tplMap.set(String(tpl.id), nextTime >= prevTime ? { ...prev, ...tpl } : { ...tpl, ...prev });
+          }
+        });
+        localData.taskTestTemplates = Array.from(tplMap.values());
+      }
+
+      if (Array.isArray(masterItem.tasks)) {
+        if (!Array.isArray(localData.tasks)) localData.tasks = [];
+        const validMasterTasks = masterItem.tasks.filter(ct => ct && ct.id && !deletedTaskSet.has(String(ct.id)));
+        const masterTaskIdSet = new Set(validMasterTasks.map(ct => String(ct.id)));
+
+        if (!window.stateManager && masterItem.source === 'desktop') {
+          localData.tasks = localData.tasks.filter(lt => lt && lt.id && masterTaskIdSet.has(String(lt.id)));
+        } else {
+          localData.tasks = localData.tasks.filter(lt => lt && lt.id && !deletedTaskSet.has(String(lt.id)));
+        }
+
+        validMasterTasks.forEach(cloudTask => {
+          const mappedStudentId = cloudToLocalMap.get(String(cloudTask.studentId)) || cloudTask.studentId;
+          const normalizedCloudTask = { ...cloudTask, studentId: mappedStudentId };
+          const idx = localData.tasks.findIndex(lt => lt && String(lt.id) === String(normalizedCloudTask.id));
+          if (idx >= 0) {
+            const localTask = localData.tasks[idx];
+            // El terminalinde taranmış ama henüz masaüstüne gönderilmemiş daha yeni sonuç varsa koru
+            const localHasScan = localTask.status === 'completed' && localTask.testResult && localTask.testResult.answers;
+            const cloudIsActive = normalizedCloudTask.status !== 'completed';
+            if (!window.stateManager && localHasScan && cloudIsActive) {
+              localData.tasks[idx] = {
+                ...normalizedCloudTask,
+                status: 'completed',
+                completedDate: localTask.completedDate,
+                points: localTask.points,
+                testResult: localTask.testResult,
+                updatedAt: localTask.updatedAt
+              };
+            } else {
+              localData.tasks[idx] = { ...localTask, ...normalizedCloudTask };
+            }
+          } else {
+            localData.tasks.push(normalizedCloudTask);
+          }
+        });
       }
 
       // Masaüstü StateManager varsa güvenli şekilde güncelle (5MB localStorage kotasına takılmadan IndexedDB ve Tauri diske yazar)
@@ -1710,7 +1826,7 @@
     },
 
     // 1d. Telefondan Anlık Canlı Günlük Ödev Kontrolü Gönder
-    async pushLiveHomework(date, branch, title, statusMap) {
+    async pushLiveHomework(date, branch, title, statusMap, extra = {}) {
       if (!this.syncCode) return;
 
       const payload = {
@@ -1719,6 +1835,8 @@
         date: date || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]),
         branch: branch || '',
         title: title || `${date} Ödevi`,
+        description: extra && typeof extra.description === 'string' ? extra.description : undefined,
+        tasks: extra && Array.isArray(extra.tasks) ? extra.tasks : undefined,
         statusMap: statusMap || {},
         timestamp: new Date().toISOString()
       };
@@ -1883,6 +2001,33 @@
       this.pushLiveEvent('omr_clear_all', payload);
     },
 
+    // 2f-2. Görev Testi Optik Okuma Sonuçlarını Canlı Gönder (Haftalık Ortalamalara Dahil Edilmez!)
+    async pushLiveTaskTestResults(resultsList, source = (window.stateManager ? 'desktop' : 'terminal')) {
+      if (!this.syncCode) return;
+      const cleanResults = (Array.isArray(resultsList) ? resultsList : []).map(r => {
+        const tr = r.testResult && typeof r.testResult === 'object' ? r.testResult : {};
+        const { thumbUrl, pdfDataUrl, questionDetails, ...slimTr } = tr;
+        return {
+          taskId: String(r.taskId || ''),
+          templateId: r.templateId || null,
+          studentId: String(r.studentId || ''),
+          studentNo: String(r.studentNo || ''),
+          studentName: r.studentName || '',
+          completedDate: r.completedDate || new Date().toISOString().slice(0, 10),
+          earnedPoints: r.earnedPoints !== undefined ? parseInt(r.earnedPoints, 10) : undefined,
+          testResult: slimTr
+        };
+      }).filter(r => r.taskId);
+      if (cleanResults.length === 0) return;
+
+      return this.pushLiveEvent('task_test_results', {
+        type: 'task_test_results',
+        source: source,
+        results: cleanResults,
+        timestamp: new Date().toISOString()
+      });
+    },
+
     // 2g. Akıllı Tahta Uzaktan Kilit / Kilit Aç Gönder (El Terminalinden)
     async pushLiveDesktopLock(action, pin) {
       if (!this.syncCode) return;
@@ -1952,7 +2097,103 @@
       return this._liveEventQueue;
     },
 
-    // 3. Genel Canlı Olay Gönderimi (Supabase'e fırlat)
+    // 3. Genel Canlı Olay Gönderimi (Supabase'e fırlat + Terminal Çevrimdışı Kuyruğu)
+    enqueueTerminalOutboxEvent(eventType, eventPayload) {
+      if (window.stateManager || !this.syncCode || !eventPayload) return;
+      const PERSISTENT_TYPES = new Set([
+        'homework',
+        'performance',
+        'batch_performance',
+        'attendance',
+        'book_transaction',
+        'book_added',
+        'task_test_results'
+      ]);
+      const pType = eventPayload.type || eventType;
+      if (!PERSISTENT_TYPES.has(pType)) return;
+
+      const OUTBOX_STORAGE_KEY = `sinif_terminal_outbox_${this.syncCode}`;
+      let outbox = [];
+      try {
+        const raw = localStorage.getItem(OUTBOX_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) outbox = parsed;
+        }
+      } catch (e) {
+        outbox = [];
+      }
+
+      const nowMs = Date.now();
+      const maxAgeMs = 14 * 24 * 60 * 60 * 1000;
+      outbox = outbox.filter(ev => {
+        if (!ev || !ev.payload) return false;
+        const t = this.normalizeTimestampMs(ev.timestamp);
+        return !t || (nowMs - t) < maxAgeMs;
+      });
+
+      // Aynı gün + şubeye ait eski ödev girdisini daha yeni ödev durumuyla değiştir (kuyruk şişmesini önler)
+      if (pType === 'homework') {
+        const normBr = (b) => String(b || '').replace(/[\/\-\s]/g, '').toUpperCase();
+        const targetDate = String(eventPayload.date || '').slice(0, 10);
+        const targetBr = normBr(eventPayload.branch);
+        outbox = outbox.filter(ev => {
+          if (!ev || ev.type !== 'homework' || !ev.payload) return true;
+          const evDate = String(ev.payload.date || '').slice(0, 10);
+          const evBr = normBr(ev.payload.branch);
+          return !(evDate === targetDate && evBr === targetBr);
+        });
+      }
+
+      const eventId = 'evt_' + nowMs + '_' + Math.random().toString(36).substr(2, 6);
+      outbox.push({
+        eventId,
+        type: pType,
+        payload: eventPayload,
+        timestamp: eventPayload.timestamp || new Date(nowMs).toISOString()
+      });
+
+      if (outbox.length > 40) {
+        outbox = outbox.slice(outbox.length - 40);
+      }
+
+      try {
+        localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(outbox));
+      } catch (e) {}
+
+      const nowIso = new Date().toISOString();
+      const outboxRecord = {
+        sync_code: this.syncCode,
+        exam_id: 'TERMINAL_OUTBOX',
+        exam_name: 'El Terminali Çevrimdışı Kuyruğu',
+        payload: {
+          type: 'terminal_outbox',
+          source: 'terminal',
+          events: outbox,
+          timestamp: nowIso
+        },
+        updated_at: nowIso
+      };
+
+      if (!this.lastSeenUpdatedAtByExamId) this.lastSeenUpdatedAtByExamId = {};
+      this.lastSeenUpdatedAtByExamId['TERMINAL_OUTBOX'] = nowIso;
+
+      const doSendOutbox = async () => {
+        try {
+          await this.request(
+            'DELETE',
+            `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.TERMINAL_OUTBOX`
+          );
+          await this.request('POST', 'teacher_sync', outboxRecord);
+        } catch (e) {
+          console.warn('Çevrimdışı kuyruk gönderme hatası:', e);
+        }
+      };
+
+      this._liveEventQueue = (this._liveEventQueue || Promise.resolve()).then(doSendOutbox, doSendOutbox);
+      return this._liveEventQueue;
+    },
+
     async pushLiveEvent(eventType, eventPayload) {
       if (!this.syncCode) return;
 
@@ -1981,6 +2222,9 @@
       };
 
       this._liveEventQueue = (this._liveEventQueue || Promise.resolve()).then(doSend, doSend);
+      if (!window.stateManager && eventPayload && eventPayload.source !== 'desktop') {
+        this.enqueueTerminalOutboxEvent(eventType, eventPayload);
+      }
       return this._liveEventQueue;
     },
 
@@ -2183,23 +2427,26 @@
               ? window.stateManager.state.weeklyEvaluations
               : [];
             const lastLiveMs = parseInt(localStorage.getItem('sinif_cloud_last_live_event_ms') || '0', 10) || 0;
+            const lastOutboxMs = parseInt(localStorage.getItem('sinif_cloud_last_outbox_ms') || '0', 10) || 0;
 
             latestMetaList.forEach(rec => {
               const recMs = this.normalizeTimestampMs(rec.updated_at);
               const prevSeenMs = this.normalizeTimestampMs(this.lastSeenUpdatedAtByExamId[rec.exam_id]);
               this.lastSeenUpdatedAtByExamId[rec.exam_id] = rec.updated_at;
 
-              // Masaüstündeysek ve buluttaki sınav kaydı yerel sınavdan daha yeniyse (veya yerelde yoksa) açılışta hemen çek
+              // Masaüstündeysek: sınavları, TERMINAL_OUTBOX kuyruğunu ve işlenmemiş LIVE_EVENT verilerini zaman aşımı olmadan çek
               if (window.stateManager && String(rec.exam_id).startsWith('exam_')) {
                 const localEx = localExams.find(e => String(e.id) === String(rec.exam_id));
                 const localTime = localEx ? (new Date(localEx.updatedAt || localEx.createdAt || 0).getTime() || 0) : 0;
                 if (!localEx || recMs > localTime || (prevSeenMs > 0 && recMs > prevSeenMs)) {
                   initialChangedIds.push(rec.exam_id);
                 }
+              } else if (window.stateManager && rec.exam_id === 'TERMINAL_OUTBOX') {
+                if (recMs > lastOutboxMs) {
+                  initialChangedIds.push('TERMINAL_OUTBOX');
+                }
               } else if (window.stateManager && rec.exam_id === 'LIVE_EVENT') {
-                // Açılışta sadece daha önce işlenmemiş ve son 2 dakika içinde oluşmuş taze LIVE_EVENT varsa çek
-                const isFresh = recMs > lastLiveMs && (Date.now() - recMs < 120000);
-                if (isFresh) {
+                if (recMs > lastLiveMs) {
                   initialChangedIds.push('LIVE_EVENT');
                 }
               } else if (!window.stateManager) {
@@ -2233,7 +2480,7 @@
                 `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.${encodeURIComponent(changedExamId)}&order=updated_at.desc&limit=1&select=*`
               );
               if (Array.isArray(fullRes) && fullRes[0]) {
-                this.handleIncomingLiveRecord(fullRes[0]);
+                await this.handleIncomingLiveRecord(fullRes[0]);
               }
             }
             return;
@@ -2263,7 +2510,7 @@
               `teacher_sync?sync_code=eq.${encodeURIComponent(this.syncCode)}&exam_id=eq.${encodeURIComponent(changedExamId)}&order=updated_at.desc&limit=1&select=*`
             );
             if (Array.isArray(fullRes) && fullRes[0]) {
-              this.handleIncomingLiveRecord(fullRes[0]);
+              await this.handleIncomingLiveRecord(fullRes[0]);
             }
           }
         } else if (Array.isArray(metaRes)) {
@@ -2373,7 +2620,7 @@
     },
 
     // Gelen Canlı Olayı Uygun Cihaza (Masaüstü veya Terminal) Entegre Et
-    handleIncomingLiveRecord(record) {
+    async handleIncomingLiveRecord(record) {
       if (!record) return;
 
       const payload = record.payload;
@@ -2402,12 +2649,16 @@
       // 1. MASAÜSTÜ UYGULAMASI (Akıllı Tahta)
       if (window.stateManager && window.stateManager.state) {
         if (payload.source === 'desktop') return; // Kendisinin ürettiği olayları atla
+        if (record.exam_id === 'TERMINAL_OUTBOX') {
+          await this.handleDesktopTerminalOutbox(record, payload);
+          return;
+        }
         if (record.exam_id === 'LIVE_EVENT' && recMs > 0) {
           const lastLiveMs = parseInt(localStorage.getItem('sinif_cloud_last_live_event_ms') || '0', 10) || 0;
           if (recMs <= lastLiveMs) return; // Daha önce işlenmiş LIVE_EVENT'i tekrar işleme / ses çalma
           try { localStorage.setItem('sinif_cloud_last_live_event_ms', String(recMs)); } catch (e) {}
         }
-        this.handleDesktopIncomingLiveRecord(record, payload);
+        await this.handleDesktopIncomingLiveRecord(record, payload);
       }
 
       // 2. ÖĞRETMEN EL TERMİNALİ (Mobil)
@@ -2417,11 +2668,67 @@
       }
     },
 
+    // Tahta kapalıyken el terminalinden biriktirilen tüm olayları (özellikle ödevleri) tek seferde işle
+    async handleDesktopTerminalOutbox(record, payload) {
+      if (!window.stateManager || !window.stateManager.state) return;
+      const events = Array.isArray(payload.events) ? payload.events : [];
+      const recMs = this.normalizeTimestampMs(record.updated_at);
+      const OUTBOX_PROCESSED_KEY = 'sinif_cloud_processed_outbox_ids';
+
+      let processedIds = [];
+      try {
+        processedIds = JSON.parse(localStorage.getItem(OUTBOX_PROCESSED_KEY) || '[]');
+        if (!Array.isArray(processedIds)) processedIds = [];
+      } catch (e) {
+        processedIds = [];
+      }
+      const processedSet = new Set(processedIds.map(String));
+
+      let appliedCount = 0;
+      let appliedHomeworkCount = 0;
+      for (const ev of events) {
+        if (!ev || !ev.eventId || !ev.payload) continue;
+        const eid = String(ev.eventId);
+        if (processedSet.has(eid)) continue;
+
+        await this.handleDesktopIncomingLiveRecord(
+          { exam_id: 'LIVE_EVENT', updated_at: ev.timestamp || record.updated_at },
+          ev.payload,
+          { fromOutbox: true, silentToast: true }
+        );
+        processedSet.add(eid);
+        processedIds.push(eid);
+        appliedCount++;
+        if (ev.payload.type === 'homework') appliedHomeworkCount++;
+      }
+
+      if (processedIds.length > 200) {
+        processedIds = processedIds.slice(processedIds.length - 200);
+      }
+      try {
+        localStorage.setItem(OUTBOX_PROCESSED_KEY, JSON.stringify(processedIds));
+        if (recMs > 0) localStorage.setItem('sinif_cloud_last_outbox_ms', String(recMs));
+      } catch (e) {}
+
+      if (appliedCount > 0) {
+        this.playDesktopLiveChime();
+        if (window.showToast) {
+          const msg = appliedHomeworkCount > 0
+            ? `📱 El Terminalinden ${appliedHomeworkCount} ödev kontrolü (${appliedCount} işlem) akıllı tahtaya işlendi!`
+            : `📱 El Terminalinden bekleyen ${appliedCount} işlem akıllı tahtaya işlendi!`;
+          window.showToast(msg, 'success', 4500);
+        }
+      }
+    },
+
     // Masaüstü Canlı Olay İşleyicisi
-    async handleDesktopIncomingLiveRecord(record, payload) {
+    async handleDesktopIncomingLiveRecord(record, payload, opts = {}) {
       if (!this.isDevicePaired()) {
         this.setDevicePaired(true);
       }
+      const recMs = this.normalizeTimestampMs(record.updated_at);
+      const isStaleControlCommand = recMs > 0 && (Date.now() - recMs > 120000);
+      const silentToast = !!opts.silentToast;
       // 1. CANLI DAVRANIŞ PUANI ENTEGRASYONU
       if (record.exam_id === 'LIVE_EVENT' && payload.type === 'performance' && payload.record) {
         const perf = payload.record;
@@ -2568,8 +2875,10 @@
 
       // 1d. CANLI ÖDEV KONTROLÜ ENTEGRASYONU
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'homework') {
-        const dateStr = payload.date || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]);
+        const dateStr = String(payload.date || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0])).slice(0, 10);
         const branch = payload.branch || '';
+        const normBr = (val) => String(val || '').replace(/[\/\-\s]/g, '').toUpperCase();
+        const targetNormBr = normBr(branch);
         const title = payload.title || `${dateStr} Ödevi`;
         const statusMap = payload.statusMap || {};
 
@@ -2579,8 +2888,10 @@
 
         const isPrimary = window.stateManager.state.educationLevel === 'primary';
         let hw = window.stateManager.state.homeworks.find(h => {
-          const matchDate = h.dueDate === dateStr;
-          const matchBranch = isPrimary || !branch || !h.branch || h.branch === branch || h.branch === 'all';
+          if (!h) return false;
+          const matchDate = String(h.dueDate || '').slice(0, 10) === dateStr;
+          const hNormBr = normBr(h.branch);
+          const matchBranch = isPrimary || !targetNormBr || !hNormBr || hNormBr === targetNormBr || hNormBr === 'ALL';
           return matchDate && matchBranch;
         });
 
@@ -2591,12 +2902,15 @@
         if (!hw) {
           hw = window.stateManager.addHomework({
             title: title,
-            description: 'El terminalinden günlük kontrol',
+            description: payload.description || 'El terminalinden günlük kontrol',
             dueDate: dateStr,
             branch: effectiveBranch
           });
+          if (Array.isArray(payload.tasks)) hw.tasks = payload.tasks;
         } else {
           if (title && hw.title !== title) hw.title = title;
+          if (payload.description && !hw.description) hw.description = payload.description;
+          if (Array.isArray(payload.tasks) && payload.tasks.length > 0) hw.tasks = payload.tasks;
           if (!hw.branch && effectiveBranch) hw.branch = effectiveBranch;
         }
 
@@ -2608,9 +2922,7 @@
         }
 
         if (typeof window.stateManager.recalculateAllExamPoints === 'function') {
-          if (window.stateManager.recalculateAllExamPoints(false)) {
-            stateModified = true;
-          }
+          window.stateManager.recalculateAllExamPoints(false);
         }
         if (typeof window.stateManager.recalculateAllHomeworkPoints === 'function') {
           window.stateManager.recalculateAllHomeworkPoints(false);
@@ -2624,10 +2936,15 @@
         if (typeof window.renderHomeworkMatrix === 'function') {
           window.renderHomeworkMatrix();
         }
-        this.playDesktopLiveChime();
-        const toastMsg = `📱 El Terminalinden Canlı Ödev: ${branch || 'Sınıf'} (${title})`;
-        if (window.showToast) {
-          window.showToast(toastMsg, 'success');
+        if (typeof window.renderHomeworkDailyView === 'function') {
+          window.renderHomeworkDailyView();
+        }
+        if (!silentToast) {
+          this.playDesktopLiveChime();
+          const toastMsg = `📱 El Terminalinden Canlı Ödev: ${branch || 'Sınıf'} (${title})`;
+          if (window.showToast) {
+            window.showToast(toastMsg, 'success');
+          }
         }
       }
 
@@ -3195,6 +3512,7 @@
 
       // 3. CANLI AKILLI TAHTA UZAKTAN KİLİTLEME / AÇMA (El Terminalinden gelen komut)
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'desktop_lock') {
+        if (isStaleControlCommand) return;
         const action = payload.action;
         const incomingPin = (payload.pin !== undefined && payload.pin !== null) ? String(payload.pin).trim() : '';
 
@@ -3238,6 +3556,7 @@
 
       // 3b. EL TERMİNALİNDEN AKILLI TAHTAYA UZAKTAN ÖĞRETMEN MESAJI
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'board_message') {
+        if (isStaleControlCommand) return;
         if (payload.action === 'clear') {
           if (window.LockScreensaver && typeof window.LockScreensaver.clearTeacherMessage === 'function') {
             window.LockScreensaver.clearTeacherMessage();
@@ -3250,6 +3569,48 @@
             window.LockScreensaver.showTeacherMessage(payload);
           }
           this.playDesktopLiveChime();
+        }
+      }
+
+      // 3c. EL TERMİNALİNDEN GÖREV TESTİ OPTİK OKUMA SONUÇLARI (Haftalık ortalamaya girmez, yalnızca görev puanı olur!)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_results' && Array.isArray(payload.results)) {
+        if (window.stateManager && Array.isArray(window.stateManager.state.tasks)) {
+          let appliedCount = 0;
+          const allStudents = window.stateManager.state.students || [];
+          payload.results.forEach(item => {
+            if (!item || !item.taskId) return;
+            let targetTask = window.stateManager.state.tasks.find(t => t && String(t.id) === String(item.taskId));
+            if (!targetTask && item.templateId) {
+              const matchedStu = this.resolveDesktopStudent(item.studentId, item.studentName, item.studentNo, allStudents);
+              if (matchedStu) {
+                targetTask = window.stateManager.state.tasks.find(t =>
+                  t && String(t.templateId) === String(item.templateId) && String(t.studentId) === String(matchedStu.id)
+                );
+              }
+            }
+            if (targetTask && typeof window.stateManager.completeTaskAssignment === 'function') {
+              const ok = window.stateManager.completeTaskAssignment(
+                targetTask.id,
+                item.completedDate,
+                item.earnedPoints,
+                item.testResult
+              );
+              if (ok) appliedCount++;
+            }
+          });
+          if (appliedCount > 0) {
+            document.dispatchEvent(new CustomEvent('stateChanged'));
+            if (typeof window.renderTasksList === 'function') {
+              window.renderTasksList();
+            }
+            if (typeof window.renderDashboard === 'function') {
+              window.renderDashboard();
+            }
+            this.playDesktopLiveChime();
+            if (window.showToast) {
+              window.showToast(`📱 El Terminalinden: ${appliedCount} görev testi okundu ve görev puanları işlendi!`, 'success', 4000);
+            }
+          }
         }
       }
     },
@@ -3309,6 +3670,13 @@
             notify: true,
             unlockedBy: payload.unlockedBy || 'board'
           });
+        }
+      }
+
+      // 5. CANLI GÖREV TESTİ SONUÇLARI (Masaüstünden veya başka cihazdan okutulduğunda terminali de tazele)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_results' && Array.isArray(payload.results)) {
+        if (window.CompanionOmr && typeof window.CompanionOmr.handleRemoteTaskTestResults === 'function') {
+          window.CompanionOmr.handleRemoteTaskTestResults(payload.results);
         }
       }
     },
@@ -3426,6 +3794,48 @@
               localData.weeklyEvaluations.unshift(mExam);
             }
           });
+        }
+
+        // 1b. MASTER_STATE içindeki Görevleri ve Görev Testi Şablonlarını da birleştir
+        if (latestMasterItem && latestMasterItem.payload) {
+          const mp = latestMasterItem.payload;
+          if (!Array.isArray(localData.deletedTaskIds)) localData.deletedTaskIds = [];
+          if (Array.isArray(mp.deletedTaskIds)) {
+            mp.deletedTaskIds.forEach(id => {
+              if (id && !localData.deletedTaskIds.includes(String(id))) localData.deletedTaskIds.push(String(id));
+            });
+          }
+          const delTaskSet = new Set(localData.deletedTaskIds.map(String));
+          if (Array.isArray(mp.taskTestTemplates)) {
+            const tplMap = new Map();
+            (localData.taskTestTemplates || []).forEach(tpl => { if (tpl && tpl.id) tplMap.set(String(tpl.id), tpl); });
+            mp.taskTestTemplates.forEach(tpl => { if (tpl && tpl.id) tplMap.set(String(tpl.id), { ...(tplMap.get(String(tpl.id)) || {}), ...tpl }); });
+            localData.taskTestTemplates = Array.from(tplMap.values());
+          }
+          if (Array.isArray(mp.tasks)) {
+            if (!Array.isArray(localData.tasks)) localData.tasks = [];
+            const validMTasks = mp.tasks.filter(t => t && t.id && !delTaskSet.has(String(t.id)));
+            const mTaskIdSet = new Set(validMTasks.map(t => String(t.id)));
+            if (!window.stateManager && mp.source === 'desktop') {
+              localData.tasks = localData.tasks.filter(lt => lt && lt.id && mTaskIdSet.has(String(lt.id)));
+            } else {
+              localData.tasks = localData.tasks.filter(lt => lt && lt.id && !delTaskSet.has(String(lt.id)));
+            }
+            validMTasks.forEach(ct => {
+              const tIdx = localData.tasks.findIndex(lt => lt && String(lt.id) === String(ct.id));
+              if (tIdx >= 0) {
+                const lt = localData.tasks[tIdx];
+                const localHasScan = lt.status === 'completed' && lt.testResult && lt.testResult.answers;
+                if (!window.stateManager && localHasScan && ct.status !== 'completed') {
+                  localData.tasks[tIdx] = { ...ct, status: 'completed', completedDate: lt.completedDate, points: lt.points, testResult: lt.testResult, updatedAt: lt.updatedAt };
+                } else {
+                  localData.tasks[tIdx] = { ...lt, ...ct };
+                }
+              } else {
+                localData.tasks.push(ct);
+              }
+            });
+          }
         }
 
         // 2. Ardından bireysel sınav satırlarını (exam_...) ve canlı olayları (LIVE_EVENT) kronolojik olarak uygula

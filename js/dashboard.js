@@ -2110,11 +2110,15 @@ function openStudentDetailModal(id) {
       const pointSign = p.point >= 0 ? '+' : '';
       const pointColor = p.point >= 0 ? 'var(--success)' : 'var(--danger)';
       
+      const formattedPerfDate = p.date
+        ? new Date(p.date).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : '-';
+
       row.innerHTML = `
         <td><strong>${p.reason}</strong></td>
-        <td><span style="color: ${pointColor}; font-weight: 700;">${pointSign}${p.point}</span></td>
-        <td>${new Date(p.date).toLocaleString('tr-TR')}</td>
-        <td>
+        <td style="text-align: center; white-space: nowrap;"><span style="color: ${pointColor}; font-weight: 700;">${pointSign}${p.point}</span></td>
+        <td style="white-space: nowrap; font-size: 0.82rem; color: var(--text-secondary);">${formattedPerfDate}</td>
+        <td style="text-align: center; white-space: nowrap;">
           <button class="action-btn-sm delete-perf" data-perf-id="${p.id}" title="Puan Kaydını Sil">
             <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
           </button>
@@ -2383,20 +2387,31 @@ function openStudentDetailModal(id) {
     } else {
       studentTasks.forEach(task => {
         const isCompleted = task.status === 'completed';
+        const isTestTask = task.taskType === 'test';
         const statusBadge = isCompleted
           ? '<span class="badge" style="background: rgba(16, 185, 129, 0.1); color: var(--success); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 4px;">Tamamlandı</span>'
           : '<span class="badge" style="background: rgba(245, 158, 11, 0.1); color: var(--warning-dark); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 4px;">Bekliyor</span>';
+        const karneBtnHtml = (isTestTask && isCompleted && task.testResult)
+          ? ` <button type="button" class="btn btn-secondary btn-sm detail-open-task-karne" style="padding: 2px 7px; font-size: 0.72rem; height: auto; margin-left: 4px;" title="Görev Testi Sınav Karnesini Aç">📊 Karne</button>`
+          : '';
+        const typeTagHtml = isTestTask
+          ? '<span style="font-size: 0.7rem; font-weight: 800; color: #059669; background: rgba(16,185,129,0.12); padding: 1px 6px; border-radius: 4px; margin-right: 5px;">Test</span>'
+          : '';
         const ptColor = task.points >= 0 ? '#8b5cf6' : 'var(--danger)';
         const ptSign = task.points >= 0 ? '+' : '';
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><strong>${task.description}</strong></td>
-          <td style="text-align: center; font-weight: 700; color: ${ptColor};">${ptSign}${task.points}</td>
-          <td>${task.dueDate ? new Date(task.dueDate).toLocaleDateString('tr-TR') : '-'}</td>
-          <td>${task.completedDate ? new Date(task.completedDate).toLocaleDateString('tr-TR') : '-'}</td>
-          <td style="text-align: center;">${statusBadge}</td>
+          <td>${typeTagHtml}<strong>${task.description}</strong></td>
+          <td style="text-align: center; font-weight: 700; color: ${ptColor}; white-space: nowrap;">${ptSign}${task.points}</td>
+          <td style="white-space: nowrap;">${task.dueDate ? new Date(task.dueDate).toLocaleDateString('tr-TR') : '-'}</td>
+          <td style="white-space: nowrap;">${task.completedDate ? new Date(task.completedDate).toLocaleDateString('tr-TR') : '-'}</td>
+          <td style="text-align: center; white-space: nowrap;">${statusBadge}${karneBtnHtml}</td>
         `;
+        const karneBtn = tr.querySelector('.detail-open-task-karne');
+        if (karneBtn && typeof window.openTaskTestReportModal === 'function') {
+          karneBtn.addEventListener('click', () => window.openTaskTestReportModal(task.id));
+        }
         detailTasksTbody.appendChild(tr);
       });
     }
@@ -3692,7 +3707,7 @@ function updateFlowContent(syncWithRealTime = true) {
         const releases = await response.json();
         if (Array.isArray(releases) && releases.length > 0) {
           const latestRelease = releases[0];
-          const tagName = latestRelease.tag_name || 'v1.0.147';
+          const tagName = latestRelease.tag_name || 'v1.0.148';
           
           const badge = document.getElementById('download-app-version-badge');
           if (badge) badge.textContent = `${tagName} (En Son)`;

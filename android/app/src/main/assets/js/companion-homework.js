@@ -512,9 +512,20 @@
       data.homework = data.homeworks;
       this.saveData(data);
 
-      // 3. CANLI BULUT ENTEGRASYONU: Masaüstüne anında ilet
+      // 3. CANLI BULUT ENTEGRASYONU: Masaüstüne anında ilet (Temizlenen/iptal edilen öğrenciler dahil)
+      const explicitStatusMap = { ...(hw.status || {}) };
+      if (Array.isArray(this.students)) {
+        this.students.forEach(s => {
+          if (s && s.id && !explicitStatusMap[String(s.id)]) {
+            explicitStatusMap[String(s.id)] = 'none';
+          }
+        });
+      }
       if (window.CloudSync && typeof window.CloudSync.pushLiveHomework === 'function') {
-        window.CloudSync.pushLiveHomework(dateStr, activeSection, title, hw.status);
+        window.CloudSync.pushLiveHomework(dateStr, activeSection, title, explicitStatusMap, {
+          description: hw.description || '',
+          tasks: Array.isArray(hw.tasks) ? hw.tasks : undefined
+        });
       }
 
       if (window.Companion) {
@@ -925,7 +936,10 @@
 
       // 1. Masaüstüne Canlı Olarak İlet
       if (window.CloudSync && typeof window.CloudSync.pushLiveHomework === 'function') {
-        window.CloudSync.pushLiveHomework(dueDate, activeSection, fullTitle, hw.status);
+        window.CloudSync.pushLiveHomework(dueDate, activeSection, fullTitle, hw.status, {
+          description: description || '',
+          tasks: Array.isArray(subjectEntries) ? subjectEntries : []
+        });
       }
 
       // 2. WhatsApp Paylaşımı İstenmişse
