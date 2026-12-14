@@ -195,10 +195,74 @@
   // Punto Uygulama ve Değiştirme Fonksiyonları
   const RESIZE_HANDLE_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="10 3 13 3 13 6"></polyline><polyline points="6 13 3 13 3 10"></polyline><line x1="13" y1="3" x2="9" y2="7"></line><line x1="3" y1="13" x2="7" y2="9"></line></svg>`;
 
+  let verticalRhythmRafId = null;
+
   function getNotebookLineHeight() {
     if (!notebookTextarea) return 48;
     const val = parseInt(getComputedStyle(notebookTextarea).getPropertyValue('--nb-line-height'), 10);
     return val > 0 ? val : 48;
+  }
+
+  function getNotebookContentOriginY() {
+    if (!notebookTextarea) return 0;
+    const cs = getComputedStyle(notebookTextarea);
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    return notebookTextarea.getBoundingClientRect().top + borderTop + padTop - notebookTextarea.scrollTop;
+  }
+
+  function syncAllNotebookVerticalRhythm() {
+    if (!notebookTextarea || notebookTextarea.offsetParent === null) return;
+    const lineHeight = getNotebookLineHeight();
+    if (!lineHeight || lineHeight <= 0) return;
+
+    const directChildren = Array.from(notebookTextarea.children);
+    directChildren.forEach((child) => {
+      const blockWidget = child.matches('.sticky-note-block, .notebook-table-wrapper, .notebook-image-wrapper')
+        ? child
+        : child.querySelector('.sticky-note-block, .notebook-table-wrapper, .notebook-image-wrapper');
+
+      child.style.removeProperty('margin-bottom');
+      if (blockWidget && blockWidget !== child) {
+        blockWidget.style.removeProperty('margin-bottom');
+      }
+
+      const target = blockWidget || child;
+      const originY = getNotebookContentOriginY();
+      const rect = target.getBoundingClientRect();
+      if (rect.height <= 0) return;
+
+      const relBottom = rect.bottom - originY;
+      const isSticky = target.classList.contains('sticky-note-block');
+      const isImage = target.classList.contains('notebook-image-wrapper');
+      const minGap = isSticky ? Math.max(8, Math.round(lineHeight * 0.25)) : (isImage ? 4 : 0);
+
+      const remainder = Math.abs(relBottom - Math.round(relBottom / lineHeight) * lineHeight);
+      if (!blockWidget && remainder <= 0.75) {
+        return;
+      }
+
+      const targetRows = Math.max(1, Math.ceil((relBottom + minGap - 0.5) / lineHeight));
+      const targetBottom = targetRows * lineHeight;
+      const neededMarginBottom = targetBottom - relBottom;
+
+      if (neededMarginBottom > 0.5) {
+        child.style.setProperty('margin-bottom', neededMarginBottom.toFixed(2) + 'px', 'important');
+        if (blockWidget && blockWidget !== child) {
+          blockWidget.style.setProperty('margin-bottom', '0px', 'important');
+        }
+      }
+    });
+  }
+
+  function scheduleNotebookVerticalRhythmSync() {
+    if (verticalRhythmRafId) {
+      cancelAnimationFrame(verticalRhythmRafId);
+    }
+    verticalRhythmRafId = requestAnimationFrame(() => {
+      verticalRhythmRafId = null;
+      syncAllNotebookVerticalRhythm();
+    });
   }
 
   function syncImageLineAlignment(wrapper) {
@@ -237,10 +301,14 @@
         if (img.complete && img.naturalHeight > 0) {
           syncImageLineAlignment(wrapper);
         } else {
-          img.addEventListener('load', () => syncImageLineAlignment(wrapper), { once: true });
+          img.addEventListener('load', () => {
+            syncImageLineAlignment(wrapper);
+            scheduleNotebookVerticalRhythmSync();
+          }, { once: true });
         }
       }
     });
+    syncAllNotebookVerticalRhythm();
   }
 
   function applyNotebookFontSize(sizeKey) {
@@ -257,6 +325,7 @@
       localStorage.setItem('sinif_asistani_notebook_fontsize', sizeKey);
     } catch (e) {}
     syncAllNotebookImages();
+    scheduleNotebookVerticalRhythmSync();
   }
 
   function changeNotebookFontSizeStep(delta) {
@@ -328,10 +397,25 @@
       const title = topicTitleInput ? topicTitleInput.value.trim() : '';
       const content = notebookTextarea.innerHTML;
 
+      let drawingOverlayHtml = '';
+      if (Array.isArray(activeNbDrawings) && activeNbDrawings.length > 0 && typeof exportNbDrawingsAsDataUrl === 'function') {
+        const pngUrl = exportNbDrawingsAsDataUrl();
+        if (pngUrl) {
+          drawingOverlayHtml = `<img class="notebook-print-draw-img" src="${pngUrl}" alt="Defter Çizimleri">`;
+        }
+      }
+
+      let overlaysPrintHtml = '';
+      if (Array.isArray(activeNbOverlays) && activeNbOverlays.length > 0 && typeof renderNbOverlaysPrintHtml === 'function') {
+        overlaysPrintHtml = renderNbOverlaysPrintHtml();
+      }
+
       notebookPrintArea.innerHTML = `
         <div class="notebook-print-sheet">
           ${title ? `<div class="notebook-print-title">${escapeHTML(title)}</div>` : ''}
           <div class="notebook-print-content">${content}</div>
+          ${overlaysPrintHtml}
+          ${drawingOverlayHtml}
         </div>
       `;
 
@@ -820,6 +904,7 @@
       const lineClass = isBullet ? 'notebook-bullet-line' : 'notebook-numbered-line';
       const formattedMarker = (val || (isBullet ? '•' : '1.')).trim();
       const indentStyle = isBullet ? 'padding-left: 32px !important;' : 'padding-left: 0px !important;';
+      const markerHtml = `<strong class="notebook-item-marker" style="color: #ef4444 !important;">${escapeHTML(formattedMarker)}</strong>\u00A0`;
 
       const isBlockEmpty = currentBlock && (
         currentBlock.textContent.trim() === '' &&
@@ -832,7 +917,7 @@
         currentBlock.setAttribute('data-list-type', type);
         currentBlock.setAttribute('data-marker', formattedMarker);
         currentBlock.style.cssText = `${indentStyle} min-height: var(--nb-line-height); line-height: var(--nb-line-height); margin: 0;`;
-        currentBlock.innerHTML = `<strong class="notebook-item-marker">${escapeHTML(formattedMarker)}</strong>&nbsp;`;
+        currentBlock.innerHTML = markerHtml;
         targetLine = currentBlock;
       } else {
         const newLine = document.createElement('div');
@@ -840,7 +925,7 @@
         newLine.setAttribute('data-list-type', type);
         newLine.setAttribute('data-marker', formattedMarker);
         newLine.style.cssText = `${indentStyle} min-height: var(--nb-line-height); line-height: var(--nb-line-height); margin: 0;`;
-        newLine.innerHTML = `<strong class="notebook-item-marker">${escapeHTML(formattedMarker)}</strong>&nbsp;`;
+        newLine.innerHTML = markerHtml;
 
         if (currentBlock && currentBlock.parentNode === notebookTextarea) {
           if (currentBlock.nextSibling) {
@@ -855,8 +940,13 @@
       }
 
       if (targetLine && sel) {
+        const textNode = targetLine.lastChild;
         const newRange = document.createRange();
-        newRange.selectNodeContents(targetLine);
+        if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+          newRange.setStart(textNode, textNode.textContent.length);
+        } else {
+          newRange.selectNodeContents(targetLine);
+        }
         newRange.collapse(false);
         sel.removeAllRanges();
         sel.addRange(newRange);
@@ -1107,19 +1197,71 @@
     if (notebookTextarea) {
       notebookTextarea.addEventListener('input', () => {
         syncOrderedListContinuity();
+        scheduleNotebookVerticalRhythmSync();
         triggerAutoSave();
       });
 
-      // Tab / Shift+Tab ile girintileme ve liste desteği
+      // Dış kaynaktan yapıştırılan zengin HTML stillerinin satır çizgisini bozmasını engelle
+      notebookTextarea.addEventListener('paste', (e) => {
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd) return;
+        const hasImageFile = Array.from(cd.items || []).some((it) => it.type && it.type.startsWith('image/'));
+        if (hasImageFile) {
+          scheduleNotebookVerticalRhythmSync();
+          return;
+        }
+        const plainText = cd.getData('text/plain');
+        if (typeof plainText === 'string') {
+          e.preventDefault();
+          document.execCommand('insertText', false, plainText.replace(/\r\n?/g, '\n'));
+          scheduleNotebookVerticalRhythmSync();
+          triggerAutoSave();
+        }
+      });
+
+      // Tab / Shift+Tab ile satırın içine ilerleme (4 boşluk) ve geri alma
       notebookTextarea.addEventListener('keydown', (e) => {
         if (e.key === 'Tab') {
           e.preventDefault();
-          if (e.shiftKey) {
-            document.execCommand('outdent', false, null);
+          const sel = window.getSelection();
+          if (!sel || sel.rangeCount === 0) return;
+          const range = sel.getRangeAt(0);
+          if (!e.shiftKey) {
+            const tabText = '\u00A0\u00A0\u00A0\u00A0';
+            let handled = false;
+            try {
+              handled = document.execCommand('insertText', false, tabText);
+            } catch (err) {
+              handled = false;
+            }
+            if (!handled) {
+              range.deleteContents();
+              const tn = document.createTextNode(tabText);
+              range.insertNode(tn);
+              const nextRange = document.createRange();
+              nextRange.setStartAfter(tn);
+              nextRange.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(nextRange);
+            }
           } else {
-            document.execCommand('indent', false, null);
+            const node = range.startContainer;
+            if (node && node.nodeType === Node.TEXT_NODE && range.startOffset > 0) {
+              const before = node.textContent.slice(0, range.startOffset);
+              const m = before.match(/[\u00A0 ]{1,4}$/);
+              if (m) {
+                const removeLen = m[0].length;
+                const newPos = range.startOffset - removeLen;
+                node.textContent = node.textContent.slice(0, newPos) + node.textContent.slice(range.startOffset);
+                const nextRange = document.createRange();
+                nextRange.setStart(node, newPos);
+                nextRange.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(nextRange);
+              }
+            }
           }
-          syncOrderedListContinuity();
+          updateSavedRange();
           triggerAutoSave();
           return;
         }
@@ -1177,7 +1319,7 @@
               newLine.setAttribute('data-marker', nextMarker);
               const indentStyle = isBullet ? 'padding-left: 32px !important;' : 'padding-left: 0px !important;';
               newLine.style.cssText = `${indentStyle} min-height: var(--nb-line-height); line-height: var(--nb-line-height); margin: 0;`;
-              newLine.innerHTML = `<strong class="notebook-item-marker">${escapeHTML(nextMarker)}</strong>&nbsp;`;
+              newLine.innerHTML = `<strong class="notebook-item-marker" style="color: #ef4444 !important;">${escapeHTML(nextMarker)}</strong>\u00A0`;
 
               if (listLine.nextSibling) {
                 listLine.parentNode.insertBefore(newLine, listLine.nextSibling);
@@ -1186,7 +1328,12 @@
               }
 
               const newRange = document.createRange();
-              newRange.selectNodeContents(newLine);
+              const textNode = newLine.lastChild;
+              if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+                newRange.setStart(textNode, textNode.textContent.length);
+              } else {
+                newRange.selectNodeContents(newLine);
+              }
               newRange.collapse(false);
               sel.removeAllRanges();
               sel.addRange(newRange);
@@ -1300,6 +1447,7 @@
           window.removeEventListener('pointercancel', onPointerUp);
           wrapper.classList.remove('is-resizing');
           syncImageLineAlignment(wrapper);
+          scheduleNotebookVerticalRhythmSync();
           triggerAutoSave();
         };
 
@@ -1427,17 +1575,37 @@
     const toggleTextColorRed = () => {
       isRedMode = !isRedMode;
       const color = isRedMode ? '#ef4444' : '#1e293b';
-      
+
       if (notebookColorIndicator) {
         notebookColorIndicator.style.backgroundColor = color;
       }
       if (notebookTextarea) {
         notebookTextarea.focus();
+        const sel = window.getSelection ? window.getSelection() : null;
+        let inEditor = false;
+        if (sel && sel.rangeCount > 0) {
+          let node = sel.getRangeAt(0).commonAncestorContainer;
+          if (node && node.nodeType === Node.TEXT_NODE) node = node.parentNode;
+          while (node) {
+            if (node === notebookTextarea) {
+              inEditor = true;
+              break;
+            }
+            node = node.parentNode;
+          }
+        }
+        if (!inEditor && savedRange && sel) {
+          try {
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+          } catch (e) {}
+        }
       }
       document.execCommand('foreColor', false, color);
     };
 
     if (btnRedTitle) {
+      btnRedTitle.addEventListener('mousedown', (e) => e.preventDefault());
       btnRedTitle.addEventListener('click', toggleTextColorRed);
     }
 
@@ -1547,15 +1715,10 @@
     const btnPdfTimer = document.getElementById('btn-pdf-quick-timer');
     if (btnPdfTimer) btnPdfTimer.addEventListener('click', openTimer);
 
-    // Defter Tam Ekran Butonları
-    const btnNotebookCaller = document.getElementById('btn-notebook-quick-caller');
-    if (btnNotebookCaller) btnNotebookCaller.addEventListener('click', openCaller);
-
-    const btnNotebookPuan = document.getElementById('btn-notebook-quick-puan');
-    if (btnNotebookPuan) btnNotebookPuan.addEventListener('click', openQuickPoint);
-
-    const btnNotebookTimer = document.getElementById('btn-notebook-quick-timer');
-    if (btnNotebookTimer) btnNotebookTimer.addEventListener('click', openTimer);
+    // Defter Çizim, Çıkartma & Yazı Kutusu Motorunu Başlat
+    if (typeof initNbDrawPalette === 'function') {
+      initNbDrawPalette();
+    }
 
     // Global durum değişikliklerinde listeyi yenile
     document.addEventListener('stateChanged', () => {
@@ -1565,13 +1728,15 @@
     });
 
     // Sayfa açıldığında defterleri yükle
+    initNotebookShortcuts();
     loadInitialNotebooks();
 
-    // Ekran boyutu değiştiğinde konu başlığı yazı boyutunu güncelle
+    // Ekran boyutu değiştiğinde konu başlığı yazı boyutunu ve çizim katmanını güncelle
     window.addEventListener('resize', () => {
       if (isActiveTab('notebooks')) {
         adjustTopicTitleFontSize();
         syncAllNotebookImages();
+        if (typeof resizeAndRedrawNbCanvas === 'function') resizeAndRedrawNbCanvas();
       }
     });
   }
@@ -1590,6 +1755,7 @@
   // Grid Görünümünü Göster
   function showGridView() {
     savePendingChanges(); // Varsa bekleyen değişiklikleri kaydet
+    if (typeof closeNbDrawPaletteOnExit === 'function') closeNbDrawPaletteOnExit();
     currentNotebookId = null;
     currentTopicId = null;
 
@@ -1799,6 +1965,10 @@
       isRedMode = false;
       if (notebookColorIndicator) {
         notebookColorIndicator.style.backgroundColor = '#1e293b';
+      }
+
+      if (typeof loadNbTopicDrawingsAndOverlays === 'function') {
+        loadNbTopicDrawingsAndOverlays(topic);
       }
     }
     adjustTopicTitleFontSize();
@@ -2055,6 +2225,7 @@
       modalTable.classList.remove('active');
     }
 
+    scheduleNotebookVerticalRhythmSync();
     triggerAutoSave();
   }
 
@@ -2096,6 +2267,7 @@
       window.safeCreateIcons();
     }
 
+    scheduleNotebookVerticalRhythmSync();
     triggerAutoSave();
   }
 
@@ -2120,6 +2292,10 @@
         }
         if (notebookTextarea) {
           topic.content = notebookTextarea.innerHTML;
+        }
+        if (typeof getCloneableNbDrawings === 'function') {
+          topic.drawings = getCloneableNbDrawings();
+          topic.overlays = getCloneableNbOverlays();
         }
         topic.updatedAt = new Date().toISOString();
       }
@@ -2165,11 +2341,22 @@
       if (topic) {
         const oldContent = topic.content;
         const oldTitle = topic.title;
+        const oldDrawingsStr = JSON.stringify(topic.drawings || []);
+        const oldOverlaysStr = JSON.stringify(topic.overlays || []);
+        const nextDrawings = (typeof getCloneableNbDrawings === 'function') ? getCloneableNbDrawings() : (topic.drawings || []);
+        const nextOverlays = (typeof getCloneableNbOverlays === 'function') ? getCloneableNbOverlays() : (topic.overlays || []);
 
         if (notebookTextarea) topic.content = notebookTextarea.innerHTML;
         if (topicTitleInput) topic.title = topicTitleInput.value.trim() || 'Başlıksız Konu';
+        topic.drawings = nextDrawings;
+        topic.overlays = nextOverlays;
 
-        if (oldContent !== topic.content || oldTitle !== topic.title) {
+        if (
+          oldContent !== topic.content ||
+          oldTitle !== topic.title ||
+          oldDrawingsStr !== JSON.stringify(nextDrawings) ||
+          oldOverlaysStr !== JSON.stringify(nextOverlays)
+        ) {
           topic.updatedAt = new Date().toISOString();
           changed = true;
         }
@@ -2211,11 +2398,22 @@
         if (topic) {
           const oldContent = topic.content;
           const oldTitle = topic.title;
+          const oldDrawingsStr = JSON.stringify(topic.drawings || []);
+          const oldOverlaysStr = JSON.stringify(topic.overlays || []);
+          const nextDrawings = (typeof getCloneableNbDrawings === 'function') ? getCloneableNbDrawings() : (topic.drawings || []);
+          const nextOverlays = (typeof getCloneableNbOverlays === 'function') ? getCloneableNbOverlays() : (topic.overlays || []);
 
           if (notebookTextarea) topic.content = notebookTextarea.innerHTML;
           if (topicTitleInput) topic.title = topicTitleInput.value.trim() || 'Başlıksız Konu';
+          topic.drawings = nextDrawings;
+          topic.overlays = nextOverlays;
 
-          if (oldContent !== topic.content || oldTitle !== topic.title) {
+          if (
+            oldContent !== topic.content ||
+            oldTitle !== topic.title ||
+            oldDrawingsStr !== JSON.stringify(nextDrawings) ||
+            oldOverlaysStr !== JSON.stringify(nextOverlays)
+          ) {
             topic.updatedAt = new Date().toISOString();
             changed = true;
           }
@@ -2328,6 +2526,7 @@
       if (!inserted && notebookTextarea) {
         notebookTextarea.innerHTML += html + ' ';
       }
+      scheduleNotebookVerticalRhythmSync();
       triggerAutoSave();
     }
   }
@@ -4493,6 +4692,1976 @@
       if (openBtn) openBtn.click();
     }, 120);
   };
+
+  // =========================================================================
+  // DEFTER MODU ÇİZİM, ÇIKARTMA İKONLARI & CANVA TARZI YAZI KUTULARI MOTORU
+  // =========================================================================
+  let nbDrawTool = 'hand';
+  let nbDrawColor = '#ef4444';
+  let nbDrawSize = 4;
+  let nbDrawPaletteOpen = false;
+  let nbDrawInitialized = false;
+  let activeNbDrawings = [];
+  let activeNbOverlays = [];
+  let activeNbUndoStack = [];
+  let activeNbRedoStack = [];
+  let activeNbTextEditor = null;
+  let selectedNbOverlayId = null;
+
+  const NB_STICKERS = [
+    {
+      id: 'star', label: 'Yıldız',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 6l7.7 15.6L57 24.1 44.5 36.3l3 17.2L32 45.4 16.5 53.5l3-17.2L7 24.1l17.3-2.5L32 6z" fill="#FACC15" stroke="#CA8A04" stroke-width="3" stroke-linejoin="round"/><circle cx="26" cy="27" r="2.2" fill="#FFFBEB"/></svg>`
+    },
+    {
+      id: 'trophy', label: 'Kupa',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M18 12h28v14c0 9-6.3 16-14 16s-14-7-14-16V12z" fill="#FBBF24" stroke="#B45309" stroke-width="3"/><path d="M18 16h-7c0 9 3 13 8 14M46 16h7c0 9-3 13-8 14" stroke="#B45309" stroke-width="3" stroke-linecap="round"/><path d="M32 42v9M22 54h20l-2-5H24l-2 5z" fill="#D97706" stroke="#92400E" stroke-width="2.5" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'medal', label: 'Madalya',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M22 8l10 18 10-18H22z" fill="#3B82F6"/><path d="M16 8l10 18h-8L10 8h6zM48 8L38 26h8l8-18h-6z" fill="#EF4444"/><circle cx="32" cy="40" r="15" fill="#FACC15" stroke="#B45309" stroke-width="3"/><text x="32" y="45" text-anchor="middle" font-size="16" font-weight="900" fill="#92400E">1</text></svg>`
+    },
+    {
+      id: 'badge-ok', label: 'Aferin',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" fill="#10B981" stroke="#047857" stroke-width="3"/><path d="M21 33l7 7 15-16" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'heart', label: 'Kalp',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 54S10 40.5 10 23.5C10 15.8 16.2 10 23.5 10c4.4 0 8.2 2.2 10.5 5.4C36.3 12.2 40.1 10 44.5 10 51.8 10 58 15.8 58 23.5 58 40.5 32 54 32 54z" transform="translate(-2 0)" fill="#F43F5E" stroke="#BE123C" stroke-width="3" stroke-linejoin="round"/><path d="M18 20c1.2-3 4-4.5 6.5-4.5" stroke="#FDA4AF" stroke-width="3" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'clap', label: 'Harika',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><rect x="6" y="14" width="52" height="36" rx="14" fill="#6366F1" stroke="#3730A3" stroke-width="3"/><text x="32" y="37" text-anchor="middle" font-size="13" font-weight="900" fill="#FFFFFF">HARİKA!</text></svg>`
+    },
+    {
+      id: 'alert', label: 'Dikkat',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 9L57 53H7L32 9z" fill="#FEF08A" stroke="#DC2626" stroke-width="4" stroke-linejoin="round"/><path d="M32 24v15" stroke="#DC2626" stroke-width="4.5" stroke-linecap="round"/><circle cx="32" cy="46" r="2.8" fill="#DC2626"/></svg>`
+    },
+    {
+      id: 'bulb', label: 'Fikir',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 10c-9.9 0-18 8-18 17.8 0 6.5 3.6 12.1 9 15.2V48h18v-5c5.4-3.1 9-8.7 9-15.2C50 18 41.9 10 32 10z" fill="#FDE047" stroke="#CA8A04" stroke-width="3"/><rect x="25" y="48" width="14" height="7" rx="2" fill="#94A3B8" stroke="#475569" stroke-width="2"/><path d="M27 28c0-3 2.5-5 5-5" stroke="#FEF9C3" stroke-width="3" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'pin', label: 'Raptiye',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="36" cy="24" r="14" fill="#EF4444" stroke="#991B1B" stroke-width="3"/><circle cx="32" cy="20" r="4" fill="#FCA5A5"/><path d="M26 34L12 52l18-14" fill="#CBD5E1" stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'target', label: 'Hedef',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" fill="#FFFFFF" stroke="#EF4444" stroke-width="4"/><circle cx="32" cy="32" r="15" fill="#FFFFFF" stroke="#EF4444" stroke-width="4"/><circle cx="32" cy="32" r="6" fill="#EF4444"/><path d="M48 16L34 30" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'arrow-red', label: 'Ok',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M10 32h36M36 18l16 14-16 14" stroke="#EF4444" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'question', label: 'Soru',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" fill="#3B82F6" stroke="#1D4ED8" stroke-width="3"/><text x="32" y="43" text-anchor="middle" font-size="34" font-weight="900" fill="#FFFFFF">?</text></svg>`
+    },
+    {
+      id: 'bang', label: 'Önemli',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" fill="#F97316" stroke="#C2410C" stroke-width="3"/><text x="32" y="43" text-anchor="middle" font-size="34" font-weight="900" fill="#FFFFFF">!</text></svg>`
+    },
+    {
+      id: 'clock', label: 'Saat',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="34" r="21" fill="#E0F2FE" stroke="#0284C7" stroke-width="4"/><path d="M32 22v12l8 5" stroke="#0F172A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 14l6-5M50 14l-6-5" stroke="#0284C7" stroke-width="4" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'book', label: 'Kitap',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M10 16c8-4 16-2 22 3 6-5 14-7 22-3v32c-8-4-16-2-22 3-6-5-14-7-22-3V16z" fill="#A5F3FC" stroke="#0E7490" stroke-width="3" stroke-linejoin="round"/><path d="M32 19v32" stroke="#0E7490" stroke-width="3"/></svg>`
+    },
+    {
+      id: 'pencil', label: 'Kalem',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M44 10l10 10-30 30-12 2 2-12 30-30z" fill="#FACC15" stroke="#B45309" stroke-width="3" stroke-linejoin="round"/><path d="M39 15l10 10" stroke="#DC2626" stroke-width="3"/></svg>`
+    },
+    {
+      id: 'search', label: 'İncele',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="27" cy="27" r="16" fill="#E0E7FF" stroke="#4F46E5" stroke-width="4"/><path d="M39 39l14 14" stroke="#4F46E5" stroke-width="6" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'rocket', label: 'Roket',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 8c10 8 14 20 12 34H20c-2-14 2-26 12-34z" fill="#F43F5E" stroke="#9F1239" stroke-width="3"/><circle cx="32" cy="25" r="5" fill="#E0F2FE" stroke="#0369A1" stroke-width="2.5"/><path d="M20 34l-8 8h8M44 34l8 8h-8" fill="#F59E0B" stroke="#B45309" stroke-width="2.5" stroke-linejoin="round"/><path d="M27 42l5 12 5-12" fill="#FACC15"/></svg>`
+    },
+    {
+      id: 'globe', label: 'Dünya',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="23" fill="#38BDF8" stroke="#0369A1" stroke-width="3"/><path d="M22 14c4 5 2 10 6 14s10 2 12 8-4 12-10 14c-5-4-12-8-12-16 0-8 2-15 4-20z" fill="#22C55E"/></svg>`
+    },
+    {
+      id: 'math', label: 'Matematik',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><rect x="10" y="10" width="20" height="20" rx="5" fill="#6366F1"/><rect x="34" y="10" width="20" height="20" rx="5" fill="#10B981"/><rect x="10" y="34" width="20" height="20" rx="5" fill="#F59E0B"/><rect x="34" y="34" width="20" height="20" rx="5" fill="#EF4444"/><text x="20" y="25" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">+</text><text x="44" y="25" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">−</text><text x="20" y="49" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">×</text><text x="44" y="49" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">÷</text></svg>`
+    },
+    {
+      id: 'apple', label: 'Elma',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M32 20c-8-4-18 2-18 14 0 12 8 20 14 20 2 0 3-1 4-1s2 1 4 1c6 0 14-8 14-20 0-12-10-18-18-14z" fill="#EF4444" stroke="#991B1B" stroke-width="3"/><path d="M32 18c0-5 3-9 7-10" stroke="#78350F" stroke-width="3" stroke-linecap="round"/><ellipse cx="38" cy="14" rx="6" ry="3" fill="#22C55E"/></svg>`
+    },
+    {
+      id: 'smile', label: 'Gülümse',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" fill="#FDE047" stroke="#CA8A04" stroke-width="3"/><circle cx="24" cy="26" r="3" fill="#1E293B"/><circle cx="40" cy="26" r="3" fill="#1E293B"/><path d="M22 37c3 5 17 5 20 0" stroke="#1E293B" stroke-width="3.5" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'ribbon', label: 'Kurdele',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M10 18h44l-6 14 6 14H10l6-14-6-14z" fill="#EC4899" stroke="#9D174D" stroke-width="3" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'flag', label: 'Bayrak',
+      svg: `<svg viewBox="0 0 64 64" fill="none"><path d="M14 10v44" stroke="#475569" stroke-width="4" stroke-linecap="round"/><path d="M16 12h34l-7 10 7 10H16V12z" fill="#EF4444" stroke="#991B1B" stroke-width="2.5" stroke-linejoin="round"/></svg>`
+    }
+  ];
+
+  const NB_TEXTBOX_PRESETS = [
+    {
+      id: 'pill-thin', label: 'Kapsül', defaultW: 250, defaultH: 64, defaultColor: '#1e293b',
+      svg: `<svg viewBox="0 0 260 64" preserveAspectRatio="none" fill="none"><rect x="4" y="4" width="252" height="56" rx="28" fill="#FFFFFF" stroke="#64748B" stroke-width="2.5"/></svg>`
+    },
+    {
+      id: 'round-shadow', label: 'Gölgeli Kutu', defaultW: 250, defaultH: 72, defaultColor: '#0f172a',
+      svg: `<svg viewBox="0 0 260 72" preserveAspectRatio="none" fill="none"><rect x="8" y="8" width="248" height="58" rx="14" fill="#CBD5E1"/><rect x="4" y="4" width="248" height="58" rx="14" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/></svg>`
+    },
+    {
+      id: 'sketch-frame', label: 'Eskiz Çerçeve', defaultW: 250, defaultH: 72, defaultColor: '#0f172a',
+      svg: `<svg viewBox="0 0 260 72" preserveAspectRatio="none" fill="none"><rect x="6" y="6" width="248" height="60" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/><path d="M4 9L255 4M8 67L257 64M7 4L4 68M253 5L256 67" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'brush-peach', label: 'Şeftali Fırça', defaultW: 260, defaultH: 64, defaultColor: '#7c2d12',
+      svg: `<svg viewBox="0 0 260 64" preserveAspectRatio="none" fill="none"><path d="M12 18c48-5 190-6 236 1 5 2 6 24 0 28-46 5-188 6-234-1-6-3-7-24-2-28z" fill="#FED7AA" opacity="0.92"/></svg>`
+    },
+    {
+      id: 'watercolor-kraft', label: 'Suluboya Kraft', defaultW: 240, defaultH: 110, defaultColor: '#451a03',
+      svg: `<svg viewBox="0 0 240 110" preserveAspectRatio="none" fill="none"><path d="M16 14c42-6 168-4 206 2 8 6 10 66 2 78-38 8-174 6-210-2-8-14-6-66 2-78z" fill="#E7D3C5"/><path d="M12 22c30-2 186-2 216 4" stroke="#D6B9A6" stroke-width="5" stroke-linecap="round" opacity="0.5"/></svg>`
+    },
+    {
+      id: 'blob-sage', label: 'Zeytin Blok', defaultW: 240, defaultH: 105, defaultColor: '#1e293b',
+      svg: `<svg viewBox="0 0 240 105" preserveAspectRatio="none" fill="none"><path d="M14 18C20 8 214 6 226 16c8 12 8 62-2 74-14 10-198 10-210 0-8-12-8-60 0-72z" fill="#C7C9A4"/></svg>`
+    },
+    {
+      id: 'retro-gold', label: 'Altın Gölgeli', defaultW: 250, defaultH: 74, defaultColor: '#0f172a',
+      svg: `<svg viewBox="0 0 260 74" preserveAspectRatio="none" fill="none"><rect x="6" y="12" width="246" height="56" rx="18" fill="#FACC15" stroke="#0F172A" stroke-width="2.5"/><rect x="4" y="4" width="246" height="56" rx="18" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5"/></svg>`
+    },
+    {
+      id: 'ribbon-green', label: 'Elmas Şerit', defaultW: 270, defaultH: 64, defaultColor: '#14532d',
+      svg: `<svg viewBox="0 0 270 64" preserveAspectRatio="none" fill="none"><path d="M36 18h214l14 14-14 14H36V18z" fill="#A3B98C"/><path d="M24 12l20 20-20 20L4 32l20-20z" fill="#7D9963"/></svg>`
+    },
+    {
+      id: 'brush-pink', label: 'Pembe Fırça', defaultW: 260, defaultH: 78, defaultColor: '#831843',
+      svg: `<svg viewBox="0 0 260 78" preserveAspectRatio="none" fill="none"><path d="M16 20c50-9 180-8 228 0 10 8 10 34 0 42-48 8-178 9-228 0-9-10-9-34 0-42z" fill="#FBCFE8"/><path d="M22 14l40-3M195 66l42-2" stroke="#F9A8D4" stroke-width="4" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'card-classic', label: 'Klasik Kart', defaultW: 240, defaultH: 108, defaultColor: '#0f172a',
+      svg: `<svg viewBox="0 0 240 108" preserveAspectRatio="none" fill="none"><rect x="5" y="5" width="230" height="98" rx="18" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/></svg>`
+    },
+    {
+      id: 'cloud-pink', label: 'Bulut Kutusu', defaultW: 250, defaultH: 108, defaultColor: '#831843',
+      svg: `<svg viewBox="0 0 250 108" preserveAspectRatio="none" fill="none"><path d="M24 34c-8-14 12-26 36-20 18-12 52-12 70 0 24-8 50 4 46 20 14 8 14 34 0 42 4 16-22 28-46 20-18 12-52 12-70 0-24 6-44-6-36-20-14-8-14-34 0-42z" fill="#F9A8D4" stroke="#DB2777" stroke-width="3" stroke-linejoin="round"/></svg>`
+    },
+    {
+      id: 'bracket-green', label: 'Köşeli Band', defaultW: 265, defaultH: 64, defaultColor: '#14532d',
+      svg: `<svg viewBox="0 0 265 64" preserveAspectRatio="none" fill="none"><rect x="14" y="12" width="237" height="40" fill="#FEFCE8" stroke="#CBD5E1" stroke-width="1.5"/><path d="M22 10H10v44h12M243 10h12v44h-12" stroke="#166534" stroke-width="5" stroke-linecap="square"/></svg>`
+    },
+    {
+      id: 'brush-teal', label: 'Petrol Fırça', defaultW: 260, defaultH: 78, defaultColor: '#ffffff',
+      svg: `<svg viewBox="0 0 260 78" preserveAspectRatio="none" fill="none"><path d="M12 18c54-6 184-6 236 0 6 10 6 36 0 44-52 6-182 6-236 0-6-10-6-36 0-44z" fill="#2E6F73"/><path d="M18 14l70-3M160 66l74-2" stroke="#1E4E52" stroke-width="3" stroke-linecap="round"/></svg>`
+    },
+    {
+      id: 'washi-sticky', label: 'Bantlı Not', defaultW: 210, defaultH: 135, defaultColor: '#451a03',
+      svg: `<svg viewBox="0 0 210 135" preserveAspectRatio="none" fill="none"><path d="M10 16h190v96l-24 17H10V16z" fill="#FEF3C7" stroke="#FDE68A" stroke-width="2"/><path d="M176 129v-17h24l-24 17z" fill="#D97706" opacity="0.55"/><rect x="4" y="8" width="46" height="14" rx="2" transform="rotate(-24 27 15)" fill="#FDBA74" opacity="0.85"/></svg>`
+    },
+    {
+      id: 'stacked-kraft', label: 'Katmanlı Kraft', defaultW: 205, defaultH: 135, defaultColor: '#292524',
+      svg: `<svg viewBox="0 0 205 135" preserveAspectRatio="none" fill="none"><rect x="12" y="10" width="180" height="116" rx="3" transform="rotate(2 102 68)" fill="#E7D8C9" stroke="#78716C" stroke-width="2"/><rect x="8" y="8" width="180" height="116" rx="3" fill="#F5EBE0" stroke="#57534E" stroke-width="2.2"/></svg>`
+    },
+    {
+      id: 'double-minimal', label: 'Çift Çerçeve', defaultW: 250, defaultH: 88, defaultColor: '#1e293b',
+      svg: `<svg viewBox="0 0 250 88" preserveAspectRatio="none" fill="none"><rect x="4" y="4" width="242" height="80" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/><rect x="10" y="10" width="230" height="68" rx="2" fill="none" stroke="#CBD5E1" stroke-width="1.5"/></svg>`
+    }
+  ];
+
+  function getCloneableNbDrawings() {
+    return JSON.parse(JSON.stringify(activeNbDrawings || []));
+  }
+
+  function getCloneableNbOverlays() {
+    return JSON.parse(JSON.stringify(activeNbOverlays || []));
+  }
+
+  function getNbTextFontSizePx(size, stageWidth) {
+    const scaleFactor = Math.max(0.75, (stageWidth || 800) / 800);
+    const s = Number(size) || 4;
+    const basePx = s <= 2 ? 16 : (s >= 7 ? 30 : 22);
+    return Math.max(12, Math.round(basePx * scaleFactor * 10) / 10);
+  }
+
+  function drawSingleNbShape(ctx, shape, w, scrollOffsetY = 0) {
+    if (!shape || !ctx) return;
+    const scaleFactor = Math.max(0.7, w / 800);
+    const baseSize = Math.max(1.4, (Number(shape.size) || 4) * scaleFactor);
+
+    ctx.save();
+    ctx.strokeStyle = shape.color || '#ef4444';
+    ctx.fillStyle = shape.color || '#ef4444';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (shape.type === 'highlighter') {
+      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = Math.max(12, baseSize * 4.5);
+    } else {
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = baseSize;
+    }
+
+    if (shape.type === 'pen' || shape.type === 'highlighter') {
+      const pts = shape.points;
+      if (Array.isArray(pts) && pts.length > 0) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] * w, pts[0][1] - scrollOffsetY);
+        if (pts.length === 1) {
+          ctx.lineTo(pts[0][0] * w + 0.1, pts[0][1] - scrollOffsetY + 0.1);
+        } else {
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i][0] * w, pts[i][1] - scrollOffsetY);
+          }
+        }
+        ctx.stroke();
+      }
+    } else if (shape.type === 'line') {
+      ctx.beginPath();
+      ctx.moveTo(shape.x1 * w, shape.y1 - scrollOffsetY);
+      ctx.lineTo(shape.x2 * w, shape.y2 - scrollOffsetY);
+      ctx.stroke();
+    } else if (shape.type === 'rect') {
+      const x = Math.min(shape.x1, shape.x2) * w;
+      const y = Math.min(shape.y1, shape.y2) - scrollOffsetY;
+      const rw = Math.abs(shape.x2 - shape.x1) * w;
+      const rh = Math.abs(shape.y2 - shape.y1);
+      ctx.strokeRect(x, y, rw, rh);
+    } else if (shape.type === 'ellipse') {
+      const cx = ((shape.x1 + shape.x2) / 2) * w;
+      const cy = ((shape.y1 + shape.y2) / 2) - scrollOffsetY;
+      const rx = Math.abs(shape.x2 - shape.x1) * w / 2;
+      const ry = Math.abs(shape.y2 - shape.y1) / 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (shape.type === 'arrow') {
+      const x1 = shape.x1 * w, y1 = shape.y1 - scrollOffsetY;
+      const x2 = shape.x2 * w, y2 = shape.y2 - scrollOffsetY;
+      const headLen = Math.max(10, baseSize * 4);
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.stroke();
+    } else if (shape.type === 'text') {
+      const textStr = String(shape.text || '');
+      if (textStr) {
+        const fontSize = getNbTextFontSizePx(shape.size, w);
+        const lineHeight = fontSize * 1.28;
+        const lines = textStr.split('\n');
+        const x = shape.x * w;
+        const y = shape.y - scrollOffsetY;
+        ctx.font = `700 ${fontSize}px 'Comic Sans MS', 'Chalkboard SE', system-ui, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        const isLightColor = (shape.color || '').toLowerCase() === '#facc15';
+        ctx.strokeStyle = isLightColor ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.88)';
+        ctx.lineWidth = Math.max(1.8, fontSize * 0.14);
+        ctx.fillStyle = shape.color || '#ef4444';
+        ctx.globalAlpha = 0.98;
+        for (let i = 0; i < lines.length; i++) {
+          const ly = y + i * lineHeight;
+          ctx.strokeText(lines[i], x, ly);
+          ctx.fillText(lines[i], x, ly);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function hitTestNbShape(shape, xRatio, yPx, stageW, tolPx = 14) {
+    if (!shape) return false;
+    const px = xRatio * stageW;
+    const py = yPx;
+
+    if (shape.type === 'pen' || shape.type === 'highlighter') {
+      const pts = shape.points || [];
+      const t = shape.type === 'highlighter' ? tolPx * 1.6 : tolPx;
+      for (let i = 0; i < pts.length; i++) {
+        const ax = pts[i][0] * stageW;
+        const ay = pts[i][1];
+        if (i === 0) {
+          if (Math.hypot(px - ax, py - ay) <= t) return true;
+        } else {
+          const bx = pts[i - 1][0] * stageW;
+          const by = pts[i - 1][1];
+          const dx = ax - bx, dy = ay - by;
+          const lenSq = dx * dx + dy * dy;
+          let u = lenSq === 0 ? 0 : ((px - bx) * dx + (py - by) * dy) / lenSq;
+          u = Math.max(0, Math.min(1, u));
+          if (Math.hypot(px - (bx + u * dx), py - (by + u * dy)) <= t) return true;
+        }
+      }
+      return false;
+    }
+    if (shape.type === 'line' || shape.type === 'arrow') {
+      const x1 = shape.x1 * stageW, y1 = shape.y1;
+      const x2 = shape.x2 * stageW, y2 = shape.y2;
+      const dx = x2 - x1, dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      let u = lenSq === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / lenSq;
+      u = Math.max(0, Math.min(1, u));
+      return Math.hypot(px - (x1 + u * dx), py - (y1 + u * dy)) <= tolPx;
+    }
+    if (shape.type === 'rect') {
+      const minX = Math.min(shape.x1, shape.x2) * stageW;
+      const maxX = Math.max(shape.x1, shape.x2) * stageW;
+      const minY = Math.min(shape.y1, shape.y2);
+      const maxY = Math.max(shape.y1, shape.y2);
+      const nearH = (px >= minX - tolPx && px <= maxX + tolPx) && (Math.abs(py - minY) <= tolPx || Math.abs(py - maxY) <= tolPx);
+      const nearV = (py >= minY - tolPx && py <= maxY + tolPx) && (Math.abs(px - minX) <= tolPx || Math.abs(px - maxX) <= tolPx);
+      return nearH || nearV;
+    }
+    if (shape.type === 'ellipse') {
+      const cx = ((shape.x1 + shape.x2) / 2) * stageW;
+      const cy = (shape.y1 + shape.y2) / 2;
+      const rx = Math.max(6, Math.abs(shape.x2 - shape.x1) * stageW / 2);
+      const ry = Math.max(6, Math.abs(shape.y2 - shape.y1) / 2);
+      const norm = Math.hypot((px - cx) / rx, (py - cy) / ry);
+      return Math.abs(norm - 1) <= Math.max(0.22, tolPx / Math.min(rx, ry));
+    }
+    if (shape.type === 'text') {
+      const bw = Math.max(40, Number(shape.wPx) || 120);
+      const bh = Math.max(24, Number(shape.hPx) || 34);
+      const sx = shape.x * stageW;
+      const sy = shape.y;
+      return px >= sx - tolPx && px <= sx + bw + tolPx && py >= sy - tolPx && py <= sy + bh + tolPx;
+    }
+    return false;
+  }
+
+  function resizeAndRedrawNbCanvas(previewShape = null) {
+    const canvas = document.getElementById('notebook-draw-canvas');
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!canvas || !stage) return;
+
+    const cssW = stage.clientWidth || 1;
+    const cssH = stage.clientHeight || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.floor(cssW * dpr);
+    const targetH = Math.floor(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    for (let i = 0; i < activeNbDrawings.length; i++) {
+      if (activeNbTextEditor && activeNbTextEditor.editIndex === i) continue;
+      drawSingleNbShape(ctx, activeNbDrawings[i], cssW, scrollTop);
+    }
+    if (previewShape) {
+      drawSingleNbShape(ctx, previewShape, cssW, scrollTop);
+    }
+  }
+
+  function syncNbScrollLayers() {
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    const track = document.getElementById('notebook-overlay-track');
+    if (track) {
+      track.style.transform = `translate3d(0, ${-scrollTop}px, 0)`;
+    }
+    resizeAndRedrawNbCanvas();
+  }
+
+  function applyNbCanvasPointerMode() {
+    const canvas = document.getElementById('notebook-draw-canvas');
+    if (!canvas) return;
+    if (nbDrawTool === 'hand') {
+      canvas.style.pointerEvents = 'none';
+      canvas.style.touchAction = 'auto';
+      canvas.style.cursor = 'default';
+    } else if (nbDrawTool === 'eraser') {
+      canvas.style.pointerEvents = 'auto';
+      canvas.style.touchAction = 'none';
+      canvas.style.cursor = 'cell';
+    } else if (nbDrawTool === 'text') {
+      canvas.style.pointerEvents = 'auto';
+      canvas.style.touchAction = 'none';
+      canvas.style.cursor = 'text';
+    } else {
+      canvas.style.pointerEvents = 'auto';
+      canvas.style.touchAction = 'none';
+      canvas.style.cursor = 'crosshair';
+    }
+  }
+
+  function commitActiveNbTextEditor() {
+    if (activeNbTextEditor && typeof activeNbTextEditor.commit === 'function') {
+      activeNbTextEditor.commit();
+    }
+  }
+
+  function openNbDrawTextEditor(xRatio, yPx, editIndex = -1) {
+    commitActiveNbTextEditor();
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!stage) return;
+
+    const stageW = stage.clientWidth || 800;
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    const existing = (editIndex >= 0 && activeNbDrawings[editIndex] && activeNbDrawings[editIndex].type === 'text')
+      ? activeNbDrawings[editIndex] : null;
+
+    let curXRatio = existing ? existing.x : xRatio;
+    let curYPx = existing ? existing.y : yPx;
+    let curColor = existing ? (existing.color || nbDrawColor) : nbDrawColor;
+    let curSize = existing ? (existing.size || nbDrawSize) : nbDrawSize;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pdf-text-editor-box';
+    wrapper.style.cssText = 'position: absolute; z-index: 30; display: flex; flex-direction: column; align-items: flex-start;';
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position: absolute; top: -27px; left: 0; display: flex; align-items: center; gap: 3px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255,255,255,0.18); border-radius: 7px; padding: 2px 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.32); user-select: none; white-space: nowrap;';
+
+    const dragBtn = document.createElement('button');
+    dragBtn.type = 'button';
+    dragBtn.textContent = '✥';
+    dragBtn.title = 'Taşımak İçin Sürükleyin';
+    dragBtn.style.cssText = 'border: none; background: transparent; color: #cbd5e1; cursor: grab; font-size: 13px; padding: 2px 5px; touch-action: none;';
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.textContent = '✓';
+    okBtn.title = 'Kaydet (Enter)';
+    okBtn.style.cssText = 'border: none; background: rgba(22, 163, 74, 0.9); color: #fff; cursor: pointer; font-size: 12px; font-weight: 700; padding: 3px 7px; border-radius: 4px;';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = '✕';
+    cancelBtn.title = 'İptal (ESC)';
+    cancelBtn.style.cssText = 'border: none; background: rgba(239, 68, 68, 0.85); color: #fff; cursor: pointer; font-size: 11px; font-weight: 700; padding: 3px 6px; border-radius: 4px;';
+
+    bar.appendChild(dragBtn);
+    bar.appendChild(okBtn);
+    bar.appendChild(cancelBtn);
+
+    const textarea = document.createElement('textarea');
+    textarea.rows = 1;
+    textarea.placeholder = 'Yazın...';
+    textarea.value = existing ? String(existing.text || '') : '';
+    textarea.spellcheck = false;
+    textarea.style.cssText = "min-width: 120px; min-height: 30px; margin: 0; padding: 3px 6px; background: rgba(255,255,255,0.92); border: 1.5px dashed #6366f1; border-radius: 6px; outline: none; resize: none; overflow: hidden; white-space: pre; font-family: 'Comic Sans MS', 'Chalkboard SE', system-ui, sans-serif; font-weight: 700; line-height: 1.28; box-shadow: 0 4px 16px rgba(15,23,42,0.22); box-sizing: border-box;";
+
+    wrapper.appendChild(bar);
+    wrapper.appendChild(textarea);
+
+    const updatePos = () => {
+      const pxLeft = Math.max(4, Math.min(Math.max(4, stageW - 130), Math.round(curXRatio * stageW) - 6));
+      const pxTop = Math.max(28, Math.round(curYPx - scrollTop) - 3);
+      wrapper.style.left = pxLeft + 'px';
+      wrapper.style.top = pxTop + 'px';
+    };
+
+    const syncStyle = () => {
+      const fs = getNbTextFontSizePx(curSize, stageW);
+      textarea.style.fontSize = fs + 'px';
+      textarea.style.color = curColor;
+      textarea.style.width = 'auto';
+      textarea.style.height = 'auto';
+      const lines = (textarea.value || 'Yazın...').split('\n');
+      const maxChars = Math.max(8, ...lines.map(l => l.length));
+      textarea.style.width = Math.min(stageW - 40, Math.max(120, Math.round(maxChars * fs * 0.65 + 28))) + 'px';
+      textarea.style.height = Math.max(Math.ceil(fs * 1.28 + 10), textarea.scrollHeight) + 'px';
+    };
+
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('pointerdown', onOutsideDown, true);
+      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      if (activeNbTextEditor && activeNbTextEditor.wrapperEl === wrapper) activeNbTextEditor = null;
+      resizeAndRedrawNbCanvas();
+    };
+
+    const commit = () => {
+      if (closed) return;
+      const rawText = textarea.value.replace(/\r\n/g, '\n');
+      const trimmed = rawText.trim();
+      const prevShapes = getCloneableNbDrawings();
+      if (trimmed) {
+        const fs = getNbTextFontSizePx(curSize, stageW);
+        const lines = rawText.split('\n');
+        const maxChars = Math.max(3, ...lines.map(l => l.length));
+        const newShape = {
+          type: 'text',
+          x: Math.round(curXRatio * 10000) / 10000,
+          y: Math.round(curYPx),
+          wPx: Math.round(maxChars * fs * 0.65 + 16),
+          hPx: Math.round(lines.length * fs * 1.28 + 8),
+          text: rawText,
+          color: curColor,
+          size: curSize
+        };
+        if (existing && editIndex >= 0 && editIndex < activeNbDrawings.length) {
+          activeNbDrawings[editIndex] = newShape;
+        } else {
+          activeNbDrawings.push(newShape);
+        }
+        activeNbUndoStack.push({ prevShapes, nextShapes: getCloneableNbDrawings() });
+        if (activeNbUndoStack.length > 60) activeNbUndoStack.shift();
+        activeNbRedoStack = [];
+        triggerAutoSave();
+      } else if (existing && editIndex >= 0) {
+        activeNbDrawings.splice(editIndex, 1);
+        activeNbUndoStack.push({ prevShapes, nextShapes: getCloneableNbDrawings() });
+        activeNbRedoStack = [];
+        triggerAutoSave();
+      }
+      cleanup();
+    };
+
+    const onOutsideDown = (ev) => {
+      if (closed) return;
+      if (wrapper.contains(ev.target)) return;
+      const pal = document.getElementById('notebook-draw-palette');
+      if (pal && pal.contains(ev.target)) return;
+      commit();
+    };
+
+    let isDraggingBox = false;
+    let dStartX = 0, dStartY = 0, dStartLeft = 0, dStartTop = 0;
+    dragBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      isDraggingBox = true;
+      try { dragBtn.setPointerCapture(ev.pointerId); } catch (err) {}
+      dStartX = ev.clientX; dStartY = ev.clientY;
+      dStartLeft = parseInt(wrapper.style.left, 10) || 0;
+      dStartTop = parseInt(wrapper.style.top, 10) || 0;
+    });
+    dragBtn.addEventListener('pointermove', (ev) => {
+      if (!isDraggingBox) return;
+      ev.preventDefault();
+      const nl = Math.max(4, Math.min(Math.max(4, stageW - 100), dStartLeft + (ev.clientX - dStartX)));
+      const nt = Math.max(28, dStartTop + (ev.clientY - dStartY));
+      wrapper.style.left = nl + 'px';
+      wrapper.style.top = nt + 'px';
+      curXRatio = Math.max(0, Math.min(0.96, (nl + 6) / Math.max(1, stageW)));
+      curYPx = Math.max(0, nt + 3 + (notebookTextarea ? notebookTextarea.scrollTop : 0));
+    });
+    const stopBoxDrag = () => { isDraggingBox = false; textarea.focus(); };
+    dragBtn.addEventListener('pointerup', stopBoxDrag);
+    dragBtn.addEventListener('pointercancel', stopBoxDrag);
+
+    okBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); commit(); });
+    cancelBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); cleanup(); });
+    textarea.addEventListener('input', syncStyle);
+    textarea.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); ev.stopPropagation(); commit(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cleanup(); }
+    });
+
+    stage.appendChild(wrapper);
+    updatePos();
+    syncStyle();
+
+    activeNbTextEditor = {
+      wrapperEl: wrapper,
+      textareaEl: textarea,
+      editIndex: existing ? editIndex : -1,
+      setColor(c) { curColor = c; syncStyle(); },
+      setSize(s) { curSize = s; syncStyle(); },
+      commit,
+      cancel: cleanup
+    };
+
+    if (existing) resizeAndRedrawNbCanvas();
+    setTimeout(() => {
+      if (!closed) {
+        textarea.focus();
+        document.addEventListener('pointerdown', onOutsideDown, true);
+      }
+    }, 0);
+  }
+
+  function setNbDrawTool(tool) {
+    commitActiveNbTextEditor();
+    nbDrawTool = tool || 'hand';
+    document.querySelectorAll('#notebook-draw-palette .nb-draw-tool-btn').forEach((btn) => {
+      const isAct = btn.dataset.tool === nbDrawTool;
+      btn.classList.toggle('active', isAct);
+      btn.style.background = isAct ? 'rgba(99,102,241,0.92)' : 'transparent';
+      if (btn.dataset.tool === 'eraser') {
+        btn.style.color = isAct ? '#fff' : '#fca5a5';
+      } else {
+        btn.style.color = isAct ? '#fff' : '#e2e8f0';
+      }
+    });
+    applyNbCanvasPointerMode();
+  }
+
+  function undoNbDrawing() {
+    commitActiveNbTextEditor();
+    if (!activeNbUndoStack.length) return;
+    const action = activeNbUndoStack.pop();
+    activeNbRedoStack.push(action);
+    activeNbDrawings = JSON.parse(JSON.stringify(action.prevShapes || []));
+    resizeAndRedrawNbCanvas();
+    triggerAutoSave();
+  }
+
+  function redoNbDrawing() {
+    commitActiveNbTextEditor();
+    if (!activeNbRedoStack.length) return;
+    const action = activeNbRedoStack.pop();
+    activeNbUndoStack.push(action);
+    activeNbDrawings = JSON.parse(JSON.stringify(action.nextShapes || []));
+    resizeAndRedrawNbCanvas();
+    triggerAutoSave();
+  }
+
+  function clearNbDrawings() {
+    commitActiveNbTextEditor();
+    if (!activeNbDrawings.length) return;
+    const prevShapes = getCloneableNbDrawings();
+    activeNbDrawings = [];
+    activeNbUndoStack.push({ prevShapes, nextShapes: [] });
+    activeNbRedoStack = [];
+    resizeAndRedrawNbCanvas();
+    triggerAutoSave();
+    if (window.showToast) window.showToast('Defter çizimleri temizlendi.', 'info');
+  }
+
+  function closeNbPopovers() {
+    const sPop = document.getElementById('nb-sticker-popover');
+    const tPop = document.getElementById('nb-textbox-popover');
+    if (sPop) sPop.style.display = 'none';
+    if (tPop) tPop.style.display = 'none';
+  }
+
+  function closeNbDrawPaletteOnExit() {
+    commitActiveNbTextEditor();
+    closeNbPopovers();
+    nbDrawPaletteOpen = false;
+    setNbDrawTool('hand');
+    const pal = document.getElementById('notebook-draw-palette');
+    const btn = document.getElementById('btn-notebook-draw-toggle');
+    if (pal) pal.style.display = 'none';
+    if (btn) {
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-outline-primary');
+    }
+  }
+
+  function addNbStickerOverlay(stickerId) {
+    const preset = NB_STICKERS.find(s => s.id === stickerId);
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!preset || !stage) return;
+    const stageW = stage.clientWidth || 700;
+    const stageH = stage.clientHeight || 500;
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    const offset = (activeNbOverlays.length % 5) * 18;
+    const item = {
+      id: 'ov_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      kind: 'sticker',
+      presetId: preset.id,
+      xRatio: Math.max(0.08, Math.min(0.75, 0.38 + (offset - 36) / stageW)),
+      yPx: Math.round(scrollTop + Math.min(stageH * 0.42, 160) + offset),
+      wPx: 86,
+      hPx: 86
+    };
+    activeNbOverlays.push(item);
+    selectedNbOverlayId = item.id;
+    closeNbPopovers();
+    setNbDrawTool('hand');
+    renderNbOverlays();
+    triggerAutoSave();
+  }
+
+  function addNbTextboxOverlay(presetId) {
+    const preset = NB_TEXTBOX_PRESETS.find(t => t.id === presetId);
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!preset || !stage) return;
+    const stageW = stage.clientWidth || 700;
+    const stageH = stage.clientHeight || 500;
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    const offset = (activeNbOverlays.length % 5) * 16;
+    const item = {
+      id: 'ov_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      kind: 'textbox',
+      presetId: preset.id,
+      xRatio: Math.max(0.06, Math.min(0.65, 0.25 + (offset - 20) / stageW)),
+      yPx: Math.round(scrollTop + Math.min(stageH * 0.36, 140) + offset),
+      wPx: preset.defaultW || 240,
+      hPx: preset.defaultH || 74,
+      text: 'Yazı yazın...',
+      textColor: preset.defaultColor || '#1e293b',
+      fontSize: 18
+    };
+    activeNbOverlays.push(item);
+    selectedNbOverlayId = item.id;
+    closeNbPopovers();
+    setNbDrawTool('hand');
+    renderNbOverlays();
+    triggerAutoSave();
+  }
+
+  function renderNbOverlays() {
+    const track = document.getElementById('notebook-overlay-track');
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!track || !stage) return;
+
+    const stageW = stage.clientWidth || 700;
+    const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+    track.style.transform = `translate3d(0, ${-scrollTop}px, 0)`;
+    track.innerHTML = '';
+
+    activeNbOverlays.forEach((ov) => {
+      if (!ov || !ov.id) return;
+      const el = document.createElement('div');
+      const isSelected = selectedNbOverlayId === ov.id;
+      el.className = `nb-overlay-item ${ov.kind === 'textbox' ? 'is-textbox' : 'is-sticker'} ${isSelected ? 'is-selected' : ''}`;
+      el.setAttribute('data-ov-id', ov.id);
+
+      const leftPx = Math.max(4, Math.min(Math.max(4, stageW - (ov.wPx || 80) - 4), Math.round((ov.xRatio || 0.2) * stageW)));
+      el.style.left = leftPx + 'px';
+      el.style.top = Math.round(ov.yPx || 40) + 'px';
+      el.style.width = (ov.wPx || 90) + 'px';
+      el.style.height = (ov.hPx || 80) + 'px';
+
+      const dragBar = document.createElement('div');
+      dragBar.className = 'nb-overlay-drag-bar';
+      dragBar.innerHTML = '✥ Taşı';
+      el.appendChild(dragBar);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'nb-overlay-del-btn';
+      delBtn.innerHTML = '&times;';
+      delBtn.title = 'Kaldır';
+      delBtn.addEventListener('click', (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        activeNbOverlays = activeNbOverlays.filter(item => item.id !== ov.id);
+        if (selectedNbOverlayId === ov.id) selectedNbOverlayId = null;
+        renderNbOverlays();
+        triggerAutoSave();
+      });
+      el.appendChild(delBtn);
+
+      if (ov.kind === 'sticker') {
+        const preset = NB_STICKERS.find(s => s.id === ov.presetId) || NB_STICKERS[0];
+        const body = document.createElement('div');
+        body.className = 'nb-sticker-body';
+        body.innerHTML = preset.svg;
+        el.appendChild(body);
+
+        attachNbOverlayDrag(body, el, ov);
+      } else {
+        const preset = NB_TEXTBOX_PRESETS.find(t => t.id === ov.presetId) || NB_TEXTBOX_PRESETS[0];
+        const bg = document.createElement('div');
+        bg.className = 'nb-textbox-bg';
+        bg.innerHTML = preset.svg;
+        el.appendChild(bg);
+
+        const editable = document.createElement('div');
+        editable.className = 'nb-textbox-editable';
+        editable.contentEditable = 'true';
+        editable.spellcheck = false;
+        editable.style.color = ov.textColor || preset.defaultColor || '#1e293b';
+        editable.style.fontSize = (ov.fontSize || 18) + 'px';
+        editable.textContent = ov.text !== undefined ? ov.text : 'Yazı yazın...';
+        editable.addEventListener('focus', () => {
+          selectedNbOverlayId = ov.id;
+          document.querySelectorAll('.nb-overlay-item.is-selected').forEach(node => {
+            if (node !== el) node.classList.remove('is-selected');
+          });
+          el.classList.add('is-selected');
+        });
+        editable.addEventListener('input', () => {
+          ov.text = editable.textContent;
+          triggerAutoSave();
+        });
+        el.appendChild(editable);
+
+        const mini = document.createElement('div');
+        mini.className = 'nb-textbox-mini-tools';
+        const btnDec = document.createElement('button');
+        btnDec.type = 'button'; btnDec.className = 'nb-tb-size-btn'; btnDec.textContent = 'A−';
+        btnDec.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          ov.fontSize = Math.max(11, (ov.fontSize || 18) - 2);
+          editable.style.fontSize = ov.fontSize + 'px';
+          triggerAutoSave();
+        });
+        const btnInc = document.createElement('button');
+        btnInc.type = 'button'; btnInc.className = 'nb-tb-size-btn'; btnInc.textContent = 'A+';
+        btnInc.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          ov.fontSize = Math.min(44, (ov.fontSize || 18) + 2);
+          editable.style.fontSize = ov.fontSize + 'px';
+          triggerAutoSave();
+        });
+        mini.appendChild(btnDec);
+        mini.appendChild(btnInc);
+
+        ['#0f172a', '#ef4444', '#2563eb', '#16a34a', '#ffffff'].forEach(col => {
+          const dot = document.createElement('button');
+          dot.type = 'button'; dot.className = 'nb-tb-color-dot';
+          dot.style.background = col;
+          dot.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            ov.textColor = col;
+            editable.style.color = col;
+            triggerAutoSave();
+          });
+          mini.appendChild(dot);
+        });
+        el.appendChild(mini);
+      }
+
+      attachNbOverlayDrag(dragBar, el, ov);
+
+      const resizeBtn = document.createElement('button');
+      resizeBtn.type = 'button';
+      resizeBtn.className = 'nb-overlay-resize-handle';
+      resizeBtn.title = 'Boyutlandır';
+      resizeBtn.textContent = '↘';
+      let resizing = false, rStartX = 0, rStartY = 0, rStartW = 0, rStartH = 0;
+      resizeBtn.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        resizing = true;
+        selectedNbOverlayId = ov.id;
+        el.classList.add('is-selected');
+        try { resizeBtn.setPointerCapture(ev.pointerId); } catch (err) {}
+        rStartX = ev.clientX; rStartY = ev.clientY;
+        rStartW = ov.wPx || 90; rStartH = ov.hPx || 80;
+      });
+      resizeBtn.addEventListener('pointermove', (ev) => {
+        if (!resizing) return;
+        ev.preventDefault();
+        const minW = ov.kind === 'sticker' ? 42 : 110;
+        const minH = ov.kind === 'sticker' ? 42 : 42;
+        ov.wPx = Math.max(minW, Math.min(stageW - 20, Math.round(rStartW + (ev.clientX - rStartX))));
+        ov.hPx = Math.max(minH, Math.min(480, Math.round(rStartH + (ev.clientY - rStartY))));
+        el.style.width = ov.wPx + 'px';
+        el.style.height = ov.hPx + 'px';
+      });
+      const stopResize = (ev) => {
+        if (!resizing) return;
+        resizing = false;
+        try { if (ev && ev.pointerId !== undefined) resizeBtn.releasePointerCapture(ev.pointerId); } catch (err) {}
+        triggerAutoSave();
+      };
+      resizeBtn.addEventListener('pointerup', stopResize);
+      resizeBtn.addEventListener('pointercancel', stopResize);
+      el.appendChild(resizeBtn);
+
+      el.addEventListener('pointerdown', (ev) => {
+        if (ev.target.closest('.nb-overlay-del-btn')) return;
+        selectedNbOverlayId = ov.id;
+        document.querySelectorAll('.nb-overlay-item.is-selected').forEach(node => {
+          if (node !== el) node.classList.remove('is-selected');
+        });
+        el.classList.add('is-selected');
+      });
+
+      track.appendChild(el);
+    });
+  }
+
+  function attachNbOverlayDrag(handleEl, itemEl, ov) {
+    let dragging = false, dStartX = 0, dStartY = 0, dStartLeft = 0, dStartTop = 0;
+    handleEl.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('.nb-overlay-del-btn, .nb-overlay-resize-handle, .nb-textbox-mini-tools')) return;
+      ev.preventDefault(); ev.stopPropagation();
+      dragging = true;
+      selectedNbOverlayId = ov.id;
+      document.querySelectorAll('.nb-overlay-item.is-selected').forEach(node => {
+        if (node !== itemEl) node.classList.remove('is-selected');
+      });
+      itemEl.classList.add('is-selected');
+      try { handleEl.setPointerCapture(ev.pointerId); } catch (err) {}
+      dStartX = ev.clientX; dStartY = ev.clientY;
+      dStartLeft = parseInt(itemEl.style.left, 10) || 0;
+      dStartTop = parseInt(itemEl.style.top, 10) || 0;
+    });
+    handleEl.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      ev.preventDefault();
+      const stage = document.getElementById('notebook-canvas-stage');
+      const stageW = stage ? stage.clientWidth : 700;
+      const nl = Math.max(4, Math.min(Math.max(4, stageW - (ov.wPx || 80) - 4), Math.round(dStartLeft + (ev.clientX - dStartX))));
+      const nt = Math.max(6, Math.round(dStartTop + (ev.clientY - dStartY)));
+      itemEl.style.left = nl + 'px';
+      itemEl.style.top = nt + 'px';
+      ov.xRatio = Math.round((nl / Math.max(1, stageW)) * 10000) / 10000;
+      ov.yPx = nt;
+    });
+    const stopDrag = (ev) => {
+      if (!dragging) return;
+      dragging = false;
+      try { if (ev && ev.pointerId !== undefined) handleEl.releasePointerCapture(ev.pointerId); } catch (err) {}
+      triggerAutoSave();
+    };
+    handleEl.addEventListener('pointerup', stopDrag);
+    handleEl.addEventListener('pointercancel', stopDrag);
+  }
+
+  function exportNbDrawingsAsDataUrl() {
+    const stage = document.getElementById('notebook-canvas-stage');
+    if (!stage || !activeNbDrawings || activeNbDrawings.length === 0) return '';
+    const w = stage.clientWidth || 800;
+    let maxY = stage.clientHeight || 900;
+    activeNbDrawings.forEach((s) => {
+      if (!s) return;
+      if (Array.isArray(s.points)) s.points.forEach(pt => { if (pt[1] > maxY) maxY = pt[1] + 40; });
+      if (s.y1 > maxY) maxY = s.y1 + 40;
+      if (s.y2 > maxY) maxY = s.y2 + 40;
+      if (s.y > maxY) maxY = s.y + 60;
+    });
+    const off = document.createElement('canvas');
+    off.width = Math.round(w);
+    off.height = Math.round(Math.min(4000, maxY));
+    const ctx = off.getContext('2d');
+    activeNbDrawings.forEach(sh => drawSingleNbShape(ctx, sh, w, 0));
+    return off.toDataURL('image/png');
+  }
+
+  function renderNbOverlaysPrintHtml() {
+    if (!Array.isArray(activeNbOverlays) || activeNbOverlays.length === 0) return '';
+    return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;align-items:center;">${activeNbOverlays.map(ov => {
+      if (ov.kind === 'sticker') {
+        const p = NB_STICKERS.find(s => s.id === ov.presetId) || NB_STICKERS[0];
+        return `<div style="width:${ov.wPx || 72}px;height:${ov.hPx || 72}px;">${p.svg}</div>`;
+      }
+      const p = NB_TEXTBOX_PRESETS.find(t => t.id === ov.presetId) || NB_TEXTBOX_PRESETS[0];
+      return `<div style="position:relative;width:${ov.wPx || 220}px;height:${ov.hPx || 72}px;display:inline-flex;align-items:center;justify-content:center;padding:8px 14px;box-sizing:border-box;"><div style="position:absolute;inset:0;">${p.svg}</div><div style="position:relative;z-index:2;font-weight:700;color:${escapeHTML(ov.textColor || '#1e293b')};font-size:${ov.fontSize || 16}px;text-align:center;">${escapeHTML(ov.text || '')}</div></div>`;
+    }).join('')}</div>`;
+  }
+
+  function loadNbTopicDrawingsAndOverlays(topic) {
+    commitActiveNbTextEditor();
+    activeNbDrawings = (topic && Array.isArray(topic.drawings)) ? JSON.parse(JSON.stringify(topic.drawings)) : [];
+    activeNbOverlays = (topic && Array.isArray(topic.overlays)) ? JSON.parse(JSON.stringify(topic.overlays)) : [];
+    activeNbUndoStack = [];
+    activeNbRedoStack = [];
+    selectedNbOverlayId = null;
+    requestAnimationFrame(() => {
+      resizeAndRedrawNbCanvas();
+      renderNbOverlays();
+      applyNbCanvasPointerMode();
+    });
+  }
+
+  function initNbDrawPalette() {
+    if (nbDrawInitialized) return;
+    nbDrawInitialized = true;
+
+    const btnToggle = document.getElementById('btn-notebook-draw-toggle');
+    const palette = document.getElementById('notebook-draw-palette');
+    const handle = document.getElementById('notebook-draw-palette-handle');
+    const drawCanvas = document.getElementById('notebook-draw-canvas');
+    const stage = document.getElementById('notebook-canvas-stage');
+
+    if (notebookTextarea) {
+      notebookTextarea.addEventListener('scroll', syncNbScrollLayers, { passive: true });
+    }
+
+    // Dışarıya tıklandığında seçili çıkartma/yazı kutusu çerçevesini ve popover'ları kapat
+    document.addEventListener('pointerdown', (ev) => {
+      if (!ev.target.closest('.nb-overlay-item') && !ev.target.closest('.nb-palette-popover')) {
+        if (selectedNbOverlayId) {
+          selectedNbOverlayId = null;
+          document.querySelectorAll('.nb-overlay-item.is-selected').forEach(el => el.classList.remove('is-selected'));
+        }
+      }
+      if (!ev.target.closest('#nb-sticker-popover') && !ev.target.closest('#nb-textbox-popover') && !ev.target.closest('#btn-nb-stickers-trigger') && !ev.target.closest('#btn-nb-textboxes-trigger')) {
+        closeNbPopovers();
+      }
+    });
+
+    // Popover Gridlerini Doldur (24 SVG Çıkartma & 16 Canva Yazı Kutusu)
+    const stickerGrid = document.getElementById('nb-sticker-grid');
+    if (stickerGrid) {
+      stickerGrid.innerHTML = NB_STICKERS.map(st => `
+        <button type="button" class="nb-sticker-pick-btn" data-sticker-id="${st.id}" title="${escapeHTML(st.label)}">
+          ${st.svg}
+          <span>${escapeHTML(st.label)}</span>
+        </button>
+      `).join('');
+      stickerGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.nb-sticker-pick-btn');
+        if (btn) addNbStickerOverlay(btn.getAttribute('data-sticker-id'));
+      });
+    }
+
+    const textboxGrid = document.getElementById('nb-textbox-grid');
+    if (textboxGrid) {
+      textboxGrid.innerHTML = NB_TEXTBOX_PRESETS.map(tb => `
+        <button type="button" class="nb-textbox-pick-btn" data-tb-id="${tb.id}" title="${escapeHTML(tb.label)}">
+          ${tb.svg}
+          <span class="nb-textbox-pick-label" style="color: ${tb.defaultColor};">${escapeHTML(tb.label)}</span>
+        </button>
+      `).join('');
+      textboxGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.nb-textbox-pick-btn');
+        if (btn) addNbTextboxOverlay(btn.getAttribute('data-tb-id'));
+      });
+    }
+
+    const positionPopover = (popEl, triggerBtn) => {
+      if (!popEl || !triggerBtn) return;
+      const palRect = (palette && palette.getBoundingClientRect()) || triggerBtn.getBoundingClientRect();
+      const btnRect = triggerBtn.getBoundingClientRect();
+      const left = Math.max(12, palRect.left - 344);
+      const top = Math.max(16, Math.min(window.innerHeight - 440, btnRect.top - 40));
+      popEl.style.left = Math.round(left) + 'px';
+      popEl.style.top = Math.round(top) + 'px';
+    };
+
+    const btnStickers = document.getElementById('btn-nb-stickers-trigger');
+    const btnTextboxes = document.getElementById('btn-nb-textboxes-trigger');
+    const stickerPop = document.getElementById('nb-sticker-popover');
+    const textboxPop = document.getElementById('nb-textbox-popover');
+
+    if (btnStickers && stickerPop) {
+      btnStickers.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = stickerPop.style.display === 'block';
+        closeNbPopovers();
+        if (!isOpen) {
+          positionPopover(stickerPop, btnStickers);
+          stickerPop.style.display = 'block';
+        }
+      });
+    }
+
+    if (btnTextboxes && textboxPop) {
+      btnTextboxes.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = textboxPop.style.display === 'block';
+        closeNbPopovers();
+        if (!isOpen) {
+          positionPopover(textboxPop, btnTextboxes);
+          textboxPop.style.display = 'block';
+        }
+      });
+    }
+
+    document.querySelectorAll('.nb-popover-close-btn').forEach(btn => {
+      btn.addEventListener('click', () => closeNbPopovers());
+    });
+
+    if (btnToggle && palette) {
+      btnToggle.addEventListener('click', () => {
+        nbDrawPaletteOpen = !nbDrawPaletteOpen;
+        palette.style.display = nbDrawPaletteOpen ? 'flex' : 'none';
+        btnToggle.classList.toggle('btn-primary', nbDrawPaletteOpen);
+        btnToggle.classList.toggle('btn-outline-primary', !nbDrawPaletteOpen);
+        if (nbDrawPaletteOpen) {
+          if (nbDrawTool === 'hand') setNbDrawTool('pen');
+          resizeAndRedrawNbCanvas();
+          if (window.safeCreateIcons) window.safeCreateIcons();
+        } else {
+          closeNbPopovers();
+          setNbDrawTool('hand');
+        }
+      });
+    }
+
+    document.querySelectorAll('#notebook-draw-palette .nb-draw-tool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        closeNbPopovers();
+        setNbDrawTool(btn.dataset.tool || 'hand');
+      });
+    });
+
+    document.querySelectorAll('#notebook-draw-palette .nb-draw-color-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        nbDrawColor = btn.dataset.color || '#ef4444';
+        document.querySelectorAll('#notebook-draw-palette .nb-draw-color-btn').forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.style.borderColor = isAct ? '#fff' : (b.dataset.color === '#0f172a' ? 'rgba(255,255,255,0.45)' : 'transparent');
+        });
+        if (nbDrawTool === 'hand' || nbDrawTool === 'eraser') setNbDrawTool('pen');
+        if (activeNbTextEditor) {
+          activeNbTextEditor.setColor(nbDrawColor);
+          if (activeNbTextEditor.textareaEl) activeNbTextEditor.textareaEl.focus();
+        }
+      });
+    });
+
+    document.querySelectorAll('#notebook-draw-palette .nb-draw-size-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        nbDrawSize = parseInt(btn.dataset.size, 10) || 4;
+        document.querySelectorAll('#notebook-draw-palette .nb-draw-size-btn').forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.style.background = isAct ? 'rgba(99,102,241,0.35)' : 'transparent';
+          b.style.borderRadius = isAct ? '6px' : '0';
+          const dot = b.querySelector('span');
+          if (dot) dot.style.background = isAct ? '#fff' : '#cbd5e1';
+        });
+        if (activeNbTextEditor) {
+          activeNbTextEditor.setSize(nbDrawSize);
+          if (activeNbTextEditor.textareaEl) activeNbTextEditor.textareaEl.focus();
+        }
+      });
+    });
+
+    const btnUndo = document.getElementById('btn-nb-draw-undo');
+    const btnRedo = document.getElementById('btn-nb-draw-redo');
+    const btnClear = document.getElementById('btn-nb-draw-clear');
+    if (btnUndo) btnUndo.addEventListener('click', undoNbDrawing);
+    if (btnRedo) btnRedo.addEventListener('click', redoNbDrawing);
+    if (btnClear) btnClear.addEventListener('click', clearNbDrawings);
+
+    // Defter Çizim Canvas Pointer Olayları
+    if (drawCanvas && stage) {
+      let isDrawing = false;
+      let draftShape = null;
+      let erasedDuringStroke = false;
+      let prevShapesSnapshot = null;
+
+      const getStageCoords = (e) => {
+        const rect = drawCanvas.getBoundingClientRect();
+        const w = Math.max(1, rect.width);
+        const scrollTop = notebookTextarea ? notebookTextarea.scrollTop : 0;
+        const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / w));
+        const yPx = Math.max(0, (e.clientY - rect.top) + scrollTop);
+        return { xRatio, yPx, stageW: w };
+      };
+
+      const eraseAt = (xRatio, yPx, stageW) => {
+        for (let i = activeNbDrawings.length - 1; i >= 0; i--) {
+          if (hitTestNbShape(activeNbDrawings[i], xRatio, yPx, stageW)) {
+            if (!erasedDuringStroke) {
+              prevShapesSnapshot = getCloneableNbDrawings();
+              erasedDuringStroke = true;
+            }
+            activeNbDrawings.splice(i, 1);
+            resizeAndRedrawNbCanvas();
+            break;
+          }
+        }
+      };
+
+      drawCanvas.addEventListener('pointerdown', (e) => {
+        if (nbDrawTool === 'hand') return;
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault(); e.stopPropagation();
+
+        const { xRatio, yPx, stageW } = getStageCoords(e);
+
+        if (nbDrawTool === 'text') {
+          if (activeNbTextEditor) {
+            commitActiveNbTextEditor();
+            return;
+          }
+          let hitIdx = -1;
+          for (let i = activeNbDrawings.length - 1; i >= 0; i--) {
+            if (activeNbDrawings[i] && activeNbDrawings[i].type === 'text' && hitTestNbShape(activeNbDrawings[i], xRatio, yPx, stageW, 12)) {
+              hitIdx = i;
+              break;
+            }
+          }
+          openNbDrawTextEditor(xRatio, yPx, hitIdx);
+          return;
+        }
+
+        try { drawCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+        isDrawing = true;
+
+        if (nbDrawTool === 'eraser') {
+          erasedDuringStroke = false;
+          prevShapesSnapshot = null;
+          eraseAt(xRatio, yPx, stageW);
+          return;
+        }
+
+        if (nbDrawTool === 'pen' || nbDrawTool === 'highlighter') {
+          draftShape = {
+            type: nbDrawTool,
+            color: nbDrawColor,
+            size: nbDrawSize,
+            points: [[Math.round(xRatio * 10000) / 10000, Math.round(yPx * 10) / 10]]
+          };
+        } else {
+          draftShape = {
+            type: nbDrawTool,
+            color: nbDrawColor,
+            size: nbDrawSize,
+            x1: xRatio,
+            y1: yPx,
+            x2: xRatio,
+            y2: yPx
+          };
+        }
+        resizeAndRedrawNbCanvas(draftShape);
+      });
+
+      drawCanvas.addEventListener('pointermove', (e) => {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const { xRatio, yPx, stageW } = getStageCoords(e);
+
+        if (nbDrawTool === 'eraser') {
+          eraseAt(xRatio, yPx, stageW);
+          return;
+        }
+        if (!draftShape) return;
+
+        if (draftShape.type === 'pen' || draftShape.type === 'highlighter') {
+          const last = draftShape.points[draftShape.points.length - 1];
+          if (!last || Math.hypot((xRatio - last[0]) * stageW, yPx - last[1]) >= 2) {
+            draftShape.points.push([Math.round(xRatio * 10000) / 10000, Math.round(yPx * 10) / 10]);
+          }
+        } else {
+          let tx = xRatio, ty = yPx;
+          if (draftShape.type === 'line') {
+            const dxPx = (tx - draftShape.x1) * stageW;
+            const dyPx = ty - draftShape.y1;
+            if (e.shiftKey) {
+              const ang = Math.round(Math.atan2(dyPx, dxPx) / (Math.PI / 4)) * (Math.PI / 4);
+              const dist = Math.hypot(dxPx, dyPx);
+              tx = draftShape.x1 + (Math.cos(ang) * dist) / stageW;
+              ty = draftShape.y1 + Math.sin(ang) * dist;
+            } else if (Math.abs(dxPx) > 16 && Math.abs(dyPx) / Math.abs(dxPx) < 0.1) {
+              ty = draftShape.y1;
+            }
+          }
+          draftShape.x2 = tx;
+          draftShape.y2 = ty;
+        }
+        resizeAndRedrawNbCanvas(draftShape);
+      });
+
+      const finishStroke = (e) => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        try { if (e && e.pointerId !== undefined) drawCanvas.releasePointerCapture(e.pointerId); } catch (err) {}
+
+        if (nbDrawTool === 'eraser') {
+          if (erasedDuringStroke && prevShapesSnapshot) {
+            activeNbUndoStack.push({ prevShapes: prevShapesSnapshot, nextShapes: getCloneableNbDrawings() });
+            activeNbRedoStack = [];
+            triggerAutoSave();
+          }
+          erasedDuringStroke = false;
+          prevShapesSnapshot = null;
+          return;
+        }
+
+        if (draftShape) {
+          let isValid = true;
+          if (['line', 'rect', 'ellipse', 'arrow'].includes(draftShape.type)) {
+            const w = stage.clientWidth || 800;
+            isValid = Math.hypot((draftShape.x2 - draftShape.x1) * w, draftShape.y2 - draftShape.y1) >= 4;
+          }
+          if (isValid) {
+            const prevShapes = getCloneableNbDrawings();
+            activeNbDrawings.push(draftShape);
+            activeNbUndoStack.push({ prevShapes, nextShapes: getCloneableNbDrawings() });
+            if (activeNbUndoStack.length > 60) activeNbUndoStack.shift();
+            activeNbRedoStack = [];
+            triggerAutoSave();
+          }
+          draftShape = null;
+          resizeAndRedrawNbCanvas();
+        }
+      };
+
+      drawCanvas.addEventListener('pointerup', finishStroke);
+      drawCanvas.addEventListener('pointercancel', finishStroke);
+    }
+
+    // Klavye Kısayolları (Yalnızca Defter Çizim Modu Açıkken ve Editör Odaklı Değilken Geri/İleri Al)
+    document.addEventListener('keydown', (e) => {
+      if (!currentNotebookId || !nbDrawPaletteOpen) return;
+      if (nbDrawTool === 'hand') return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redoNbDrawing();
+        else undoNbDrawing();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redoNbDrawing();
+      }
+    });
+
+    // Taşınabilir Defter Çizim Paleti Sürükleme
+    if (handle && palette) {
+      let dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        handle.style.cursor = 'grabbing';
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        const rect = palette.getBoundingClientRect();
+        startLeft = rect.left; startTop = rect.top;
+        startX = e.clientX; startY = e.clientY;
+        palette.style.right = 'auto';
+        palette.style.left = startLeft + 'px';
+        palette.style.top = startTop + 'px';
+      });
+      handle.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        const rect = palette.getBoundingClientRect();
+        const nl = Math.max(8, Math.min(window.innerWidth - rect.width - 8, startLeft + (e.clientX - startX)));
+        const nt = Math.max(8, Math.min(window.innerHeight - rect.height - 8, startTop + (e.clientY - startY)));
+        palette.style.left = Math.round(nl) + 'px';
+        palette.style.top = Math.round(nt) + 'px';
+      });
+      const stopDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        handle.style.cursor = 'grab';
+        try { if (e && e.pointerId !== undefined) handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+      handle.addEventListener('pointerup', stopDrag);
+      handle.addEventListener('pointercancel', stopDrag);
+    }
+  }
+
+  // =========================================================================
+  // DEFTER KLAVYE KISAYOLLARI MOTORU (VARSAYILAN + ÖZELLEŞTİRİLEBİLİR)
+  // =========================================================================
+  const NB_SHORTCUTS_STORAGE_KEY = 'sinif_asistani_notebook_shortcuts_v1';
+  const isMacPlatform = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+
+  function ensureNbDrawPaletteOpen() {
+    const palette = document.getElementById('notebook-draw-palette');
+    const btnToggle = document.getElementById('btn-notebook-draw-toggle');
+    if (palette && !nbDrawPaletteOpen && btnToggle) {
+      btnToggle.click();
+    }
+  }
+
+  function saveNotebookSelectionSnapshot() {
+    if (!notebookTextarea || !window.getSelection) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    let node = range.commonAncestorContainer;
+    if (node && node.nodeType === Node.TEXT_NODE) node = node.parentNode;
+    while (node) {
+      if (node === notebookTextarea) {
+        savedRange = range.cloneRange();
+        return;
+      }
+      node = node.parentNode;
+    }
+  }
+
+  function clickNbDrawTool(toolName) {
+    ensureNbDrawPaletteOpen();
+    document.querySelectorAll('.nb-palette-popover').forEach((p) => { p.style.display = 'none'; });
+    if (typeof setNbDrawTool === 'function') {
+      setNbDrawTool(toolName);
+    }
+  }
+
+  const NB_SHORTCUT_DEFS = [
+    {
+      id: 'save',
+      group: 'editor',
+      label: 'Defteri Kaydet',
+      selector: '#btn-save-notebook',
+      defaultBinding: { code: 'KeyS', ctrl: true, alt: false, shift: false },
+      action: () => saveActiveNotebookManual()
+    },
+    {
+      id: 'print',
+      group: 'editor',
+      label: 'Yazdır / PDF Al',
+      selector: '#btn-print-notebook',
+      defaultBinding: { code: 'KeyP', ctrl: true, alt: false, shift: false },
+      action: () => { if (btnPrintNotebook) btnPrintNotebook.click(); }
+    },
+    {
+      id: 'toggleDraw',
+      group: 'editor',
+      label: 'Çizim Paletini Aç / Kapat',
+      selector: '#btn-notebook-draw-toggle',
+      defaultBinding: { code: 'KeyC', ctrl: false, alt: true, shift: false },
+      action: () => {
+        const btn = document.getElementById('btn-notebook-draw-toggle');
+        if (btn) btn.click();
+      }
+    },
+    {
+      id: 'textColor',
+      group: 'editor',
+      label: 'Yazı Rengini Değiştir (Kırmızı / Siyah)',
+      selector: '#btn-red-title',
+      defaultBinding: { code: 'KeyR', ctrl: false, alt: true, shift: false },
+      action: () => { if (btnRedTitle) btnRedTitle.click(); }
+    },
+    {
+      id: 'stickyNote',
+      group: 'editor',
+      label: 'Yapışkan Not Ekle',
+      selector: '#btn-add-sticky-note',
+      defaultBinding: { code: 'KeyN', ctrl: false, alt: true, shift: false },
+      action: () => { if (btnAddStickyNote) btnAddStickyNote.click(); }
+    },
+    {
+      id: 'bullet',
+      group: 'editor',
+      label: 'Madde İmi Ekle (•)',
+      selector: '#btn-list-dropdown-trigger',
+      defaultBinding: { code: 'KeyM', ctrl: false, alt: true, shift: false },
+      action: () => {
+        const dotBulletBtn = document.querySelector('.btn-list-bullet-option[data-bullet="•"]');
+        if (dotBulletBtn) dotBulletBtn.click();
+        else if (btnListDropdownTrigger) btnListDropdownTrigger.click();
+      }
+    },
+    {
+      id: 'table',
+      group: 'editor',
+      label: 'Tablo Ekle',
+      selector: '#btn-add-table',
+      defaultBinding: { code: 'KeyT', ctrl: false, alt: true, shift: false },
+      action: () => { if (btnAddTable) btnAddTable.click(); }
+    },
+    {
+      id: 'image',
+      group: 'editor',
+      label: 'Görsel Ekle',
+      selector: '#btn-add-image',
+      defaultBinding: { code: 'KeyG', ctrl: false, alt: true, shift: false },
+      action: () => { if (btnAddImage) btnAddImage.click(); }
+    },
+    {
+      id: 'mathFraction',
+      group: 'editor',
+      label: 'Matematik: Kesir (x/y)',
+      selector: '.math-template-btn[data-template="fraction"]',
+      defaultBinding: { code: 'KeyF', ctrl: false, alt: true, shift: false },
+      action: () => insertMathTemplate('fraction')
+    },
+    {
+      id: 'mathExponent',
+      group: 'editor',
+      label: 'Matematik: Üslü İfade (xʸ)',
+      selector: '.math-template-btn[data-template="exponent"]',
+      defaultBinding: { code: 'KeyE', ctrl: false, alt: true, shift: false },
+      action: () => insertMathTemplate('exponent')
+    },
+    {
+      id: 'mathSqrt',
+      group: 'editor',
+      label: 'Matematik: Köklü İfade (√x)',
+      selector: '.math-template-btn[data-template="sqrt"]',
+      defaultBinding: { code: 'KeyK', ctrl: false, alt: true, shift: false },
+      action: () => insertMathTemplate('sqrt')
+    },
+    {
+      id: 'fontDecrease',
+      group: 'editor',
+      label: 'Puntoyu Küçült (A−)',
+      selector: '#btn-font-decrease',
+      defaultBinding: { code: 'Minus', ctrl: true, alt: false, shift: false },
+      action: () => { if (btnFontDecrease) btnFontDecrease.click(); }
+    },
+    {
+      id: 'fontIncrease',
+      group: 'editor',
+      label: 'Puntoyu Büyüt (A+)',
+      selector: '#btn-font-increase',
+      defaultBinding: { code: 'Equal', ctrl: true, alt: false, shift: false },
+      action: () => { if (btnFontIncrease) btnFontIncrease.click(); }
+    },
+    {
+      id: 'back',
+      group: 'editor',
+      label: 'Defter Listesine Geri Dön',
+      selector: '#btn-back-to-notebooks',
+      defaultBinding: { code: 'Backspace', ctrl: false, alt: true, shift: false },
+      action: () => { if (btnBackToNotebooks) btnBackToNotebooks.click(); }
+    },
+    {
+      id: 'drawHand',
+      group: 'draw',
+      label: 'Yazı / Gezinme Modu (El)',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="hand"]',
+      defaultBinding: { code: 'Escape', ctrl: false, alt: false, shift: false },
+      canHandle: () => !!(nbDrawPaletteOpen && nbDrawTool !== 'hand'),
+      action: () => { if (nbDrawPaletteOpen && typeof setNbDrawTool === 'function') setNbDrawTool('hand'); }
+    },
+    {
+      id: 'drawLine',
+      group: 'draw',
+      label: 'Düz Çizgi',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="line"]',
+      defaultBinding: { code: 'Digit1', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('line')
+    },
+    {
+      id: 'drawHighlighter',
+      group: 'draw',
+      label: 'Fosforlu Kalem',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="highlighter"]',
+      defaultBinding: { code: 'Digit2', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('highlighter')
+    },
+    {
+      id: 'drawPen',
+      group: 'draw',
+      label: 'Serbest Kalem',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="pen"]',
+      defaultBinding: { code: 'Digit3', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('pen')
+    },
+    {
+      id: 'drawRect',
+      group: 'draw',
+      label: 'Dikdörtgen / Çerçeve',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="rect"]',
+      defaultBinding: { code: 'Digit4', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('rect')
+    },
+    {
+      id: 'drawEllipse',
+      group: 'draw',
+      label: 'Daire / Elips',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="ellipse"]',
+      defaultBinding: { code: 'Digit5', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('ellipse')
+    },
+    {
+      id: 'drawArrow',
+      group: 'draw',
+      label: 'Ok Çiz',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="arrow"]',
+      defaultBinding: { code: 'Digit6', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('arrow')
+    },
+    {
+      id: 'drawText',
+      group: 'draw',
+      label: 'Defter Üzerine Serbest Yazı',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="text"]',
+      defaultBinding: { code: 'Digit7', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('text')
+    },
+    {
+      id: 'drawEraser',
+      group: 'draw',
+      label: 'Silgi',
+      selector: '#notebook-draw-palette .nb-draw-tool-btn[data-tool="eraser"]',
+      defaultBinding: { code: 'Digit8', ctrl: false, alt: true, shift: false },
+      action: () => clickNbDrawTool('eraser')
+    },
+    {
+      id: 'drawStickers',
+      group: 'draw',
+      label: 'Çıkartma İkonları',
+      selector: '#btn-nb-stickers-trigger',
+      defaultBinding: { code: 'KeyI', ctrl: false, alt: true, shift: false },
+      action: () => {
+        ensureNbDrawPaletteOpen();
+        const btn = document.getElementById('btn-nb-stickers-trigger');
+        if (btn) btn.click();
+      }
+    },
+    {
+      id: 'drawTextboxes',
+      group: 'draw',
+      label: 'Dekoratif Yazı Kutusu',
+      selector: '#btn-nb-textboxes-trigger',
+      defaultBinding: { code: 'KeyY', ctrl: false, alt: true, shift: false },
+      action: () => {
+        ensureNbDrawPaletteOpen();
+        const btn = document.getElementById('btn-nb-textboxes-trigger');
+        if (btn) btn.click();
+      }
+    }
+  ];
+
+  let activeNbShortcuts = {};
+  let recordingShortcutId = null;
+
+  function normalizeShortcutCode(code) {
+    if (!code) return '';
+    if (code === 'NumpadAdd') return 'Equal';
+    if (code === 'NumpadSubtract') return 'Minus';
+    if (/^Numpad[0-9]$/.test(code)) return 'Digit' + code.slice(6);
+    return code;
+  }
+
+  function cloneBinding(binding) {
+    if (!binding || !binding.code) return null;
+    return {
+      code: normalizeShortcutCode(binding.code),
+      ctrl: !!binding.ctrl,
+      alt: !!binding.alt,
+      shift: !!binding.shift
+    };
+  }
+
+  function loadNotebookShortcuts() {
+    const map = {};
+    NB_SHORTCUT_DEFS.forEach((def) => {
+      map[def.id] = cloneBinding(def.defaultBinding);
+    });
+    try {
+      const raw = localStorage.getItem(NB_SHORTCUTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          NB_SHORTCUT_DEFS.forEach((def) => {
+            if (Object.prototype.hasOwnProperty.call(parsed, def.id)) {
+              const saved = parsed[def.id];
+              map[def.id] = saved === null ? null : cloneBinding(saved);
+            }
+          });
+        }
+      }
+    } catch (e) {}
+    activeNbShortcuts = map;
+  }
+
+  function saveNotebookShortcuts() {
+    try {
+      localStorage.setItem(NB_SHORTCUTS_STORAGE_KEY, JSON.stringify(activeNbShortcuts));
+    } catch (e) {}
+  }
+
+  function formatShortcutCodeLabel(code) {
+    if (!code) return '';
+    if (code.startsWith('Key')) return code.slice(3);
+    if (code.startsWith('Digit')) return code.slice(5);
+    const special = {
+      Minus: '−',
+      Equal: '+',
+      Backspace: 'Backspace',
+      Escape: 'ESC',
+      Space: 'Space',
+      Enter: 'Enter',
+      ArrowUp: '↑',
+      ArrowDown: '↓',
+      ArrowLeft: '←',
+      ArrowRight: '→',
+      BracketLeft: '[',
+      BracketRight: ']',
+      Semicolon: ';',
+      Quote: "'",
+      Comma: ',',
+      Period: '.',
+      Slash: '/'
+    };
+    return special[code] || code;
+  }
+
+  function formatShortcutBinding(binding) {
+    if (!binding || !binding.code) return 'Atanmadı';
+    const parts = [];
+    if (binding.ctrl) parts.push(isMacPlatform ? 'Cmd' : 'Ctrl');
+    if (binding.alt) parts.push(isMacPlatform ? 'Option' : 'Alt');
+    if (binding.shift) parts.push('Shift');
+    parts.push(formatShortcutCodeLabel(binding.code));
+    return parts.join(' + ');
+  }
+
+  function isSameBinding(a, b) {
+    if (!a || !b) return false;
+    return normalizeShortcutCode(a.code) === normalizeShortcutCode(b.code)
+      && !!a.ctrl === !!b.ctrl
+      && !!a.alt === !!b.alt
+      && !!a.shift === !!b.shift;
+  }
+
+  function isBindingMatchingEvent(binding, e) {
+    if (!binding || !binding.code) return false;
+    const code = normalizeShortcutCode(e.code);
+    if (code !== normalizeShortcutCode(binding.code)) return false;
+    const ctrlPressed = !!(e.ctrlKey || e.metaKey);
+    const altPressed = !!e.altKey;
+    const shiftPressed = !!e.shiftKey;
+    return ctrlPressed === !!binding.ctrl
+      && altPressed === !!binding.alt
+      && shiftPressed === !!binding.shift;
+  }
+
+  function syncNotebookShortcutTooltips() {
+    NB_SHORTCUT_DEFS.forEach((def) => {
+      if (!def.selector) return;
+      const el = document.querySelector(def.selector);
+      if (!el) return;
+      if (!el.dataset.baseTitle) {
+        const currentTitle = el.getAttribute('title') || def.label;
+        el.dataset.baseTitle = currentTitle.replace(/\s*\(ESC\)\s*$/i, '').trim() || def.label;
+      }
+      const binding = activeNbShortcuts[def.id];
+      const base = el.dataset.baseTitle;
+      el.setAttribute('title', binding ? `${base} (${formatShortcutBinding(binding)})` : base);
+    });
+  }
+
+  function showShortcutModalFeedback(msg) {
+    const feedback = document.getElementById('nb-shortcuts-feedback');
+    if (!feedback) return;
+    if (!msg) {
+      feedback.style.display = 'none';
+      feedback.textContent = '';
+      return;
+    }
+    feedback.textContent = msg;
+    feedback.style.display = 'block';
+  }
+
+  function renderNotebookShortcutsModal() {
+    const container = document.getElementById('notebook-shortcuts-list');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const groups = [
+      { key: 'editor', title: 'Defter Araçları' },
+      { key: 'draw', title: 'Çizim, Çıkartma ve Yazı Kutusu Paleti' }
+    ];
+
+    groups.forEach((grp) => {
+      const grpEl = document.createElement('div');
+      grpEl.className = 'nb-shortcuts-group';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'nb-shortcuts-group-title';
+      titleEl.textContent = grp.title;
+      grpEl.appendChild(titleEl);
+
+      NB_SHORTCUT_DEFS.filter((d) => d.group === grp.key).forEach((def) => {
+        const binding = activeNbShortcuts[def.id];
+        const isRec = recordingShortcutId === def.id;
+
+        const row = document.createElement('div');
+        row.className = 'nb-shortcut-row';
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'nb-shortcut-label';
+        labelEl.textContent = def.label;
+
+        const controls = document.createElement('div');
+        controls.className = 'nb-shortcut-controls';
+
+        const keyBtn = document.createElement('button');
+        keyBtn.type = 'button';
+        keyBtn.className = 'nb-shortcut-key-btn'
+          + (isRec ? ' is-recording' : (!binding ? ' is-empty' : ''));
+        keyBtn.textContent = isRec ? 'Tuşa basın...' : formatShortcutBinding(binding);
+        keyBtn.title = 'Değiştirmek için tıklayın';
+        keyBtn.addEventListener('click', () => {
+          showShortcutModalFeedback('');
+          recordingShortcutId = (recordingShortcutId === def.id) ? null : def.id;
+          renderNotebookShortcutsModal();
+        });
+
+        const resetOneBtn = document.createElement('button');
+        resetOneBtn.type = 'button';
+        resetOneBtn.className = 'nb-shortcut-reset-one';
+        resetOneBtn.title = `Varsayılana döndür (${formatShortcutBinding(def.defaultBinding)})`;
+        resetOneBtn.textContent = '↺';
+        resetOneBtn.addEventListener('click', () => {
+          recordingShortcutId = null;
+          const nextBinding = cloneBinding(def.defaultBinding);
+          const conflict = NB_SHORTCUT_DEFS.find((other) => other.id !== def.id && isSameBinding(activeNbShortcuts[other.id], nextBinding));
+          if (conflict) {
+            activeNbShortcuts[conflict.id] = null;
+            showShortcutModalFeedback(`"${formatShortcutBinding(nextBinding)}" kısayolu "${conflict.label}" aracından kaldırılıp varsayılan araca geri verildi.`);
+          } else {
+            showShortcutModalFeedback('');
+          }
+          activeNbShortcuts[def.id] = nextBinding;
+          saveNotebookShortcuts();
+          syncNotebookShortcutTooltips();
+          renderNotebookShortcutsModal();
+        });
+
+        controls.appendChild(keyBtn);
+        controls.appendChild(resetOneBtn);
+        row.appendChild(labelEl);
+        row.appendChild(controls);
+        grpEl.appendChild(row);
+      });
+
+      container.appendChild(grpEl);
+    });
+  }
+
+  function initNotebookShortcuts() {
+    loadNotebookShortcuts();
+    syncNotebookShortcutTooltips();
+
+    const btnOpen = document.getElementById('btn-notebook-shortcuts');
+    const modal = document.getElementById('modal-notebook-shortcuts');
+    const btnClose = document.getElementById('btn-close-notebook-shortcuts-modal');
+    const btnDone = document.getElementById('btn-done-notebook-shortcuts');
+    const btnResetAll = document.getElementById('btn-reset-notebook-shortcuts');
+
+    const closeModal = () => {
+      recordingShortcutId = null;
+      showShortcutModalFeedback('');
+      if (modal) modal.classList.remove('active');
+    };
+
+    if (btnOpen && modal) {
+      btnOpen.addEventListener('click', () => {
+        recordingShortcutId = null;
+        showShortcutModalFeedback('');
+        renderNotebookShortcutsModal();
+        modal.classList.add('active');
+        if (window.safeCreateIcons) window.safeCreateIcons();
+      });
+    }
+    if (btnClose) btnClose.addEventListener('click', closeModal);
+    if (btnDone) btnDone.addEventListener('click', closeModal);
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+    }
+    if (btnResetAll) {
+      btnResetAll.addEventListener('click', () => {
+        recordingShortcutId = null;
+        NB_SHORTCUT_DEFS.forEach((def) => {
+          activeNbShortcuts[def.id] = cloneBinding(def.defaultBinding);
+        });
+        saveNotebookShortcuts();
+        syncNotebookShortcutTooltips();
+        renderNotebookShortcutsModal();
+        showShortcutModalFeedback('Tüm kısayollar varsayılan değerlere döndürüldü.');
+      });
+    }
+
+    let suppressNextBeforeInputUntil = 0;
+
+    if (notebookTextarea) {
+      notebookTextarea.addEventListener('beforeinput', (e) => {
+        if (performance.now() <= suppressNextBeforeInputUntil) {
+          e.preventDefault();
+        }
+      }, true);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      // Kısayol Kayıt Modu (Modal Açıkken)
+      if (recordingShortcutId && modal && modal.classList.contains('active')) {
+        const modKeys = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight'];
+        if (modKeys.includes(e.code)) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (e.code === 'Escape') {
+          recordingShortcutId = null;
+          renderNotebookShortcutsModal();
+          return;
+        }
+
+        const targetDef = NB_SHORTCUT_DEFS.find((d) => d.id === recordingShortcutId);
+        if (!targetDef) {
+          recordingShortcutId = null;
+          return;
+        }
+
+        if (e.code === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+          activeNbShortcuts[targetDef.id] = null;
+          recordingShortcutId = null;
+          saveNotebookShortcuts();
+          syncNotebookShortcutTooltips();
+          renderNotebookShortcutsModal();
+          showShortcutModalFeedback(`"${targetDef.label}" kısayolu temizlendi.`);
+          return;
+        }
+
+        const normCode = normalizeShortcutCode(e.code);
+        const isFnKey = /^F([1-9]|1[0-2])$/.test(normCode);
+        const hasMod = !!(e.ctrlKey || e.metaKey || e.altKey);
+
+        if (targetDef.group === 'editor' && !hasMod && !isFnKey) {
+          showShortcutModalFeedback('Yazı yazmayı engellememek için Defter Araçları kısayollarında Ctrl/Cmd veya Alt/Option tuşlarından en az birini kullanın.');
+          return;
+        }
+        if (targetDef.group === 'draw' && !hasMod && !isFnKey && normCode !== 'Escape') {
+          showShortcutModalFeedback('Çizim aracı kısayolları için Ctrl/Cmd, Alt/Option veya F1–F12 tuşlarını kullanın.');
+          return;
+        }
+
+        const candidate = {
+          code: normCode,
+          ctrl: !!(e.ctrlKey || e.metaKey),
+          alt: !!e.altKey,
+          shift: !!e.shiftKey
+        };
+
+        const conflict = NB_SHORTCUT_DEFS.find((other) => other.id !== targetDef.id && isSameBinding(activeNbShortcuts[other.id], candidate));
+        if (conflict) {
+          activeNbShortcuts[conflict.id] = null;
+          showShortcutModalFeedback(`"${formatShortcutBinding(candidate)}" kısayolu "${conflict.label}" aracından taşındı.`);
+        } else {
+          showShortcutModalFeedback('');
+        }
+
+        activeNbShortcuts[targetDef.id] = candidate;
+        recordingShortcutId = null;
+        saveNotebookShortcuts();
+        syncNotebookShortcutTooltips();
+        renderNotebookShortcutsModal();
+        return;
+      }
+
+      if (modal && modal.classList.contains('active') && e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+        return;
+      }
+
+      // Yalnızca aktif Defter Editörü açıkken kısayolları dinle
+      if (!currentNotebookId || !isActiveTab('notebooks')) return;
+      if (!notebookDetailView || notebookDetailView.style.display === 'none') return;
+      if (document.querySelector('.modal.active')) return;
+
+      // Windows/Linux Türkçe Q klavyede AltGr (@, {, }, [, ], \) yazımını koru
+      const isAltGraph = !isMacPlatform && ((typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'))
+        || (e.ctrlKey && e.altKey));
+      if (isAltGraph) return;
+
+      const targetEl = e.target;
+      const tag = (targetEl && targetEl.tagName) ? targetEl.tagName.toLowerCase() : '';
+      const isFormOrEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || !!(targetEl && targetEl.isContentEditable);
+
+      for (let i = 0; i < NB_SHORTCUT_DEFS.length; i++) {
+        const def = NB_SHORTCUT_DEFS[i];
+        const binding = activeNbShortcuts[def.id];
+        if (!binding || !isBindingMatchingEvent(binding, e)) continue;
+        if (typeof def.canHandle === 'function' && !def.canHandle()) continue;
+
+        const normCode = normalizeShortcutCode(binding.code);
+        if (!binding.ctrl && !binding.alt && normCode !== 'Escape' && isFormOrEditable) continue;
+
+        e.preventDefault();
+        e.stopPropagation();
+        suppressNextBeforeInputUntil = performance.now() + 120;
+        saveNotebookSelectionSnapshot();
+        def.action();
+        return;
+      }
+    }, true);
+  }
 
   // Safe startup on DOM ready
   if (document.readyState === 'loading') {

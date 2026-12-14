@@ -73,12 +73,13 @@
   let currentAssignTaskType = 'project'; // 'project' | 'test'
   const selectedAssignStudentIds = new Set();
   let draftTestChoicesCount = 4;
-  let draftTestPockets = [{ id: 'sub_0', name: 'Ders 1', questionCount: 20 }];
+  let draftTestPockets = [{ id: 'sub_0', name: 'Ders 1', questionCount: 15 }];
   let draftTestAnswerKey = {}; // { "1": "A", ... }
   let activeKeyPocketIdx = 0;
 
   // Desktop Scan & Report Card Context
   let pendingScanTargetTaskId = null;
+  let pendingDesktopPart1 = null; // 2×A5 görevlerinde 1. bölüm geçici hafızası
   let activeReportTaskId = null;
 
   function showToastMsg(msg, type = 'info') {
@@ -270,20 +271,21 @@
   }
 
   function applyTestPreset(presetKey) {
-    const defaultNames = ['Türkçe', 'Matematik', 'Fen Bilimleri', 'Sosyal Bilgiler', 'İngilizce', 'Din Kültürü', 'Bölüm 7', 'Bölüm 8'];
+    const defaultNames = ['Türkçe', 'Matematik', 'Fen Bilimleri', 'Sosyal Bilgiler', 'İngilizce', 'Din Kültürü', 'Bölüm 7', 'Bölüm 8', 'Bölüm 9', 'Bölüm 10'];
     let count = 1;
-    let qPerPocket = 20;
-    if (presetKey === '1x20') { count = 1; qPerPocket = 20; }
-    else if (presetKey === '2x20') { count = 2; qPerPocket = 20; }
-    else if (presetKey === '4x20') { count = 4; qPerPocket = 20; }
-    else if (presetKey === '5x20') { count = 5; qPerPocket = 20; }
-    else if (presetKey === '8x20') { count = 8; qPerPocket = 20; }
+    let qPerPocket = 15;
+    if (presetKey === '1x15') { count = 1; qPerPocket = 15; }
+    else if (presetKey === '2x15') { count = 2; qPerPocket = 15; }
+    else if (presetKey === '4x15') { count = 4; qPerPocket = 15; }
+    else if (presetKey === '5x15') { count = 5; qPerPocket = 15; }
+    else if (presetKey === '7x15') { count = 7; qPerPocket = 15; }
+    else if (presetKey === '10x15') { count = 10; qPerPocket = 15; }
 
     draftTestPockets = [];
     for (let i = 0; i < count; i++) {
       draftTestPockets.push({
         id: `sub_${i}`,
-        name: count === 1 ? 'Görev Testi' : (count === 5 ? `Bölüm ${i + 1}` : defaultNames[i]),
+        name: count === 1 ? 'Görev Testi' : defaultNames[i],
         questionCount: qPerPocket
       });
     }
@@ -294,12 +296,12 @@
   function renderDraftTestPocketsAndKey() {
     if (!taskTestPocketsList) return;
     if (!Array.isArray(draftTestPockets) || draftTestPockets.length === 0) {
-      draftTestPockets = [{ id: 'sub_0', name: 'Ders 1', questionCount: 20 }];
+      draftTestPockets = [{ id: 'sub_0', name: 'Ders 1', questionCount: 15 }];
     }
-    draftTestPockets = draftTestPockets.slice(0, 8).map((p, idx) => ({
+    draftTestPockets = draftTestPockets.slice(0, 10).map((p, idx) => ({
       id: `sub_${idx}`,
       name: p.name || `Ders ${idx + 1}`,
-      questionCount: Math.min(20, Math.max(1, parseInt(p.questionCount, 10) || 10))
+      questionCount: Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10))
     }));
     if (activeKeyPocketIdx >= draftTestPockets.length) {
       activeKeyPocketIdx = Math.max(0, draftTestPockets.length - 1);
@@ -313,9 +315,9 @@
     });
 
     taskTestPocketsList.innerHTML = draftTestPockets.map((pocket, idx) => {
-      const halfBadge = idx < 4
-        ? `<span style="font-size: 0.65rem; font-weight: 800; background: #dbeafe; color: #1d4ed8; padding: 1px 5px; border-radius: 4px;">Üst Kutu • Cep ${idx + 1}</span>`
-        : `<span style="font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 1px 5px; border-radius: 4px;">Alt Kutu • Cep ${idx + 1}</span>`;
+      const halfBadge = idx < 5
+        ? `<span style="font-size: 0.65rem; font-weight: 800; background: #dbeafe; color: #1d4ed8; padding: 1px 5px; border-radius: 4px;">1. A5 (Bölüm 1) • Cep ${idx + 1}</span>`
+        : `<span style="font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 1px 5px; border-radius: 4px;">2. A5 (Bölüm 2) • Cep ${idx + 1}</span>`;
       return `
         <div style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.5rem 0.6rem; display: flex; flex-direction: column; gap: 5px;">
           <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -324,7 +326,7 @@
           </div>
           <div style="display: flex; gap: 6px; align-items: center;">
             <input type="text" class="form-control pocket-name-input" data-idx="${idx}" value="${escapeHtml(pocket.name)}" placeholder="Ders / Bölüm Adı" style="flex: 1; height: 31px; font-size: 0.8rem; padding: 2px 8px;">
-            <input type="number" class="form-control pocket-qcount-input" data-idx="${idx}" min="1" max="20" value="${pocket.questionCount}" title="Soru Sayısı (1-20)" style="width: 64px; height: 31px; font-size: 0.8rem; padding: 2px 6px; text-align: center; font-weight: 700;">
+            <input type="number" class="form-control pocket-qcount-input" data-idx="${idx}" min="1" max="15" value="${pocket.questionCount}" title="Soru Sayısı (1-15)" style="width: 64px; height: 31px; font-size: 0.8rem; padding: 2px 6px; text-align: center; font-weight: 700;">
             <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">Soru</span>
           </div>
         </div>
@@ -346,7 +348,7 @@
         const i = parseInt(inp.getAttribute('data-idx'), 10);
         if (draftTestPockets[i]) {
           let val = parseInt(inp.value, 10) || 10;
-          val = Math.min(20, Math.max(1, val));
+          val = Math.min(15, Math.max(1, val));
           inp.value = val;
           draftTestPockets[i].questionCount = val;
           renderDraftTestPocketsAndKey();
@@ -365,12 +367,14 @@
     });
 
     if (btnAddTaskTestPocket) {
-      btnAddTaskTestPocket.disabled = draftTestPockets.length >= 8;
-      btnAddTaskTestPocket.style.opacity = draftTestPockets.length >= 8 ? '0.5' : '1';
+      btnAddTaskTestPocket.disabled = draftTestPockets.length >= 10;
+      btnAddTaskTestPocket.style.opacity = draftTestPockets.length >= 10 ? '0.5' : '1';
     }
 
     if (taskTestSummaryBadge) {
-      const boxInfo = draftTestPockets.length > 4 ? 'Tam A4 (Üst 4 + Alt ' + (draftTestPockets.length - 4) + ' Cep)' : '1 A4 (Üst ' + draftTestPockets.length + ' Cep)';
+      const boxInfo = draftTestPockets.length > 5
+        ? '2 A5 (Bölüm 1: 5 Cep + Bölüm 2: ' + (draftTestPockets.length - 5) + ' Cep)'
+        : '1 A5 (' + draftTestPockets.length + ' Cep)';
       taskTestSummaryBadge.textContent = `Toplam: ${draftTestPockets.length} Cep • ${totalQ} Soru • ${boxInfo}`;
     }
 
@@ -463,7 +467,7 @@
 
     draftTestChoicesCount = 4;
     if (taskTestChoicesCount) taskTestChoicesCount.value = '4';
-    draftTestPockets = [{ id: 'sub_0', name: 'Görev Testi', questionCount: 20 }];
+    draftTestPockets = [{ id: 'sub_0', name: 'Görev Testi', questionCount: 15 }];
     draftTestAnswerKey = {};
     activeKeyPocketIdx = 0;
     if (taskTestPasteBox) taskTestPasteBox.style.display = 'none';
@@ -514,7 +518,7 @@
   }
 
   // ==========================================================================
-  // 3. KİLİTLİ BALONCUK MERKEZLİ A4 GÖREV OPTİK FORMU YAZDIRMA (4 + 4 = 8 CEP)
+  // 3. KİLİTLİ BALONCUK MERKEZLİ A5 GÖREV OPTİK FORMU YAZDIRMA (5 + 5 = 10 CEP)
   // ==========================================================================
   function renderTaskCornerAnchorSVG(posClass) {
     return `<svg class="omr-anchor ${posClass}" viewBox="0 0 24 24" width="22" height="22" shape-rendering="crispEdges" style="position: absolute; z-index: 10; display: block;">
@@ -549,17 +553,17 @@
     `;
   }
 
-  // Mevcut kilitli A5 (perPage=2, fixed-5-slots) baloncuk koordinatlarını milimetrik olarak %100 koruyan yarım A4 kutu üretici
+  // Mevcut kilitli A5 (perPage=2, fixed-5-slots) baloncuk koordinatlarını milimetrik olarak %100 koruyan A5 kutu üretici
   function generateLockedHalfOpticalBoxHTML({ title, studentName, studentNo, studentIndex, pocketsSlice, letters, partLabel }) {
     const qrBadgeHtml = generateTaskArucoBadgeHTML(studentNo, studentIndex);
-    const maxSlots = 5; // Slot 0..3 kullanılır, Slot 4 boş bırakılarak fixed-5-slots yatay koordinatları %100 korunur!
+    const maxSlots = 5; // Slot 0..4'ün tamamı haftalık değerlendirme A5 kalıbıyla birebir aynı yatay koordinatlarda kullanılır!
     let subjectsHtml = '';
 
     for (let sIdx = 0; sIdx < maxSlots; sIdx++) {
       const subj = pocketsSlice[sIdx];
       if (subj) {
         let rowsHtml = '';
-        const count = Math.min(20, Math.max(1, parseInt(subj.questionCount, 10) || 10));
+        const count = Math.min(15, Math.max(1, parseInt(subj.questionCount, 10) || 10));
         for (let q = 1; q <= count; q++) {
           rowsHtml += `
             <div class="omr-q-row" data-subj="${escapeHtml(subj.id)}" data-q="${q}">
@@ -618,7 +622,7 @@
         </div>
 
         <div class="omr-card-footer">
-          <span>* Görev testi optik formudur (A4 kağıdı kesmeyiniz). Her bölümde 1'den başlayarak işaretleyiniz.</span>
+          <span>* Görev testi A5 optik formudur. 2 bölümlü formları ortadan keserek veya katlayarak önce Bölüm 1, sonra Bölüm 2 okutunuz.</span>
           <span>SINIF ASİSTANI • GÖREV OPTİK</span>
         </div>
       </div>
@@ -655,10 +659,10 @@
       const letters = ['A', 'B', 'C', 'D', 'E'].slice(0, tpl.choicesCount || 4);
       const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
         ? tpl.subjects
-        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 15 }];
 
-      const topPockets = allPockets.slice(0, 4);
-      const bottomPockets = allPockets.slice(4, 8);
+      const topPockets = allPockets.slice(0, 5);
+      const bottomPockets = allPockets.slice(5, 10);
       const hasBottomBox = bottomPockets.length > 0;
 
       const topBoxHtml = generateLockedHalfOpticalBoxHTML({
@@ -729,27 +733,13 @@
   }
 
   // ==========================================================================
-  // 4. MASAÜSTÜNDEN GÖREV TESTİ A4 OPTİK OKUMA (OMR ENGINE DEĞİŞTİRİLMEDEN!)
+  // 4. MASAÜSTÜNDEN GÖREV TESTİ A5 (TEK / 2 BÖLÜMLÜ) OPTİK OKUMA (OMR ENGINE DEĞİŞTİRİLMEDEN!)
   // ==========================================================================
-  function createCroppedHalfCanvas(srcCanvas, yStartRatio, yEndRatio) {
-    const w = srcCanvas.width;
-    const h = srcCanvas.height;
-    const y0 = Math.max(0, Math.round(h * yStartRatio));
-    const y1 = Math.min(h, Math.round(h * yEndRatio));
-    const subH = Math.max(1, y1 - y0);
-    const sub = document.createElement('canvas');
-    sub.width = w;
-    sub.height = subH;
-    const ctx = sub.getContext('2d');
-    ctx.drawImage(srcCanvas, 0, y0, w, subH, 0, 0, w, subH);
-    return sub;
-  }
-
   function buildVirtualHalfExam(tpl, pocketsSlice, globalOffset) {
     const subKey = {};
     let localGlobalQ = 1;
     pocketsSlice.forEach((p, idx) => {
-      const cnt = parseInt(p.questionCount, 10) || 10;
+      const cnt = Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10));
       for (let q = 1; q <= cnt; q++) {
         const ans = (tpl.answerKey || {})[globalOffset + localGlobalQ];
         if (ans) {
@@ -759,7 +749,7 @@
         localGlobalQ++;
       }
     });
-    const sliceTotal = pocketsSlice.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0);
+    const sliceTotal = pocketsSlice.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0);
     return {
       id: `${tpl.id}_part_${globalOffset}`,
       examName: tpl.title || 'Görev Testi',
@@ -769,7 +759,7 @@
       subjects: pocketsSlice.map((p, idx) => ({
         id: `sub_${idx}`,
         name: p.name,
-        questionCount: parseInt(p.questionCount, 10) || 10
+        questionCount: Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10))
       })),
       totalQuestions: sliceTotal,
       answerKey: subKey,
@@ -778,178 +768,301 @@
     };
   }
 
-  async function scanTaskTestA4Canvas(fullCanvas, targetTaskId = null) {
-    if (!window.OmrEngine || typeof window.OmrEngine.scanDocumentPage !== 'function') {
-      throw new Error('Optik okuma motoru hazır değil.');
-    }
-    const state = stateManager.loadState();
-    const students = state.students || [];
-    const isPortraitA4 = fullCanvas.height > fullCanvas.width * 1.12;
-    const topSourceCanvas = isPortraitA4 ? createCroppedHalfCanvas(fullCanvas, 0, 0.55) : fullCanvas;
+  function extractHalfAnswersToGlobal(card, virtualExam, globalOffset, targetMap) {
+    if (!card || !virtualExam || !Array.isArray(virtualExam.subjects)) return 0;
+    const answersObj = card.answers && typeof card.answers === 'object' ? card.answers : {};
+    const qDetails = Array.isArray(card.questionDetails) ? card.questionDetails : [];
+    const subjCount = virtualExam.subjects.length;
+    let localGlobalQ = 1;
+    let markedCount = 0;
 
-    // 1. Önce hedef görev biliniyorsa doğrudan onun şablonunu, bilinmiyorsa ArUco öğrenci tespitini yap
-    let matchedTask = targetTaskId
-      ? (state.tasks || []).find(t => t && String(t.id) === String(targetTaskId) && t.taskType === 'test')
-      : null;
-
-    if (!matchedTask) {
-      // Geçici 1 soruluk şablonla üst kutudaki ArUco öğrenci kimliğini çöz
-      const probeExam = {
-        id: 'probe_task',
-        examName: 'Görev',
-        choicesCount: 4,
-        perPage: 2,
-        isMultiSubject: true,
-        subjects: [{ id: 'sub_0', name: 'Ders', questionCount: 5 }],
-        totalQuestions: 5,
-        answerKey: {}
-      };
-      const probeRes = await window.OmrEngine.scanDocumentPage(topSourceCanvas, probeExam, students, {
-        isDoubleForm: false,
-        perPage: 2
-      });
-      const probeCard = probeRes && probeRes.success && Array.isArray(probeRes.cards) ? probeRes.cards[0] : null;
-      const stu = probeCard && (probeCard.matched || (probeCard.studentId && students.find(s => String(s.id) === String(probeCard.studentId))));
-      if (!stu) {
-        return { success: false, error: 'Form üzerindeki ArUco öğrenci kimlik kodu eşleştirilemedi. Görev kartındaki "Optik Oku" butonunu kullanabilirsiniz.' };
+    virtualExam.subjects.forEach((subj, sIdx) => {
+      const cnt = parseInt(subj.questionCount, 10) || 0;
+      for (let localQ = 1; localQ <= cnt; localQ++) {
+        let raw = answersObj[`${subj.id}_${localQ}`] || answersObj[`sub_${sIdx}_${localQ}`] || '';
+        if (!raw && subjCount === 1) {
+          raw = answersObj[localQ] || answersObj[String(localQ)] || '';
+        }
+        if (!raw && qDetails.length > 0) {
+          const matchQd = qDetails.find(qd => qd && String(qd.subjId) === String(subj.id) && Number(qd.q) === localQ);
+          if (matchQd && matchQd.marked) raw = matchQd.marked;
+        }
+        const clean = String(raw || '').trim().toUpperCase();
+        if (clean) {
+          targetMap[globalOffset + localGlobalQ] = clean;
+          markedCount++;
+        }
+        localGlobalQ++;
       }
-      const candidateTasks = (state.tasks || []).filter(t => t && t.taskType === 'test' && String(t.studentId) === String(stu.id));
-      const activeCandidates = candidateTasks.filter(t => t.status !== 'completed');
-      matchedTask = activeCandidates[0] || candidateTasks[0] || null;
-      if (!matchedTask) {
-        return { success: false, error: `${stu.name} ${stu.surname} adına tanımlı bir test görevi bulunamadı.` };
-      }
-    }
+    });
+    return markedCount;
+  }
 
-    const tpl = stateManager.getTaskTestTemplate(matchedTask.templateId);
-    if (!tpl) {
-      return { success: false, error: 'Göreve ait cevap anahtarı şablonu bulunamadı.' };
-    }
-
+  async function scanSingleDesktopTaskPart(a5Canvas, tpl, matchedTask, students, partNum) {
     const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
       ? tpl.subjects
-      : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
-    const topPockets = allPockets.slice(0, 4);
-    const bottomPockets = allPockets.slice(4, 8);
+      : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 15 }];
+    const topPockets = allPockets.slice(0, 5);
+    const bottomPockets = allPockets.slice(5, 10);
+    const topTotalQ = topPockets.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0);
 
-    const examPart1 = buildVirtualHalfExam(tpl, topPockets, 0);
-    const resPart1 = await window.OmrEngine.scanDocumentPage(topSourceCanvas, examPart1, students, {
+    const isPart2 = partNum === 2;
+    const pocketsSlice = isPart2 ? bottomPockets : topPockets;
+    const globalOffset = isPart2 ? topTotalQ : 0;
+
+    const virtualExam = buildVirtualHalfExam(tpl, pocketsSlice, globalOffset);
+    const scanRes = await window.OmrEngine.scanDocumentPage(a5Canvas, virtualExam, students, {
       isDoubleForm: false,
       perPage: 2
     });
-    const card1 = resPart1 && resPart1.success && Array.isArray(resPart1.cards) ? resPart1.cards[0] : null;
-    if (!card1) {
-      return { success: false, error: 'Üst optik kutu köşe referansları algılanamadı.' };
+    const card = scanRes && scanRes.success && Array.isArray(scanRes.cards) ? scanRes.cards[0] : null;
+    if (!card) {
+      return { success: false, error: `${isPart2 ? '2.' : '1.'} bölüm A5 optik form köşe referansları algılanamadı.` };
     }
 
-    // Hedef görev seçilmişse ve formda başka öğrencinin ArUco kodu varsa uyar
-    if (targetTaskId && card1.matched && String(card1.matched.id) !== String(matchedTask.studentId)) {
+    if (matchedTask && card.matched && String(card.matched.id) !== String(matchedTask.studentId)) {
       const targetStu = students.find(s => String(s.id) === String(matchedTask.studentId));
       return {
         success: false,
-        error: `Okutulan form ${card1.matched.name} ${card1.matched.surname} adına kayıtlı! Beklenen öğrenci: ${targetStu ? targetStu.name + ' ' + targetStu.surname : ''}.`
+        error: `Okutulan form ${card.matched.name} ${card.matched.surname} adına kayıtlı! Beklenen öğrenci: ${targetStu ? targetStu.name + ' ' + targetStu.surname : ''}.`
       };
     }
 
-    const combinedAnswers = {};
-    const topTotalQ = examPart1.totalQuestions;
-    for (let q = 1; q <= topTotalQ; q++) {
-      if (card1.answers && card1.answers[q]) {
-        combinedAnswers[q] = card1.answers[q];
-      }
-    }
-
-    if (bottomPockets.length > 0) {
-      if (!isPortraitA4) {
-        return { success: false, error: 'Bu görevde 5-8 arası ders cebi bulunduğu için tam A4 dikey fotoğraf yüklenmelidir.' };
-      }
-      const bottomSourceCanvas = createCroppedHalfCanvas(fullCanvas, 0.45, 1.0);
-      const examPart2 = buildVirtualHalfExam(tpl, bottomPockets, topTotalQ);
-      const resPart2 = await window.OmrEngine.scanDocumentPage(bottomSourceCanvas, examPart2, students, {
-        isDoubleForm: false,
-        perPage: 2
-      });
-      const card2 = resPart2 && resPart2.success && Array.isArray(resPart2.cards) ? resPart2.cards[0] : null;
-      if (!card2) {
-        return { success: false, error: 'Alt optik kutu (5-8. ders cepleri) algılanamadı. Lütfen A4 sayfasının tamamını net çekin.' };
-      }
-      for (let q = 1; q <= examPart2.totalQuestions; q++) {
-        if (card2.answers && card2.answers[q]) {
-          combinedAnswers[topTotalQ + q] = card2.answers[q];
-        }
-      }
-    }
-
-    const maxPts = matchedTask.initialPoints !== undefined ? matchedTask.initialPoints : (tpl.maxPoints || matchedTask.points || 10);
-    const evalRes = stateManager.evaluateTaskTestAnswers(tpl, combinedAnswers, maxPts);
-    const todayIso = window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10);
-    stateManager.completeTaskAssignment(matchedTask.id, todayIso, evalRes.earnedPoints, evalRes);
-
-    const stuObj = students.find(s => String(s.id) === String(matchedTask.studentId));
+    const partAnswers = {};
+    const markedCount = extractHalfAnswersToGlobal(card, virtualExam, globalOffset, partAnswers);
     return {
       success: true,
-      task: matchedTask,
-      student: stuObj,
-      evalRes
+      card,
+      partAnswers,
+      markedCount,
+      topTotalQ,
+      hasPart2: bottomPockets.length > 0
     };
+  }
+
+  async function detectDesktopTaskByA5Canvas(a5Canvas, state) {
+    const students = state.students || [];
+    const probeExam = {
+      id: 'probe_task',
+      examName: 'Görev',
+      choicesCount: 4,
+      perPage: 2,
+      isMultiSubject: true,
+      subjects: [{ id: 'sub_0', name: 'Ders', questionCount: 5 }],
+      totalQuestions: 5,
+      answerKey: {}
+    };
+    const probeRes = await window.OmrEngine.scanDocumentPage(a5Canvas, probeExam, students, {
+      isDoubleForm: false,
+      perPage: 2
+    });
+    const probeCard = probeRes && probeRes.success && Array.isArray(probeRes.cards) ? probeRes.cards[0] : null;
+    const stu = probeCard && (probeCard.matched || (probeCard.studentId && students.find(s => String(s.id) === String(probeCard.studentId))));
+    if (!stu) {
+      return { error: 'Form üzerindeki ArUco öğrenci kimlik kodu eşleştirilemedi. Görev kartındaki "Oku" butonunu kullanabilirsiniz.' };
+    }
+    const candidateTasks = (state.tasks || []).filter(t => t && t.taskType === 'test' && String(t.studentId) === String(stu.id));
+    const activeCandidates = candidateTasks.filter(t => t.status !== 'completed');
+    const matchedTask = activeCandidates[0] || candidateTasks[0] || null;
+    if (!matchedTask) {
+      return { error: `${stu.name} ${stu.surname} adına tanımlı bir test görevi bulunamadı.` };
+    }
+    return { task: matchedTask, student: stu };
+  }
+
+  async function fileToCanvas(file) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = e => resolve(e.target.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = reject;
+      im.src = dataUrl;
+    });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || img.width;
+    c.height = img.naturalHeight || img.height;
+    c.getContext('2d').drawImage(img, 0, 0);
+    return c;
   }
 
   async function handleDesktopTaskOpticalFiles(files) {
     const fileArr = Array.from(files || []);
-    if (fileArr.length === 0) return;
+    if (fileArr.length === 0) {
+      pendingDesktopPart1 = null;
+      return;
+    }
+
+    const state = stateManager.loadState();
+    const students = state.students || [];
     const targetId = pendingScanTargetTaskId;
     pendingScanTargetTaskId = null;
 
-    let okCount = 0;
-    let lastCompletedTaskId = null;
-    const errors = [];
+    const finalizeTaskEvaluation = (matchedTask, tpl, combinedAnswers) => {
+      const maxPts = matchedTask.initialPoints !== undefined ? matchedTask.initialPoints : (tpl.maxPoints || matchedTask.points || 10);
+      const evalRes = stateManager.evaluateTaskTestAnswers(tpl, combinedAnswers, maxPts);
+      const todayIso = window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10);
+      stateManager.completeTaskAssignment(matchedTask.id, todayIso, evalRes.earnedPoints, evalRes);
+      return evalRes;
+    };
 
-    showToastMsg(`${fileArr.length} görev optik formu okunuyor...`, 'info');
-
-    for (const file of fileArr) {
-      try {
-        const dataUrl = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = e => resolve(e.target.result);
-          r.onerror = reject;
-          r.readAsDataURL(file);
-        });
-        const img = await new Promise((resolve, reject) => {
-          const im = new Image();
-          im.onload = () => resolve(im);
-          im.onerror = reject;
-          im.src = dataUrl;
-        });
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth || img.width;
-        c.height = img.naturalHeight || img.height;
-        c.getContext('2d').drawImage(img, 0, 0);
-
-        const res = await scanTaskTestA4Canvas(c, fileArr.length === 1 ? targetId : null);
-        c.width = 0;
-        c.height = 0;
-        if (res.success) {
-          okCount++;
-          lastCompletedTaskId = res.task.id;
-        } else if (res.error) {
-          errors.push(res.error);
+    try {
+      // Durum A: Önceden 1. bölümü okunmuş 2-A5 görevin 2. bölüm görseli geliyorsa
+      if (pendingDesktopPart1 && fileArr.length === 1) {
+        const sess = pendingDesktopPart1;
+        pendingDesktopPart1 = null;
+        const matchedTask = (state.tasks || []).find(t => t && String(t.id) === String(sess.taskId) && t.taskType === 'test');
+        const tpl = matchedTask ? stateManager.getTaskTestTemplate(matchedTask.templateId) : null;
+        if (!matchedTask || !tpl) {
+          showToastMsg('Görev şablonu bulunamadı.', 'danger');
+          return;
         }
-      } catch (err) {
-        errors.push(err.message || 'Görsel işlenemedi.');
+        showToastMsg('2. Bölüm A5 optik formu okunuyor...', 'info');
+        const c2 = await fileToCanvas(fileArr[0]);
+        const p2Res = await scanSingleDesktopTaskPart(c2, tpl, matchedTask, students, 2);
+        c2.width = 0; c2.height = 0;
+        if (!p2Res.success) {
+          showToastMsg(`⚠️ ${p2Res.error}`, 'warning');
+          return;
+        }
+        const combined = { ...sess.part1Answers, ...p2Res.partAnswers };
+        finalizeTaskEvaluation(matchedTask, tpl, combined);
+        renderTasksList();
+        document.dispatchEvent(new CustomEvent('stateChanged'));
+        notifyCloudMasterSync();
+        showToastMsg('✅ 1. ve 2. Bölüm A5 formlar birleştirildi, görev puanı işlendi!', 'success');
+        openTaskTestReportModal(matchedTask.id);
+        return;
       }
-    }
 
-    renderTasksList();
-    document.dispatchEvent(new CustomEvent('stateChanged'));
-    notifyCloudMasterSync();
+      pendingDesktopPart1 = null;
 
-    if (okCount > 0) {
-      showToastMsg(`✅ ${okCount} görev testi okundu ve görev puanları işlendi!${errors.length > 0 ? ' (' + errors.length + ' uyarı)' : ''}`, 'success');
-      if (okCount === 1 && lastCompletedTaskId) {
-        openTaskTestReportModal(lastCompletedTaskId);
+      // Durum B: Belirli bir öğrenci kartından tıklandıysa ve görev 2×A5 ise 2 dosya birden veya ardışık 1+1 destekle
+      if (targetId) {
+        const matchedTask = (state.tasks || []).find(t => t && String(t.id) === String(targetId) && t.taskType === 'test');
+        const tpl = matchedTask ? stateManager.getTaskTestTemplate(matchedTask.templateId) : null;
+        if (!matchedTask || !tpl) {
+          showToastMsg('Göreve ait cevap anahtarı şablonu bulunamadı.', 'warning');
+          return;
+        }
+        const allPockets = Array.isArray(tpl.subjects) ? tpl.subjects : [];
+        const hasPart2 = allPockets.length > 5;
+
+        if (hasPart2 && fileArr.length === 2) {
+          showToastMsg('1. ve 2. Bölüm A5 optik formlar okunuyor...', 'info');
+          const c1 = await fileToCanvas(fileArr[0]);
+          const p1Res = await scanSingleDesktopTaskPart(c1, tpl, matchedTask, students, 1);
+          c1.width = 0; c1.height = 0;
+          if (!p1Res.success) { showToastMsg(`⚠️ ${p1Res.error}`, 'warning'); return; }
+
+          const c2 = await fileToCanvas(fileArr[1]);
+          const p2Res = await scanSingleDesktopTaskPart(c2, tpl, matchedTask, students, 2);
+          c2.width = 0; c2.height = 0;
+          if (!p2Res.success) { showToastMsg(`⚠️ ${p2Res.error}`, 'warning'); return; }
+
+          finalizeTaskEvaluation(matchedTask, tpl, { ...p1Res.partAnswers, ...p2Res.partAnswers });
+          renderTasksList();
+          document.dispatchEvent(new CustomEvent('stateChanged'));
+          notifyCloudMasterSync();
+          showToastMsg('✅ Her 2 A5 form okundu ve görev puanı işlendi!', 'success');
+          openTaskTestReportModal(matchedTask.id);
+          return;
+        }
+
+        // Tek dosya seçildiyse: 1. Bölümü (veya tek A5 ise tamamını) oku
+        showToastMsg('A5 görev optik formu okunuyor...', 'info');
+        const c1 = await fileToCanvas(fileArr[0]);
+        const p1Res = await scanSingleDesktopTaskPart(c1, tpl, matchedTask, students, 1);
+        c1.width = 0; c1.height = 0;
+        if (!p1Res.success) { showToastMsg(`⚠️ ${p1Res.error}`, 'warning'); return; }
+
+        if (hasPart2) {
+          pendingDesktopPart1 = { taskId: matchedTask.id, part1Answers: p1Res.partAnswers };
+          showToastMsg(`✅ 1. Bölüm okundu (${p1Res.markedCount}/${p1Res.topTotalQ} işaretli). Şimdi 2. Bölüm A5 görselini seçin...`, 'info');
+          setTimeout(() => {
+            if (taskTestDesktopScanInput) {
+              taskTestDesktopScanInput.value = '';
+              taskTestDesktopScanInput.click();
+            }
+          }, 900);
+          return;
+        }
+
+        finalizeTaskEvaluation(matchedTask, tpl, p1Res.partAnswers);
+        renderTasksList();
+        document.dispatchEvent(new CustomEvent('stateChanged'));
+        notifyCloudMasterSync();
+        showToastMsg('✅ Görev testi okundu ve görev puanı işlendi!', 'success');
+        openTaskTestReportModal(matchedTask.id);
+        return;
       }
-    } else if (errors.length > 0) {
-      showToastMsg(`⚠️ ${errors[0]}`, 'warning');
+
+      // Durum C: Genel "Optik Oku" (ArUco ile otomatik öğrenci tanıma, tek A5 görevler veya 1 dosya için ardışık 2. adım)
+      let okCount = 0;
+      let lastCompletedTaskId = null;
+      const errors = [];
+      showToastMsg(`${fileArr.length} A5 görev optik formu okunuyor...`, 'info');
+
+      for (const file of fileArr) {
+        const c = await fileToCanvas(file);
+        const detected = await detectDesktopTaskByA5Canvas(c, state);
+        if (detected.error) {
+          c.width = 0; c.height = 0;
+          errors.push(detected.error);
+          continue;
+        }
+        const matchedTask = detected.task;
+        const tpl = stateManager.getTaskTestTemplate(matchedTask.templateId);
+        if (!tpl) {
+          c.width = 0; c.height = 0;
+          errors.push('Görev şablonu bulunamadı.');
+          continue;
+        }
+        const p1Res = await scanSingleDesktopTaskPart(c, tpl, matchedTask, students, 1);
+        c.width = 0; c.height = 0;
+        if (!p1Res.success) {
+          errors.push(p1Res.error);
+          continue;
+        }
+        if (p1Res.hasPart2 && fileArr.length === 1) {
+          pendingDesktopPart1 = { taskId: matchedTask.id, part1Answers: p1Res.partAnswers };
+          showToastMsg(`✅ 1. Bölüm okundu (${detected.student.name}). Şimdi 2. Bölüm A5 görselini seçin...`, 'info');
+          setTimeout(() => {
+            if (taskTestDesktopScanInput) {
+              taskTestDesktopScanInput.value = '';
+              taskTestDesktopScanInput.click();
+            }
+          }, 900);
+          return;
+        }
+        if (p1Res.hasPart2) {
+          errors.push(`${detected.student.name} görevi 2 A5 gerektiriyor; lütfen kartındaki "Oku" butonundan okutun.`);
+          continue;
+        }
+        finalizeTaskEvaluation(matchedTask, tpl, p1Res.partAnswers);
+        okCount++;
+        lastCompletedTaskId = matchedTask.id;
+      }
+
+      renderTasksList();
+      document.dispatchEvent(new CustomEvent('stateChanged'));
+      notifyCloudMasterSync();
+
+      if (okCount > 0) {
+        showToastMsg(`✅ ${okCount} görev testi okundu ve görev puanları işlendi!${errors.length > 0 ? ' (' + errors.length + ' uyarı)' : ''}`, 'success');
+        if (okCount === 1 && lastCompletedTaskId) {
+          openTaskTestReportModal(lastCompletedTaskId);
+        }
+      } else if (errors.length > 0) {
+        showToastMsg(`⚠️ ${errors[0]}`, 'warning');
+      }
+    } catch (err) {
+      pendingDesktopPart1 = null;
+      showToastMsg(`⚠️ ${err.message || 'Görsel işlenemedi.'}`, 'warning');
     }
   }
 
@@ -1359,12 +1472,12 @@
 
     if (btnAddTaskTestPocket) {
       btnAddTaskTestPocket.addEventListener('click', () => {
-        if (draftTestPockets.length >= 8) return;
+        if (draftTestPockets.length >= 10) return;
         const idx = draftTestPockets.length;
         draftTestPockets.push({
           id: `sub_${idx}`,
           name: `Ders ${idx + 1}`,
-          questionCount: 20
+          questionCount: 15
         });
         activeKeyPocketIdx = idx;
         renderDraftTestPocketsAndKey();
@@ -1768,11 +1881,12 @@
       let typeBadgeHtml = '';
       if (isTestTask) {
         const pocketCnt = tpl && Array.isArray(tpl.subjects) ? tpl.subjects.length : 1;
-        const qCnt = tpl ? tpl.totalQuestions : (task.testResult?.totalQuestions || 20);
+        const qCnt = tpl ? tpl.totalQuestions : (task.testResult?.totalQuestions || 15);
+        const a5Badge = pocketCnt > 5 ? '2 A5 (Bölüm 1+2)' : '1 A5';
         typeBadgeHtml = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 0.55rem;">
             <span style="font-size: 0.7rem; font-weight: 800; background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px;">
-              <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST GÖREVİ • ${pocketCnt} Cep / ${qCnt} Soru
+              <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST • ${pocketCnt} Cep / ${qCnt} Soru • ${a5Badge}
             </span>
             ${tpl ? `<button type="button" class="btn btn-secondary btn-sm edit-test-tpl-btn" style="padding: 2px 7px; font-size: 0.7rem; height: auto;" title="Cevap Anahtarını ve Cepleri Düzenle">🔑 Anahtar</button>` : ''}
           </div>

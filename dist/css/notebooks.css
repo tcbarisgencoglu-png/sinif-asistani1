@@ -529,14 +529,51 @@
 /* Editör içindeki HTML elemanlarının satırlara hizalanma sıfırlaması - Satır kaymasını kesin olarak engeller */
 .notebook-editor-textarea > *,
 .notebook-editor-textarea div,
-.notebook-editor-textarea p {
+.notebook-editor-textarea p,
+.notebook-editor-textarea h1,
+.notebook-editor-textarea h2,
+.notebook-editor-textarea h3,
+.notebook-editor-textarea h4,
+.notebook-editor-textarea h5,
+.notebook-editor-textarea h6,
+.notebook-editor-textarea blockquote,
+.notebook-editor-textarea pre {
   margin: 0 !important;
   padding: 0 !important;
   line-height: var(--nb-line-height) !important;
-  font-family: inherit;
-  font-size: inherit;
+  font-family: inherit !important;
+  font-size: inherit !important;
   min-height: var(--nb-line-height) !important;
   box-sizing: border-box !important;
+}
+
+.notebook-editor-textarea sup,
+.notebook-editor-textarea sub {
+  line-height: 0 !important;
+  font-family: inherit !important;
+  font-size: 0.62em !important;
+  vertical-align: baseline;
+  position: relative;
+}
+
+.notebook-editor-textarea sup {
+  top: -0.45em;
+}
+
+.notebook-editor-textarea sub {
+  bottom: -0.25em;
+}
+
+.notebook-editor-textarea span:not([class*="math-"]),
+.notebook-editor-textarea font,
+.notebook-editor-textarea b,
+.notebook-editor-textarea strong,
+.notebook-editor-textarea i,
+.notebook-editor-textarea em,
+.notebook-editor-textarea u {
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
 }
 
 /* Çizgili Defter Stili - Dinamik Satır Yüksekliği ile Tam Oturma */
@@ -623,8 +660,9 @@
 
 
 /* Matematiksel İfadeler Stilleri */
-.math-fraction, .math-exponent, .math-sqrt {
-  font-family: inherit;
+.math-fraction, .math-exponent, .math-sqrt,
+.math-fraction *, .math-exponent *, .math-sqrt * {
+  font-family: inherit !important;
   color: inherit;
 }
 
@@ -764,40 +802,41 @@
 .btn-list-quick-num {
   border: 1px solid var(--border-color, #cbd5e1);
   background: var(--bg-primary, #f8fafc);
-  color: var(--text-primary, #1e293b);
+  color: #ef4444 !important;
   border-radius: 4px;
   padding: 3px 8px;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-list-quick-num:hover {
-  background: var(--primary, #3b82f6);
-  color: #ffffff;
-  border-color: var(--primary, #3b82f6);
+  background: #ef4444;
+  color: #ffffff !important;
+  border-color: #ef4444;
 }
 
 .btn-list-bullet-option {
   border: 1px solid var(--border-color, #cbd5e1);
   background: var(--bg-primary, #f8fafc);
-  color: var(--text-primary, #1e293b);
+  color: #ef4444 !important;
   border-radius: 6px;
   height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.15rem;
+  font-weight: 800;
   line-height: 1;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-list-bullet-option:hover {
-  background: var(--primary, #3b82f6);
-  color: #ffffff;
-  border-color: var(--primary, #3b82f6);
+  background: #ef4444;
+  color: #ffffff !important;
+  border-color: #ef4444;
   transform: scale(1.05);
 }
 
@@ -823,6 +862,12 @@
   line-height: var(--nb-line-height) !important;
 }
 
+.notebook-editor-textarea .notebook-bullet-line .notebook-item-marker,
+.notebook-editor-textarea .notebook-numbered-line .notebook-item-marker {
+  color: #ef4444 !important;
+  font-weight: 800 !important;
+}
+
 /* Yapışkan Not Seçenekleri */
 .sticky-note-color-options label input[type="radio"]:checked + .color-dot {
   box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--primary) !important;
@@ -844,14 +889,18 @@
   background: var(--primary-light);
 }
 
+.notebook-editor-textarea .sticky-note-block,
 .sticky-note-block {
-  display: block !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 40px !important; /* Simge ile yazı arasında >= 1 cm (40px) ferah boşluk */
   width: 100%;
   box-sizing: border-box !important;
-  margin: 0 !important;
-  padding: calc(var(--nb-line-height, 48px) * 0.4) 36px calc(var(--nb-line-height, 48px) * 0.4) 54px !important;
-  min-height: calc(var(--nb-line-height, 48px) * 2) !important;
-  border-radius: 4px;
+  margin-top: 0 !important;
+  margin-bottom: calc(var(--nb-line-height, 48px) * 0.5) !important;
+  padding: calc(var(--nb-line-height, 48px) * 0.25) 42px calc(var(--nb-line-height, 48px) * 0.25) 18px !important;
+  min-height: calc(var(--nb-line-height, 48px) * 1.5) !important;
+  border-radius: 6px;
   position: relative;
   font-family: inherit;
   font-size: calc(var(--nb-font-size, 26pt) * 0.8) !important;
@@ -864,21 +913,38 @@
   box-shadow: var(--shadow-md) !important;
 }
 
+.notebook-editor-textarea .sticky-note-icon-container,
 .sticky-note-icon-container {
-  position: absolute;
-  left: 18px;
-  top: calc(var(--nb-line-height, 48px) * 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  width: 24px;
+  position: static !important;
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: var(--nb-line-height, 48px) !important;
+  min-height: 0 !important;
+  width: 28px !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
+.notebook-editor-textarea .sticky-note-icon-container i,
+.notebook-editor-textarea .sticky-note-icon-container svg,
+.sticky-note-icon-container i,
+.sticky-note-icon-container svg {
+  width: 24px !important;
+  height: 24px !important;
+  flex-shrink: 0;
+}
+
+.notebook-editor-textarea .sticky-note-content,
 .sticky-note-content {
+  flex: 1 !important;
+  min-width: 0 !important;
   outline: none;
-  min-height: var(--nb-line-height, 48px);
+  min-height: var(--nb-line-height, 48px) !important;
   width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
   line-height: var(--nb-line-height, 48px) !important;
   font-family: inherit;
   font-size: inherit;
@@ -1109,7 +1175,7 @@
 /* Tablo Elemanı ve Satır Çizgisi Uyumu */
 .notebook-table-wrapper {
   position: relative;
-  margin: 0 !important; /* Dikey 44px ızgarasıyla tam hizalanmak için dış boşlukları sıfırladık */
+  margin: 0 !important; /* Dikey satır ızgarasıyla tam hizalanmak için dış boşluklar */
   padding: 0 !important;
   display: block;
 }
@@ -1121,8 +1187,8 @@
   border: none !important;
   margin: 0 !important;
   font-family: inherit;
-  font-size: 21pt !important;
-  line-height: 44px !important;
+  font-size: calc(var(--nb-font-size, 26pt) * 0.78) !important;
+  line-height: var(--nb-line-height, 48px) !important;
   box-sizing: border-box;
   box-shadow: inset 1px 1px 0 var(--border-color); /* Tablo üst ve sol sınır çizgileri */
   background-color: #ffffff;
@@ -1132,13 +1198,13 @@
 .notebook-table-wrapper td {
   border: none !important;
   box-shadow: inset -1px -1px 0 var(--border-color); /* Hücre alt ve sağ sınır çizgileri */
-  padding: 0 12px;
-  height: 44px;
-  min-height: 44px;
-  line-height: 44px !important;
+  padding: 0 12px !important;
+  height: var(--nb-line-height, 48px);
+  min-height: var(--nb-line-height, 48px) !important;
+  line-height: var(--nb-line-height, 48px) !important;
   text-align: left;
   vertical-align: middle;
-  box-sizing: border-box;
+  box-sizing: border-box !important;
   background-color: #ffffff; /* Opak arka plan defter çizgilerini gizler */
 }
 
@@ -1224,6 +1290,16 @@
     line-height: 1.6 !important;
   }
 
+  body.print-notebook .notebook-print-content font,
+  body.print-notebook .notebook-print-content span,
+  body.print-notebook .notebook-print-content b,
+  body.print-notebook .notebook-print-content strong,
+  body.print-notebook .notebook-print-content i,
+  body.print-notebook .notebook-print-content em,
+  body.print-notebook .notebook-print-content u {
+    font-family: inherit !important;
+  }
+
   body.print-notebook .notebook-numbered-line {
     padding-left: 0px !important;
     line-height: 1.6 !important;
@@ -1234,11 +1310,18 @@
     line-height: 1.6 !important;
   }
 
+  body.print-notebook .notebook-bullet-line .notebook-item-marker,
+  body.print-notebook .notebook-numbered-line .notebook-item-marker {
+    color: #ef4444 !important;
+  }
+
   /* Yazdırma esnasında yapışkan notları güzelce kutulayıp göster */
   body.print-notebook .sticky-note-block {
-    display: block !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 1cm !important;
     margin: 20px 0 !important;
-    padding: 15px 15px 15px 40px !important;
+    padding: 12px 16px !important;
     border: 1px solid #ccc !important;
     border-left: 5px solid #f59e0b !important; /* varsayılan sol çizgi */
     background: #fffbeb !important;
@@ -1256,8 +1339,32 @@
   body.print-notebook .sticky-note-block.sticky-color-orange { border-left-color: #f97316 !important; background-color: #ffedd5 !important; }
 
   body.print-notebook .sticky-note-icon-container {
-    left: 12px !important;
-    top: 15px !important;
+    position: static !important;
+    flex-shrink: 0 !important;
+    height: auto !important;
+    width: 24px !important;
+    margin-top: 2px !important;
+  }
+
+  body.print-notebook .notebook-draw-palette,
+  body.print-notebook .nb-palette-popover,
+  body.print-notebook .nb-overlay-drag-bar,
+  body.print-notebook .nb-overlay-del-btn,
+  body.print-notebook .nb-overlay-resize-handle,
+  body.print-notebook .nb-textbox-mini-tools {
+    display: none !important;
+  }
+
+  body.print-notebook .notebook-print-sheet {
+    position: relative !important;
+  }
+
+  body.print-notebook .notebook-print-draw-img {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin-top: 12px !important;
+    pointer-events: none;
   }
 
   body.print-notebook .sticky-delete-btn,
@@ -1483,9 +1590,410 @@
 }
 
 @media print {
-  .notebook-floating-palette {
+  .notebook-floating-palette,
+  .notebook-draw-palette,
+  .nb-palette-popover {
     display: none !important;
   }
+}
+
+/* Belirgin Geri Dön Butonu */
+.notebook-back-prominent-btn {
+  background: linear-gradient(135deg, #f59e0b, #ea580c) !important;
+  color: #ffffff !important;
+  border: none !important;
+  font-weight: 800 !important;
+  font-size: 0.8rem !important;
+  padding: 0.42rem 0.85rem !important;
+  border-radius: 9px !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.34);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.notebook-back-prominent-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45);
+  filter: brightness(1.06);
+}
+
+/* Defter Çizim & Overlay Sahnesi */
+.notebook-canvas-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.notebook-draw-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.notebook-overlay-objects {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.notebook-overlay-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.nb-overlay-item {
+  position: absolute;
+  pointer-events: auto;
+  user-select: none;
+  box-sizing: border-box;
+  border-radius: 8px;
+  transition: outline-color 0.12s ease;
+}
+
+.nb-overlay-item:hover,
+.nb-overlay-item.is-selected {
+  outline: 2px dashed rgba(99, 102, 241, 0.72);
+  outline-offset: 2px;
+}
+
+.nb-overlay-drag-bar {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  cursor: grab;
+  touch-action: none;
+  white-space: nowrap;
+  z-index: 20;
+}
+
+.nb-overlay-drag-bar:active {
+  cursor: grabbing;
+}
+
+.nb-overlay-item:hover .nb-overlay-drag-bar,
+.nb-overlay-item.is-selected .nb-overlay-drag-bar {
+  display: inline-flex;
+}
+
+.nb-overlay-del-btn {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 22;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.nb-overlay-item:hover .nb-overlay-del-btn,
+.nb-overlay-item.is-selected .nb-overlay-del-btn {
+  display: flex;
+}
+
+.nb-overlay-resize-handle {
+  position: absolute;
+  bottom: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1.5px solid #ffffff;
+  background: #6366f1;
+  color: #ffffff;
+  font-size: 11px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 22;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.nb-overlay-item:hover .nb-overlay-resize-handle,
+.nb-overlay-item.is-selected .nb-overlay-resize-handle {
+  display: flex;
+}
+
+.nb-sticker-body {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.nb-sticker-body svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.16));
+  pointer-events: none;
+}
+
+.nb-textbox-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.nb-textbox-bg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.nb-overlay-item.is-textbox .nb-textbox-editable {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 12px 18px;
+  box-sizing: border-box;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  font-family: 'Comic Sans MS', 'Chalkboard SE', 'Comic Neue', sans-serif;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: text;
+}
+
+.nb-textbox-mini-tools {
+  position: absolute;
+  bottom: -30px;
+  left: 0;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+  z-index: 24;
+  white-space: nowrap;
+}
+
+.nb-overlay-item.is-textbox.is-selected .nb-textbox-mini-tools {
+  display: inline-flex;
+}
+
+.nb-tb-size-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.nb-tb-size-btn:hover {
+  background: rgba(99, 102, 241, 0.7);
+}
+
+.nb-tb-color-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Defter Sağ Dikey Çizim Paleti */
+.notebook-draw-palette {
+  position: fixed;
+  top: 295px;
+  right: 26px;
+  z-index: 440;
+  width: 56px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: rgba(15, 23, 42, 0.93);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  padding: 6px;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+  color: #f8fafc;
+}
+
+.notebook-draw-palette::-webkit-scrollbar {
+  display: none;
+}
+
+/* Çıkartma & Yazı Kutusu Popover Panelleri */
+.nb-palette-popover {
+  position: fixed;
+  z-index: 460;
+  width: 330px;
+  max-width: calc(100vw - 100px);
+  max-height: 430px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
+  padding: 12px;
+  color: #f8fafc;
+}
+
+.nb-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  font-weight: 800;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.nb-popover-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nb-popover-close-btn:hover {
+  background: rgba(239, 68, 68, 0.7);
+}
+
+.nb-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.nb-sticker-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.nb-sticker-pick-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(99, 102, 241, 0.25);
+  border-color: rgba(129, 140, 248, 0.6);
+}
+
+.nb-sticker-pick-btn svg {
+  width: 34px;
+  height: 34px;
+}
+
+.nb-textbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.nb-textbox-pick-btn {
+  position: relative;
+  height: 58px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #ffffff;
+  padding: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nb-textbox-pick-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+}
+
+.nb-textbox-pick-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.nb-textbox-pick-label {
+  position: absolute;
+  font-size: 0.68rem;
+  font-weight: 800;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 6px;
 }
 
 
@@ -2371,4 +2879,126 @@ body.zkitap-minibar-active #app-lock-overlay {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+/* Defter Klavye Kısayolları Modalı */
+.nb-shortcuts-intro {
+  margin: 0 0 0.85rem 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.nb-shortcuts-feedback {
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--text-primary);
+}
+
+.nb-shortcuts-group {
+  margin-bottom: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-secondary);
+}
+
+.nb-shortcuts-group:last-child {
+  margin-bottom: 0;
+}
+
+.nb-shortcuts-group-title {
+  padding: 0.55rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.1);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.nb-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.52rem 0.85rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.nb-shortcut-row:last-child {
+  border-bottom: none;
+}
+
+.nb-shortcut-label {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.nb-shortcut-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.nb-shortcut-key-btn {
+  min-width: 128px;
+  padding: 0.32rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nb-shortcut-key-btn:hover {
+  border-color: var(--primary);
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.nb-shortcut-key-btn.is-empty {
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.nb-shortcut-key-btn.is-recording {
+  border-color: var(--primary);
+  background: rgba(99, 102, 241, 0.18);
+  color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+.nb-shortcut-reset-one {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.nb-shortcut-reset-one:hover {
+  color: var(--text-primary);
+  border-color: var(--primary);
+  background: rgba(99, 102, 241, 0.08);
 }

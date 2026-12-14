@@ -5725,24 +5725,24 @@ class StateManager {
   }
 
   // GÖREV İŞLEMLERİ (PROJE & OPTİK TEST GÖREVLERİ)
-  normalizeTaskTestSubjects(subjectsInput, fallbackTitle = 'Görev Testi', fallbackTotalQ = 20) {
+  normalizeTaskTestSubjects(subjectsInput, fallbackTitle = 'Görev Testi', fallbackTotalQ = 15) {
     let rawList = Array.isArray(subjectsInput) ? subjectsInput.filter(s => s && (parseInt(s.questionCount, 10) || 0) > 0) : [];
     if (rawList.length === 0) {
-      rawList = [{ id: 'sub_0', name: fallbackTitle || 'Görev Testi', questionCount: Math.max(1, parseInt(fallbackTotalQ, 10) || 20) }];
+      rawList = [{ id: 'sub_0', name: fallbackTitle || 'Görev Testi', questionCount: Math.max(1, parseInt(fallbackTotalQ, 10) || 15) }];
     }
-    // Her bir ders cebi maksimum 20 soru alır (A5 kilitli baloncuk merkezlerini %100 korumak için).
-    // 20 sorudan uzun tekil ders girilmişse otomatik olarak 20'şer soruluk ardışık ceplere bölünür (toplam maks 8 cep = 160 soru).
+    // Her bir ders cebi maksimum 15 soru alır (Haftalık değerlendirme A5 kilitli baloncuk merkezlerini %100 korumak için).
+    // 15 sorudan uzun tekil ders girilmişse otomatik olarak 15'er soruluk ardışık ceplere bölünür (2×A5 toplam maks 10 cep = 150 soru).
     const expanded = [];
     rawList.forEach((subj) => {
       const baseName = String(subj.name || fallbackTitle || 'Ders').trim() || 'Ders';
       let rem = Math.max(1, parseInt(subj.questionCount, 10) || 10);
-      if (rem <= 20) {
+      if (rem <= 15) {
         expanded.push({ name: baseName, questionCount: rem });
       } else {
         let part = 1;
         let startQ = 1;
-        while (rem > 0 && expanded.length < 8) {
-          const chunk = Math.min(20, rem);
+        while (rem > 0 && expanded.length < 10) {
+          const chunk = Math.min(15, rem);
           const endQ = startQ + chunk - 1;
           expanded.push({
             name: `${baseName} (${startQ}-${endQ})`,
@@ -5754,10 +5754,10 @@ class StateManager {
         }
       }
     });
-    return expanded.slice(0, 8).map((s, idx) => ({
+    return expanded.slice(0, 10).map((s, idx) => ({
       id: `sub_${idx}`,
       name: s.name,
-      questionCount: Math.min(20, Math.max(1, parseInt(s.questionCount, 10) || 10))
+      questionCount: Math.min(15, Math.max(1, parseInt(s.questionCount, 10) || 10))
     }));
   }
 
@@ -5771,7 +5771,7 @@ class StateManager {
     const subjects = this.normalizeTaskTestSubjects(
       templateData.subjects,
       templateData.title || 'Görev Testi',
-      templateData.totalQuestions || 20
+      templateData.totalQuestions || 15
     );
     const totalQuestions = subjects.reduce((sum, s) => sum + (parseInt(s.questionCount, 10) || 0), 0);
     const choicesCount = [3, 4, 5].includes(parseInt(templateData.choicesCount, 10))

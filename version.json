@@ -1,14 +1,15 @@
 {
-  "version": "1.0.148",
-  "releaseDate": "2026-12-11",
+  "version": "1.0.149",
+  "releaseDate": "2026-12-14",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.148 Yayında!",
-  "description": "Optik Formlu Görev Testleri (8 Ders Cebi & Sınav Karnesi), Akademik Profil Tablo Düzeni, Rapor Puan/Sıralama Eşitlemesi ve Çevrimdışı Ödev Kuyruğu",
+  "title": "Sınıf Asistanı v1.0.149 Yayında!",
+  "description": "Görev Testi A5 Sıralı Optik Okuma, Sürükle-Bırak Ajanda, Defter Çizim/Çıkartma/Yazı Kutuları, Satır Ritim Kilidi ve Özelleştirilebilir Klavye Kısayolları",
   "features": [
-    "Optik Formlu Görev Testleri & Sınav Karnesi: Görevler sekmesinde Proje/Test görevi ayrımı, çoklu öğrenciye toplu atama, kilitli baloncuk merkezlerini koruyan 1 A4'te 8 ders cepli optik form, el terminali ve masaüstünden okuma, başarı yüzdesine göre yalnızca görev puanına yansıtma ve soru bazlı Doğru/Yanlış sınav karnesi eklendi.",
-    "El Terminali Rapor & Puan Eşitlemesi: Haftalık bülten ve veli raporları masaüstü haftalık puan tablosuyla %100 birebir hesaplanacak şekilde güncellendi; sınav sonuçları ve raporlarda ortak 1224 yarışma sıralaması (örn. 4-4 sonrası 6. sıra) uygulandı.",
-    "Çevrimdışı Terminal Ödev Kuyruğu: Akıllı tahta kapalıyken el terminalinden girilen ödevlerin tahta açıldığında eksiksiz işlenmesi için kalıcı TERMINAL_OUTBOX kuyruğu ve açılış senkronizasyonu eklendi.",
-    "Öğrenci Akademik Profili: Pencere genişliği artırılarak puan, tarih ve işlem sütunlarındaki satır kaymaları giderildi."
+    "Görev Testi A5 Sıralı Optik Okuma: Görev testleri A5 standart (5 ders cebi × maks. 15 soru) yapısına taşındı; el terminalinde tek/çift A5 bölümleri otomatik sırayla tarayıp cevap anahtarıyla eşleştiren akış eklendi.",
+    "Öğretmen Ajandası Sürükle-Bırak Yerleşimi: Başarı Tablosu, Öğrenci Görevleri, Kısayollarım ve Öğretmen Notları kartları sürükle-bırak ile yeniden sıralanabilir ve düzen kalıcı olarak kaydedilir hale getirildi.",
+    "Defter Çizim Paleti, Çıkartmalar ve Yazı Kutuları: Defter moduna kitap modu çizim araçları, 24 SVG çıkartma ikonu, 16 Canva tarzı dekoratif yazı kutusu, belirgin turuncu Geri Dön butonu, sadeleştirilmiş araç çubuğu, kırmızı varsayılan madde imi/numarası, Tab/Shift+Tab satır girintisi ve >= 1 cm yapışkan not simge boşluğu eklendi.",
+    "Defter Dikey Ritim Kilidi ve Yazı Tipi Koruması: Yapışkan not, tablo, görsel, matematik ifadesi ve dışarıdan yapıştırma sonrasında yazıların daima satır çizgisine oturması sağlandı; renk değişiminde yazı biçiminin bozulması engellendi.",
+    "Özelleştirilebilir Defter Klavye Kısayolları: Defter Araçları ve Çizim Paleti için varsayılan (Ctrl/Cmd ve Alt/Option tabanlı) ve öğretmenin değiştirebileceği klavye kısayolları eklendi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

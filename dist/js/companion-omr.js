@@ -377,6 +377,8 @@
     currentSensitivity: 'normal',
     activeCardResult: null,
     autoAdvanceTimer: null,
+    taskScanSession: null,
+    lastTaskThumbs: {},
 
     // Sınav Oluşturma Sihirbazı Durumu
     wizardType: 'single', // 'single' | 'multi'
@@ -2102,6 +2104,12 @@
       const modal = document.getElementById('companion-omr-camera-modal');
       if (modal) modal.style.display = 'none';
 
+      const taskBanner = document.getElementById('omr-task-step-banner');
+      if (taskBanner) taskBanner.style.display = 'none';
+      if (this.scanContext === 'task_test' && this.taskScanSession) {
+        this.clearTaskScanSession();
+      }
+
       this.isTorchOn = false;
       const torchBtn = document.getElementById('omr-torch-btn');
       if (torchBtn) torchBtn.classList.remove('active');
@@ -2953,6 +2961,10 @@
 
     // Google ML Kit Belge Tarayıcı Başarılı Döndüğünde Çağrılır
     async onDocumentScanSuccess(urls, base64List) {
+      if (this.scanContext === 'task_test' || this.taskScanSession) {
+        return await this.onTaskDocumentScanSuccess(urls, base64List);
+      }
+
       const items = (Array.isArray(urls) && urls.length > 0) ? urls : (Array.isArray(base64List) ? base64List : []);
       if (!items || items.length === 0) {
         if (window.Companion) window.Companion.showToast('Taranan belge bulunamadı.');
@@ -3097,8 +3109,46 @@
     // Google ML Kit Belge Tarayıcı İptal Edildiğinde / Hata Aldığında Çağrılır
     onDocumentScanFailed(errorMsg) {
       console.log('Document scan failed/cancelled:', errorMsg);
+      if (this.taskScanSession) {
+        this.clearTaskScanSession();
+      }
       if (window.Companion) {
         window.Companion.showToast(errorMsg || 'Belge tarama iptal edildi.');
+      }
+    },
+
+    async onTaskDocumentScanSuccess(urls, base64List) {
+      const items = (Array.isArray(urls) && urls.length > 0) ? urls : (Array.isArray(base64List) ? base64List : []);
+      if (!items || items.length === 0) {
+        this.clearTaskScanSession();
+        if (window.Companion) window.Companion.showToast('Taranan belge bulunamadı.');
+        return;
+      }
+
+      try {
+        const src = items[0];
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => resolve(im);
+          im.onerror = (e) => reject(e);
+          im.src = src;
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+
+        await this.processTaskTestImageCanvas(canvas, null, null, null, false);
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch (err) {
+        console.error('Görev testi belge okuma hatası:', err);
+        this.isProcessingFrame = false;
+        if (window.Companion) {
+          window.Companion.showToast('⚠️ Taranan A5 form işlenemedi, lütfen tekrar deneyin.');
+        }
       }
     },
 
@@ -5520,7 +5570,7 @@
             }
 
             return `
-              <div class="c-setup-card" style="padding: 12px 14px;">
+              <div class="c-setup-card" style="padding: 12px 14px; cursor: pointer;" onclick="window.CompanionOmr.startTaskScanSession('${this.escapeHtmlSafe(task.id)}', false)">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                   <div style="min-width: 0; flex: 1;">
                     <div style="font-size: 14px; font-weight: 800; color: var(--c-text-primary, #0f172a);">
@@ -5528,15 +5578,21 @@
                       <span style="font-size: 11px; font-weight: 700; color: #64748b;">(No: ${this.escapeHtmlSafe(stu.number || '-')}${stu.branch ? ' • ' + this.escapeHtmlSafe(stu.branch) : ''})</span>
                     </div>
                     <div style="font-size: 12px; font-weight: 700; color: #059669; margin-top: 2px;">${this.escapeHtmlSafe(task.description)}</div>
-                    <div style="font-size: 11px; color: #64748b; margin-top: 3px;">
-                      📚 ${pocketCnt} Cep • ${totalQ} Soru • Maks: <strong>+${maxPts} Puan</strong> • Son: ${this.escapeHtmlSafe(this.formatDateShortTR(task.dueDate))}
+                    <div style="font-size: 11px; color: #64748b; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                      <span>📚 ${pocketCnt} Cep • ${totalQ} Soru • Maks: <strong>+${maxPts}P</strong> • Son: ${this.escapeHtmlSafe(this.formatDateShortTR(task.dueDate))}</span>
+                      <span style="background: ${pocketCnt > 5 ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.14)'}; color: ${pocketCnt > 5 ? '#d97706' : '#059669'}; font-weight: 800; font-size: 10px; padding: 1px 6px; border-radius: 6px;">
+                        ${pocketCnt > 5 ? '📑 2 A5 (Bölüm 1 + 2)' : '📄 1 A5 (Tek Okuma)'}
+                      </span>
                     </div>
                   </div>
-                  <div style="display: flex; gap: 6px; flex-shrink: 0;">
-                    <button type="button" class="c-btn-secondary" style="padding: 7px 9px; font-size: 11px;" title="A4 Görev Optik Formu Yazdır" onclick="window.CompanionOmr.printMobileTaskOpticalForm('${this.escapeHtmlSafe(task.id)}')">
+                  <div style="display: flex; gap: 5px; flex-shrink: 0;">
+                    <button type="button" class="c-btn-secondary" style="padding: 7px 8px; font-size: 11px;" title="A5 Görev Optik Formu Yazdır" onclick="event.stopPropagation(); window.CompanionOmr.printMobileTaskOpticalForm('${this.escapeHtmlSafe(task.id)}')">
                       <i data-lucide="printer" style="width: 14px; height: 14px; color: #059669;"></i>
                     </button>
-                    <button type="button" class="c-btn-primary" style="padding: 7px 11px; font-size: 11.5px; gap: 5px; background: linear-gradient(135deg, #059669, #10b981);" onclick="window.CompanionOmr.openTaskTestScanner('${this.escapeHtmlSafe(task.id)}', false)">
+                    <button type="button" class="c-btn-secondary" style="padding: 7px 8px; font-size: 11px;" title="Canlı Kamera ile Oku" onclick="event.stopPropagation(); window.CompanionOmr.startTaskScanSession('${this.escapeHtmlSafe(task.id)}', true)">
+                      <i data-lucide="camera" style="width: 14px; height: 14px; color: #6366f1;"></i>
+                    </button>
+                    <button type="button" class="c-btn-primary" style="padding: 7px 10px; font-size: 11.5px; gap: 4px; background: linear-gradient(135deg, #059669, #10b981);" onclick="event.stopPropagation(); window.CompanionOmr.startTaskScanSession('${this.escapeHtmlSafe(task.id)}', false)">
                       <i data-lucide="scan-line" style="width: 14px; height: 14px;"></i>
                       <span>Tara</span>
                     </button>
@@ -5555,11 +5611,11 @@
           </button>
 
           <div style="display: flex; gap: 6px; flex: 1.3;">
-            <button type="button" class="c-btn-qr-scan-bottom" style="flex: 1;" onclick="window.CompanionOmr.openTaskTestScanner(null, false)" title="ArUco ile öğrenciyi otomatik tanıyan A4 Görev Tarayıcı">
+            <button type="button" class="c-btn-qr-scan-bottom" style="flex: 1;" onclick="window.CompanionOmr.startTaskScanSession(null, false)" title="ArUco ile öğrenciyi otomatik tanıyan A5 Görev Tarayıcı">
               <i data-lucide="sparkles" style="width: 20px; height: 20px; color: #6ee7b7;"></i>
               <span>Akıllı Tara</span>
             </button>
-            <button type="button" class="c-icon-btn" style="width: 48px; height: 48px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;" onclick="window.CompanionOmr.openTaskTestScanner(null, true)" title="Canlı Kamera Vizörü">
+            <button type="button" class="c-icon-btn" style="width: 48px; height: 48px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;" onclick="window.CompanionOmr.startTaskScanSession(null, true)" title="Canlı Kamera Vizörü (A5)">
               <i data-lucide="camera" style="width: 20px; height: 20px; color: #94a3b8;"></i>
             </button>
           </div>
@@ -5567,69 +5623,347 @@
       `;
     },
 
+    clearTaskScanSession() {
+      if (this.taskScanSession) {
+        if (this.taskScanSession.transitionTimer) {
+          clearTimeout(this.taskScanSession.transitionTimer);
+          this.taskScanSession.transitionTimer = null;
+        }
+        if (this.taskScanSession.countdownInterval) {
+          clearInterval(this.taskScanSession.countdownInterval);
+          this.taskScanSession.countdownInterval = null;
+        }
+      }
+      this.taskScanSession = null;
+      this.activeTaskScanId = null;
+      this.isProcessingFrame = false;
+      const overlay = document.getElementById('companion-task-scan-overlay');
+      if (overlay) overlay.style.display = 'none';
+      const banner = document.getElementById('omr-task-step-banner');
+      if (banner) banner.style.display = 'none';
+    },
+
+    updateTaskCameraStepBanner(titleText, subText) {
+      const cameraModal = document.getElementById('companion-omr-camera-modal');
+      if (!cameraModal) return;
+      const wrap = cameraModal.querySelector('.c-scanner-video-wrap') || cameraModal;
+      let banner = document.getElementById('omr-task-step-banner');
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'omr-task-step-banner';
+        banner.style.cssText = 'position: absolute; top: 102px; left: 50%; transform: translateX(-50%); z-index: 25; background: rgba(5, 150, 105, 0.94); color: #ffffff; border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 7px 14px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.45); max-width: 90%; pointer-events: none;';
+        wrap.appendChild(banner);
+      }
+      banner.innerHTML = `
+        <div style="font-size: 13px; font-weight: 900; letter-spacing: 0.2px;">${this.escapeHtmlSafe(titleText)}</div>
+        ${subText ? `<div style="font-size: 11px; font-weight: 700; color: #d1fae5; margin-top: 2px;">${this.escapeHtmlSafe(subText)}</div>` : ''}
+      `;
+      banner.style.display = 'block';
+    },
+
     openTaskTestScanner(targetTaskId = null, forceLiveCamera = false) {
-      const { testTasks, tplMap } = this.getSectionTaskTestsData();
+      return this.startTaskScanSession(targetTaskId, forceLiveCamera);
+    },
+
+    startTaskScanSession(taskId = null, forceLiveCamera = false) {
+      const { testTasks, tplMap, stuMap } = this.getSectionTaskTestsData();
       if (testTasks.length === 0) {
         if (window.Companion) window.Companion.showToast('⚠️ Okutulacak görev testi bulunamadı. Önce masaüstünden eşitleyin.');
         return;
       }
 
+      this.clearTaskScanSession();
       this.scanContext = 'task_test';
-      this.activeTaskScanId = targetTaskId || null;
+      this.currentPaperFormat = 2; // Görev testlerinde daima mevcut hatasız A5 formatı kullanılır!
 
-      // Vizör kağıt formatını görevdeki cep sayısına göre otomatik ayarla (5..8 cep -> Tam A4 Dikey 1, 1..4 cep -> Yarım Kutu 2)
-      let hasMultiHalf = false;
-      if (targetTaskId) {
-        const t = testTasks.find(item => String(item.id) === String(targetTaskId));
-        const tpl = t ? tplMap.get(String(t.templateId)) : null;
-        if (tpl && Array.isArray(tpl.subjects) && tpl.subjects.length > 4) hasMultiHalf = true;
+      if (taskId) {
+        const task = testTasks.find(t => String(t.id) === String(taskId));
+        const tpl = task ? tplMap.get(String(task.templateId)) : null;
+        if (!task || !tpl) {
+          if (window.Companion) window.Companion.showToast('⚠️ Görev veya cevap anahtarı şablonu bulunamadı.');
+          return;
+        }
+        const stu = stuMap.get(String(task.studentId)) || {};
+        const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
+          ? tpl.subjects
+          : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 15 }];
+        const totalParts = allPockets.length > 5 ? 2 : 1;
+        const topTotalQ = allPockets.slice(0, 5).reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0);
+
+        this.activeTaskScanId = task.id;
+        this.taskScanSession = {
+          taskId: task.id,
+          studentId: String(task.studentId),
+          studentName: `${stu.name || ''} ${stu.surname || ''}`.trim() || 'Öğrenci',
+          studentNo: stu.number || '-',
+          templateId: tpl.id,
+          taskDescription: task.description,
+          totalParts,
+          pocketsCount: allPockets.length,
+          currentPart: 1,
+          useLiveCamera: !!forceLiveCamera,
+          part1Answers: {},
+          part1ThumbUrl: null,
+          part1MarkedCount: 0,
+          part1TotalQ: topTotalQ,
+          part2Answers: {},
+          part2ThumbUrl: null,
+          transitionTimer: null,
+          countdownInterval: null
+        };
       } else {
-        hasMultiHalf = testTasks.some(t => {
-          const tpl = tplMap.get(String(t.templateId));
-          return tpl && Array.isArray(tpl.subjects) && tpl.subjects.length > 4;
-        });
+        this.activeTaskScanId = null;
+        this.taskScanSession = {
+          taskId: null,
+          studentId: null,
+          studentName: '',
+          studentNo: '',
+          templateId: null,
+          taskDescription: '',
+          totalParts: null,
+          pocketsCount: 0,
+          currentPart: 1,
+          useLiveCamera: !!forceLiveCamera,
+          part1Answers: {},
+          part1ThumbUrl: null,
+          part1MarkedCount: 0,
+          part1TotalQ: 0,
+          part2Answers: {},
+          part2ThumbUrl: null,
+          transitionTimer: null,
+          countdownInterval: null
+        };
       }
-      this.currentPaperFormat = hasMultiHalf ? 1 : 2;
 
-      if (!forceLiveCamera && window.AndroidBridge && typeof window.AndroidBridge.startDocumentScan === 'function') {
-        window.AndroidBridge.startDocumentScan(targetTaskId ? 1 : 30);
+      this.launchTaskScanPart(1);
+    },
+
+    launchTaskScanPart(partNum) {
+      const sess = this.taskScanSession;
+      if (!sess) return;
+      sess.currentPart = partNum;
+      if (sess.transitionTimer) {
+        clearTimeout(sess.transitionTimer);
+        sess.transitionTimer = null;
+      }
+      if (sess.countdownInterval) {
+        clearInterval(sess.countdownInterval);
+        sess.countdownInterval = null;
+      }
+
+      const overlay = document.getElementById('companion-task-scan-overlay');
+      if (overlay) overlay.style.display = 'none';
+
+      const isMulti = sess.totalParts === 2;
+      const stepLabel = isMulti
+        ? (partNum === 1 ? '📄 1. Bölümü Okutun (Cepler 1–5)' : `📄 2. Bölümü Okutun (Cepler 6–${sess.pocketsCount || 10})`)
+        : '📄 A5 Görev Optik Formunu Okutun';
+      const subLabel = sess.studentName ? `${sess.studentName} • ${sess.taskDescription}` : 'ArUco ile öğrenci otomatik tanınacak';
+
+      if (!sess.useLiveCamera && window.AndroidBridge && typeof window.AndroidBridge.startDocumentScan === 'function') {
+        if (window.Companion) {
+          window.Companion.showToast(isMulti ? `${partNum}. Bölümü okutun (A5)...` : 'A5 görev optik formunu okutun...', 'info');
+        }
+        window.AndroidBridge.startDocumentScan(1);
+        return;
+      }
+
+      const cameraModal = document.getElementById('companion-omr-camera-modal');
+      const isAlreadyOpen = cameraModal && cameraModal.style.display !== 'none' && this.activeStream;
+      const applyCameraTaskUI = () => {
+        this.currentPaperFormat = 2;
+        const formatSelect = document.getElementById('omr-paper-format-select');
+        if (formatSelect) formatSelect.value = '2';
+        this.applyGuideBoxFormat(2);
+
+        const examNameTag = document.getElementById('omr-camera-exam-name');
+        if (examNameTag) {
+          const shortTitle = isMulti ? `${partNum}/2 BÖLÜM` : 'A5 GÖREV';
+          examNameTag.textContent = sess.studentName ? `🎯 ${shortTitle} • ${sess.studentName}` : `🎯 ${shortTitle}`;
+        }
+
+        const guideBox = document.getElementById('omr-guide-box');
+        const statusPill = document.getElementById('omr-status-pill');
+        const statusText = document.getElementById('omr-status-text');
+        if (guideBox) guideBox.classList.remove('locked');
+        if (statusPill) statusPill.classList.remove('success');
+        if (statusText) statusText.textContent = stepLabel;
+
+        this.updateTaskCameraStepBanner(stepLabel, subLabel);
+        this.isProcessingFrame = false;
+        this.scanCooldownUntil = Date.now() + 350;
+      };
+
+      if (isAlreadyOpen) {
+        playNoticeBeep();
+        if (window.Companion) window.Companion.showToast(stepLabel, 'info');
+        applyCameraTaskUI();
         return;
       }
 
       this.openLiveCamera().then(() => {
-        const examNameTag = document.getElementById('omr-camera-exam-name');
-        if (examNameTag) {
-          if (targetTaskId) {
-            const t = testTasks.find(item => String(item.id) === String(targetTaskId));
-            examNameTag.textContent = t ? `🎯 ${t.description}` : '🎯 Görev Testi';
-          } else {
-            examNameTag.textContent = '🎯 Görev Testi (Otomatik ArUco)';
-          }
-        }
-        const formatSelect = document.getElementById('omr-paper-format-select');
-        if (formatSelect) formatSelect.value = String(this.currentPaperFormat);
-        this.applyGuideBoxFormat(this.currentPaperFormat);
+        applyCameraTaskUI();
       });
     },
 
-    cropTaskHalfCanvas(srcCanvas, yStartRatio, yEndRatio) {
-      const w = srcCanvas.width;
-      const h = srcCanvas.height;
-      const y0 = Math.max(0, Math.round(h * yStartRatio));
-      const y1 = Math.min(h, Math.round(h * yEndRatio));
-      const subH = Math.max(1, y1 - y0);
-      const sub = document.createElement('canvas');
-      sub.width = w;
-      sub.height = subH;
-      sub.getContext('2d').drawImage(srcCanvas, 0, y0, w, subH, 0, 0, w, subH);
-      return sub;
+    ensureTaskScanOverlayElement() {
+      let overlay = document.getElementById('companion-task-scan-overlay');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'companion-task-scan-overlay';
+        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 9800; background: rgba(2, 6, 23, 0.92); backdrop-filter: blur(8px); display: none; flex-direction: column; padding: 16px; color: #f8fafc; overflow-y: auto;';
+        document.body.appendChild(overlay);
+      }
+      return overlay;
+    },
+
+    showTaskPartPreviewOverlay(sess, thumbUrl, markedCount, totalSliceQ) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      let remainSec = 2;
+
+      overlay.innerHTML = `
+        <div style="max-width: 520px; width: 100%; margin: auto; display: flex; flex-direction: column; gap: 12px;">
+          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px;">
+            <div style="font-size: 12px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">✅ 1. Bölüm Okundu (1 / 2)</div>
+            <div style="font-size: 16px; font-weight: 900; color: #ffffff; margin-top: 2px;">${this.escapeHtmlSafe(sess.studentName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(sess.studentNo)})</span></div>
+            <div style="font-size: 12px; color: #d1fae5; margin-top: 3px;">${markedCount} / ${totalSliceQ} soru işaretli algılandı • ${this.escapeHtmlSafe(sess.taskDescription)}</div>
+          </div>
+
+          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            ${thumbUrl
+              ? `<img src="${thumbUrl}" alt="Taranan 1. Bölüm Optik" style="width: 100%; max-height: 48vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 28px; color: #94a3b8; font-size: 13px;">Taranan optik önizlemesi hazır</div>'}
+          </div>
+
+          <div id="task-scan-countdown-box" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(217, 119, 6, 0.24)); border: 1.5px solid #f59e0b; border-radius: 12px; padding: 11px 14px; text-align: center;">
+            <div id="task-scan-countdown-text" style="font-size: 14px; font-weight: 900; color: #fde68a;">📷 2 saniye sonra 2. Bölümü okutun... (${remainSec})</div>
+            <div style="font-size: 11px; color: #fef3c7; margin-top: 2px;">2. A5 kağıdı (Cepler 6–${sess.pocketsCount || 10}) hazırlayın</div>
+          </div>
+
+          <div style="display: flex; gap: 8px;">
+            <button type="button" id="btn-task-retry-part1" class="c-btn-secondary" style="flex: 1; justify-content: center;">🔄 1. Bölümü Tekrar Oku</button>
+            <button type="button" id="btn-task-cancel-session" class="c-btn-secondary" style="flex: 0.7; justify-content: center; color: #fca5a5;">İptal</button>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+
+      const retryBtn = document.getElementById('btn-task-retry-part1');
+      if (retryBtn) {
+        retryBtn.onclick = () => {
+          if (!this.taskScanSession) return;
+          this.taskScanSession.part1Answers = {};
+          this.taskScanSession.part1ThumbUrl = null;
+          this.launchTaskScanPart(1);
+        };
+      }
+      const cancelBtn = document.getElementById('btn-task-cancel-session');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          const isCamOpen = document.getElementById('companion-omr-camera-modal')?.style.display !== 'none';
+          this.clearTaskScanSession();
+          if (isCamOpen) this.closeCamera();
+        };
+      }
+
+      sess.countdownInterval = setInterval(() => {
+        remainSec--;
+        const cdEl = document.getElementById('task-scan-countdown-text');
+        if (cdEl) {
+          if (remainSec > 0) {
+            cdEl.textContent = `📷 2 saniye sonra 2. Bölümü okutun... (${remainSec})`;
+          } else {
+            cdEl.textContent = `📄 Şimdi 2. Bölümü Okutun! (Cepler 6–${sess.pocketsCount || 10})`;
+          }
+        }
+      }, 1000);
+
+      sess.transitionTimer = setTimeout(() => {
+        if (!this.taskScanSession) return;
+        this.launchTaskScanPart(2);
+      }, 2000);
+    },
+
+    showTaskScanCompleteOverlay(task, stuName, stuNo, evalRes, maxPts, thumbUrl) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      overlay.innerHTML = `
+        <div style="max-width: 520px; width: 100%; margin: auto; display: flex; flex-direction: column; gap: 12px;">
+          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div>
+              <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">🎉 Görev Testi Değerlendirildi</div>
+              <div style="font-size: 16px; font-weight: 900; color: #ffffff;">${this.escapeHtmlSafe(stuName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(stuNo)})</span></div>
+              <div style="font-size: 12px; color: #d1fae5; margin-top: 2px;">✓ ${evalRes.correct}D • ✗ ${evalRes.wrong}Y • ${evalRes.blank}B • <strong>%${evalRes.successPercent} Başarı</strong></div>
+            </div>
+            <div style="background: #064e3b; border: 1px solid #34d399; border-radius: 10px; padding: 6px 10px; text-align: center; white-space: nowrap;">
+              <div style="font-size: 16px; font-weight: 900; color: #6ee7b7;">+${evalRes.earnedPoints}/${maxPts}</div>
+              <div style="font-size: 9px; font-weight: 800; color: #a7f3d0;">GÖREV PUANI</div>
+            </div>
+          </div>
+
+          ${thumbUrl ? `
+            <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+              <img src="${thumbUrl}" alt="Taranan Optik Form" style="width: 100%; max-height: 48vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />
+            </div>
+          ` : ''}
+
+          <div style="display: flex; gap: 8px;">
+            <button type="button" id="btn-task-open-report-card" class="c-btn-primary" style="flex: 1.4; justify-content: center; background: linear-gradient(135deg, #059669, #10b981);">📊 Sınav Karnesini Aç</button>
+            <button type="button" id="btn-task-close-complete-overlay" class="c-btn-secondary" style="flex: 0.7; justify-content: center;">Tamam</button>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+
+      const repBtn = document.getElementById('btn-task-open-report-card');
+      if (repBtn) {
+        repBtn.onclick = () => {
+          overlay.style.display = 'none';
+          this.openMobileTaskReportModal(task.id);
+        };
+      }
+      const closeBtn = document.getElementById('btn-task-close-complete-overlay');
+      if (closeBtn) {
+        closeBtn.onclick = () => {
+          overlay.style.display = 'none';
+        };
+      }
+    },
+
+    extractHalfAnswersToGlobal(card, virtualExam, globalOffset, targetMap) {
+      if (!card || !virtualExam || !Array.isArray(virtualExam.subjects)) return 0;
+      const answersObj = card.answers && typeof card.answers === 'object' ? card.answers : {};
+      const qDetails = Array.isArray(card.questionDetails) ? card.questionDetails : [];
+      const subjCount = virtualExam.subjects.length;
+      let localGlobalQ = 1;
+      let markedCount = 0;
+
+      virtualExam.subjects.forEach((subj, sIdx) => {
+        const cnt = parseInt(subj.questionCount, 10) || 0;
+        for (let localQ = 1; localQ <= cnt; localQ++) {
+          let raw = answersObj[`${subj.id}_${localQ}`] || answersObj[`sub_${sIdx}_${localQ}`] || '';
+          if (!raw && subjCount === 1) {
+            raw = answersObj[localQ] || answersObj[String(localQ)] || '';
+          }
+          if (!raw && qDetails.length > 0) {
+            const matchQd = qDetails.find(qd => qd && String(qd.subjId) === String(subj.id) && Number(qd.q) === localQ);
+            if (matchQd && matchQd.marked) raw = matchQd.marked;
+          }
+          const clean = String(raw || '').trim().toUpperCase();
+          if (clean) {
+            targetMap[globalOffset + localGlobalQ] = clean;
+            markedCount++;
+          }
+          localGlobalQ++;
+        }
+      });
+      return markedCount;
     },
 
     buildVirtualTaskHalfExam(tpl, pocketsSlice, globalOffset) {
       const subKey = {};
       let localGlobalQ = 1;
       pocketsSlice.forEach((p, idx) => {
-        const cnt = parseInt(p.questionCount, 10) || 10;
+        const cnt = Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10));
         for (let q = 1; q <= cnt; q++) {
           const ans = (tpl.answerKey || {})[globalOffset + localGlobalQ];
           if (ans) {
@@ -5639,7 +5973,7 @@
           localGlobalQ++;
         }
       });
-      const sliceTotal = pocketsSlice.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0);
+      const sliceTotal = pocketsSlice.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0);
       return {
         id: `${tpl.id}_part_${globalOffset}`,
         examName: tpl.title || 'Görev Testi',
@@ -5649,7 +5983,7 @@
         subjects: pocketsSlice.map((p, idx) => ({
           id: `sub_${idx}`,
           name: p.name,
-          questionCount: parseInt(p.questionCount, 10) || 10
+          questionCount: Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10))
         })),
         totalQuestions: sliceTotal,
         answerKey: subKey,
@@ -5664,7 +5998,7 @@
         return null;
       }
 
-      // Bounds verilmişse (Canlı vizör) önce ilgili bölgeyi kırp
+      // Bounds verilmişse (Canlı vizör) ilgili A5 alanını kırp; Belge Tarayıcı zaten tek A5 görsel verir.
       let workCanvas = canvas;
       if (bounds && typeof bounds.minX === 'number') {
         const bw = Math.max(1, bounds.maxX - bounds.minX);
@@ -5684,12 +6018,34 @@
       const templates = Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : [];
       const tplMap = new Map(templates.filter(t => t && t.id).map(t => [String(t.id), t]));
 
-      const isPortraitA4 = workCanvas.height > workCanvas.width * 1.12;
-      const topSourceCanvas = isPortraitA4 ? this.cropTaskHalfCanvas(workCanvas, 0, 0.55) : workCanvas;
+      if (!this.taskScanSession) {
+        this.taskScanSession = {
+          taskId: this.activeTaskScanId || null,
+          studentId: null,
+          studentName: '',
+          studentNo: '',
+          templateId: null,
+          taskDescription: '',
+          totalParts: null,
+          pocketsCount: 0,
+          currentPart: 1,
+          useLiveCamera: !!bounds,
+          part1Answers: {},
+          part1ThumbUrl: null,
+          part1MarkedCount: 0,
+          part1TotalQ: 0,
+          part2Answers: {},
+          part2ThumbUrl: null,
+          transitionTimer: null,
+          countdownInterval: null
+        };
+      }
+      const sess = this.taskScanSession;
+      const effectiveTargetTaskId = sess.taskId || this.activeTaskScanId || null;
 
       // 1. Hedef görev seçili mi kontrol et, değilse ArUco'dan öğrenciyi tanı ve aktif test görevini bul
-      let targetTask = this.activeTaskScanId
-        ? allTasks.find(t => t && String(t.id) === String(this.activeTaskScanId) && t.taskType === 'test')
+      let targetTask = effectiveTargetTaskId
+        ? allTasks.find(t => t && String(t.id) === String(effectiveTargetTaskId) && t.taskType === 'test')
         : null;
 
       let detectedStudent = null;
@@ -5704,7 +6060,7 @@
           totalQuestions: 5,
           answerKey: {}
         };
-        const probeRes = await window.OmrEngine.scanDocumentPage(topSourceCanvas, probeExam, roster, {
+        const probeRes = await window.OmrEngine.scanDocumentPage(workCanvas, probeExam, roster, {
           isDoubleForm: false,
           perPage: 2,
           sensitivity: this.currentSensitivity,
@@ -5725,6 +6081,7 @@
         }
 
         if (!detectedStudent) {
+          if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
           if (!isBatchScan && window.Companion) {
             playNoticeBeep();
             window.Companion.showToast('⚠️ Öğrenci ArUco kimlik kodu okunamadı.');
@@ -5739,6 +6096,7 @@
         targetTask = activeStuTasks[0] || stuTestTasks[0] || null;
 
         if (!targetTask) {
+          if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
           if (!isBatchScan && window.Companion) {
             playNoticeBeep();
             window.Companion.showToast(`⚠️ ${detectedStudent.name} ${detectedStudent.surname} adına tanımlı test görevi yok.`);
@@ -5747,12 +6105,16 @@
           this.scanCooldownUntil = Date.now() + 1500;
           return null;
         }
+
+        sess.taskId = targetTask.id;
+        this.activeTaskScanId = targetTask.id;
       } else {
         detectedStudent = allStudents.find(s => s && String(s.id) === String(targetTask.studentId)) || null;
       }
 
       const tpl = tplMap.get(String(targetTask.templateId));
       if (!tpl) {
+        if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
         if (!isBatchScan && window.Companion) window.Companion.showToast('⚠️ Görev cevap anahtarı şablonu bulunamadı.');
         this.isProcessingFrame = false;
         return null;
@@ -5760,13 +6122,28 @@
 
       const allPockets = Array.isArray(tpl.subjects) && tpl.subjects.length > 0
         ? tpl.subjects
-        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
-      const topPockets = allPockets.slice(0, 4);
-      const bottomPockets = allPockets.slice(4, 8);
+        : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 15 }];
+      const topPockets = allPockets.slice(0, 5);
+      const bottomPockets = allPockets.slice(5, 10);
+      const totalParts = bottomPockets.length > 0 ? 2 : 1;
+      const topTotalQ = topPockets.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0);
 
-      // 2. Üst Kutuyu Oku (1..4. Ders Cepleri)
-      const examPart1 = this.buildVirtualTaskHalfExam(tpl, topPockets, 0);
-      const resPart1 = await window.OmrEngine.scanDocumentPage(topSourceCanvas, examPart1, roster, {
+      sess.totalParts = totalParts;
+      sess.pocketsCount = allPockets.length;
+      sess.templateId = tpl.id;
+      sess.taskDescription = targetTask.description;
+      sess.part1TotalQ = topTotalQ;
+      sess.studentId = detectedStudent ? String(detectedStudent.id) : String(targetTask.studentId);
+      sess.studentName = detectedStudent ? `${detectedStudent.name} ${detectedStudent.surname || ''}`.trim() : 'Öğrenci';
+      sess.studentNo = detectedStudent ? (detectedStudent.number || '-') : '-';
+
+      const currentPart = (totalParts === 2 && sess.currentPart === 2) ? 2 : 1;
+      const pocketsSlice = currentPart === 2 ? bottomPockets : topPockets;
+      const globalOffset = currentPart === 2 ? topTotalQ : 0;
+
+      // 2. Mevcut hatasız A5 OMR motoruyla tek A5 kartı tara
+      const virtualExam = this.buildVirtualTaskHalfExam(tpl, pocketsSlice, globalOffset);
+      const scanRes = await window.OmrEngine.scanDocumentPage(workCanvas, virtualExam, roster, {
         isDoubleForm: false,
         perPage: 2,
         sensitivity: this.currentSensitivity,
@@ -5774,73 +6151,53 @@
         liveDetectedQr: liveQr,
         liveAruco: liveAruco
       });
-      const card1 = resPart1 && resPart1.success && Array.isArray(resPart1.cards) ? resPart1.cards[0] : null;
-      if (!card1) {
+      if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
+
+      const card = scanRes && scanRes.success && Array.isArray(scanRes.cards) ? scanRes.cards[0] : null;
+      if (!card) {
         if (!isBatchScan && window.Companion) {
           playNoticeBeep();
-          window.Companion.showToast('Optik form köşe referansları algılanamadı.');
+          window.Companion.showToast(`${currentPart}. bölüm optik form köşe referansları algılanamadı.`);
         }
         this.isProcessingFrame = false;
         this.scanCooldownUntil = Date.now() + 1200;
         return null;
       }
 
-      // Belirli bir öğrencinin kartından "Tara" denmişse ArUco kimlik uyuşmazlığını engelle
-      if (this.activeTaskScanId && card1.matched && detectedStudent && String(card1.matched.id) !== String(detectedStudent.id)) {
+      // Belirli bir öğrencinin kartından okutuluyorsa ArUco kimlik uyuşmazlığını engelle
+      if (effectiveTargetTaskId && card.matched && detectedStudent && String(card.matched.id) !== String(detectedStudent.id)) {
         if (!isBatchScan && window.Companion) {
           playNoticeBeep();
-          window.Companion.showToast(`⚠️ Bu form ${card1.matched.name} ${card1.matched.surname} adına ait! Beklenen: ${detectedStudent.name}`);
+          window.Companion.showToast(`⚠️ Bu form ${card.matched.name} ${card.matched.surname} adına ait! Beklenen: ${detectedStudent.name}`);
         }
         this.isProcessingFrame = false;
         this.scanCooldownUntil = Date.now() + 1800;
         return null;
       }
 
-      const combinedAnswers = {};
-      const topTotalQ = examPart1.totalQuestions;
-      for (let q = 1; q <= topTotalQ; q++) {
-        if (card1.answers && card1.answers[q]) {
-          combinedAnswers[q] = card1.answers[q];
-        }
+      // 3. Çoklu ders cevap anahtarlarını (sub_X_Q) doğru global soru numarasına aktar
+      const partAnswers = {};
+      const markedCount = this.extractHalfAnswersToGlobal(card, virtualExam, globalOffset, partAnswers);
+
+      // 4A. 2 A5 parçalı testin henüz 1. bölümü okunduysa: değerlendirmeye geçme, taranan optiği 2 sn göster ve 2. bölümü aç!
+      if (totalParts === 2 && currentPart === 1) {
+        sess.part1Answers = partAnswers;
+        sess.part1ThumbUrl = card.thumbUrl || null;
+        sess.part1MarkedCount = markedCount;
+
+        playSuccessBeep();
+        if (window.Companion) window.Companion.vibrate([40, 30, 40]);
+
+        this.isProcessingFrame = true;
+        this.showTaskPartPreviewOverlay(sess, card.thumbUrl, markedCount, topTotalQ);
+        return null;
       }
 
-      // 3. 5..8 Ders Cebi Varsa Alt Kutuyu Oku ve Birleştir
-      if (bottomPockets.length > 0) {
-        if (!isPortraitA4) {
-          if (!isBatchScan && window.Companion) {
-            playNoticeBeep();
-            window.Companion.showToast('⚠️ 5-8 cepli görev için tüm A4 sayfasını dikey olarak kadraja alın.');
-          }
-          this.isProcessingFrame = false;
-          this.scanCooldownUntil = Date.now() + 1500;
-          return null;
-        }
-        const bottomSourceCanvas = this.cropTaskHalfCanvas(workCanvas, 0.45, 1.0);
-        const examPart2 = this.buildVirtualTaskHalfExam(tpl, bottomPockets, topTotalQ);
-        const resPart2 = await window.OmrEngine.scanDocumentPage(bottomSourceCanvas, examPart2, roster, {
-          isDoubleForm: false,
-          perPage: 2,
-          sensitivity: this.currentSensitivity,
-          isMobileCamera: true
-        });
-        const card2 = resPart2 && resPart2.success && Array.isArray(resPart2.cards) ? resPart2.cards[0] : null;
-        if (!card2) {
-          if (!isBatchScan && window.Companion) {
-            playNoticeBeep();
-            window.Companion.showToast('⚠️ Alt optik kutu (5-8. cepler) tam görünmüyor. Tüm A4 kağıdını çekin.');
-          }
-          this.isProcessingFrame = false;
-          this.scanCooldownUntil = Date.now() + 1400;
-          return null;
-        }
-        for (let q = 1; q <= examPart2.totalQuestions; q++) {
-          if (card2.answers && card2.answers[q]) {
-            combinedAnswers[topTotalQ + q] = card2.answers[q];
-          }
-        }
-      }
+      // 4B. Tek A5 (totalParts === 1) veya 2. Bölüm tamamlandıysa: tüm bölümleri birleştir & değerlendirmeye geç!
+      const combinedAnswers = totalParts === 2
+        ? { ...(sess.part1Answers || {}), ...partAnswers }
+        : partAnswers;
 
-      // 4. Başarı Yüzdesine Göre Görev Puanını Hesapla ve Yerel Hafızaya Kaydet
       const maxPts = targetTask.initialPoints !== undefined ? targetTask.initialPoints : (tpl.maxPoints || targetTask.points || 10);
       const evalRes = this.evaluateTaskAnswersLocal(tpl, combinedAnswers, maxPts);
       const todayIso = new Date().toISOString().slice(0, 10);
@@ -5853,13 +6210,13 @@
       targetTask.updatedAt = new Date().toISOString();
       this.saveData(data);
 
-      // Tekli hedef okuma tamamlandıysa sonraki okumalar için kilidi serbest bırak
-      if (this.activeTaskScanId && String(this.activeTaskScanId) === String(targetTask.id)) {
-        this.activeTaskScanId = null;
-      }
+      this.lastTaskThumbs[targetTask.id] = {
+        part1: (totalParts === 2 && sess.part1ThumbUrl) ? sess.part1ThumbUrl : (card.thumbUrl || null),
+        part2: totalParts === 2 ? (card.thumbUrl || null) : null
+      };
 
-      const stuName = detectedStudent ? `${detectedStudent.name} ${detectedStudent.surname || ''}`.trim() : (card1.studentName || 'Öğrenci');
-      const stuNo = detectedStudent ? (detectedStudent.number || '-') : (card1.studentNo || '-');
+      const stuName = detectedStudent ? `${detectedStudent.name} ${detectedStudent.surname || ''}`.trim() : (card.studentName || 'Öğrenci');
+      const stuNo = detectedStudent ? (detectedStudent.number || '-') : (card.studentNo || '-');
       const stuId = detectedStudent ? String(detectedStudent.id) : String(targetTask.studentId);
 
       const cardResult = {
@@ -5875,46 +6232,23 @@
         successPercent: evalRes.successPercent,
         maxPoints: maxPts,
         answers: evalRes.answers,
-        thumbUrl: card1.thumbUrl
+        thumbUrl: card.thumbUrl
       };
 
       this.activeCardResult = cardResult;
-      if (!isBatchScan) {
-        playSuccessBeep();
-        if (window.Companion) window.Companion.vibrate([40, 30, 40]);
-      }
+      playCelebrationChime();
+      if (window.Companion) window.Companion.vibrate([40, 30, 50]);
 
       const cameraModal = document.getElementById('companion-omr-camera-modal');
       const isCameraOpen = cameraModal && cameraModal.style.display !== 'none';
+      this.clearTaskScanSession();
       if (isCameraOpen) {
-        this.showResultHud(cardResult);
-        const examNameElem = document.getElementById('omr-hud-exam-name');
-        const examTypeElem = document.getElementById('omr-hud-exam-type');
-        if (examNameElem) examNameElem.textContent = `🎯 ${targetTask.description}`;
-        if (examTypeElem) examTypeElem.textContent = `%${evalRes.successPercent} Başarı → +${evalRes.earnedPoints}/${maxPts} Görev Puanı`;
-
-        if (this.autoAdvance) {
-          const nextBtnText = document.getElementById('omr-btn-next-text');
-          let count = 2;
-          if (nextBtnText) nextBtnText.textContent = `Sonraki Görev Formu (${count})`;
-          this.autoAdvanceTimer = setInterval(() => {
-            count--;
-            if (count > 0) {
-              if (nextBtnText) nextBtnText.textContent = `Sonraki Görev Formu (${count})`;
-            } else {
-              clearInterval(this.autoAdvanceTimer);
-              this.autoAdvanceTimer = null;
-              this.acceptResultAndNext();
-            }
-          }, 700);
-        }
-      } else if (!isBatchScan) {
-        this.taskTestsFilter = 'completed';
-        this.renderHub();
-        if (window.Companion) {
-          window.Companion.showToast(`✅ ${stuName}: %${evalRes.successPercent} Başarı → +${evalRes.earnedPoints} Görev Puanı!`, 'success');
-        }
+        this.closeCamera();
       }
+
+      this.taskTestsFilter = 'completed';
+      this.renderHub();
+      this.showTaskScanCompleteOverlay(targetTask, stuName, stuNo, evalRes, maxPts, card.thumbUrl);
 
       return [cardResult];
     },
@@ -6005,8 +6339,8 @@
         ? tpl.subjects
         : [{ id: 'sub_0', name: tpl.title || 'Görev Testi', questionCount: tpl.totalQuestions || 20 }];
 
-      const topPockets = allPockets.slice(0, 4);
-      const bottomPockets = allPockets.slice(4, 8);
+      const topPockets = allPockets.slice(0, 5);
+      const bottomPockets = allPockets.slice(5, 10);
 
       const topCard = this.generateSingleOpticalCardHTML({
         examName: `[GÖREV${bottomPockets.length > 0 ? ' 1/2' : ''}] ${tpl.title || task.description}`,
@@ -6015,11 +6349,11 @@
         studentId: stu.id || '',
         studentIndex: canonicalIdx,
         examId: tpl.id,
-        totalQuestions: topPockets.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0),
+        totalQuestions: topPockets.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0),
         letters,
         perPage: 2,
         isMultiSubject: true,
-        subjects: topPockets
+        subjects: topPockets.map(p => ({ ...p, questionCount: Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)) }))
       });
 
       const bottomCard = bottomPockets.length > 0
@@ -6030,13 +6364,13 @@
             studentId: stu.id || '',
             studentIndex: canonicalIdx,
             examId: tpl.id,
-            totalQuestions: bottomPockets.reduce((s, p) => s + (parseInt(p.questionCount, 10) || 10), 0),
+            totalQuestions: bottomPockets.reduce((s, p) => s + Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)), 0),
             letters,
             perPage: 2,
             isMultiSubject: true,
-            subjects: bottomPockets
+            subjects: bottomPockets.map(p => ({ ...p, questionCount: Math.min(15, Math.max(1, parseInt(p.questionCount, 10) || 10)) }))
           })
-        : `<div style="height: 128mm; max-height: 128mm; width: 100%; border: 1.2px dashed #94a3b8; border-radius: 6px; padding: 10px 14px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; color: #475569;"><div style="font-size: 12px; font-weight: 700;">📝 ÖĞRENCİ ÇÖZÜM &amp; GÖREV NOT ALANI (${this.escapeHtmlSafe(fullName)} • No: ${this.escapeHtmlSafe(stu.number || '-')})</div><div style="font-size: 10px; text-align: right;">Sınıf Asistanı • Görev Testi A4 Formu</div></div>`;
+        : `<div style="height: 128mm; max-height: 128mm; width: 100%; border: 1.2px dashed #94a3b8; border-radius: 6px; padding: 10px 14px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; color: #475569;"><div style="font-size: 12px; font-weight: 700;">📝 ÖĞRENCİ ÇÖZÜM &amp; GÖREV NOT ALANI (${this.escapeHtmlSafe(fullName)} • No: ${this.escapeHtmlSafe(stu.number || '-')})</div><div style="font-size: 10px; text-align: right;">Sınıf Asistanı • Görev Testi A5 Formu</div></div>`;
 
       const pageHtml = `<div class="omr-print-page omr-per-page-2">${topCard}${bottomCard}</div>`;
       const docHtml = this.buildMobileOpticalPrintDocument(pageHtml, `Gorev_Optik_${fullName}`);
@@ -6397,6 +6731,12 @@
         } else {
           settingsModal.style.display = 'none';
         }
+        return true;
+      }
+
+      const taskScanOverlay = document.getElementById('companion-task-scan-overlay');
+      if (taskScanOverlay && taskScanOverlay.style.display !== 'none') {
+        CompanionOmr.clearTaskScanSession();
         return true;
       }
 

@@ -1338,12 +1338,203 @@
     });
   }
 
+  const AGENDA_LAYOUT_STORAGE_KEY = 'sinif_asistani_agenda_card_layout_v1';
+  const DEFAULT_AGENDA_LAYOUT = {
+    main: ['agenda-card-leaderboard', 'agenda-card-shortcuts'],
+    side: ['agenda-card-roles', 'agenda-card-notes']
+  };
+  const ALL_AGENDA_CARD_IDS = [
+    'agenda-card-leaderboard',
+    'agenda-card-shortcuts',
+    'agenda-card-roles',
+    'agenda-card-notes'
+  ];
+
+  function loadAgendaCardLayout() {
+    try {
+      const raw = localStorage.getItem(AGENDA_LAYOUT_STORAGE_KEY);
+      if (!raw) return { main: [...DEFAULT_AGENDA_LAYOUT.main], side: [...DEFAULT_AGENDA_LAYOUT.side] };
+      const parsed = JSON.parse(raw);
+      const used = new Set();
+      const main = (Array.isArray(parsed.main) ? parsed.main : []).filter(id => {
+        if (!ALL_AGENDA_CARD_IDS.includes(id) || used.has(id)) return false;
+        used.add(id);
+        return true;
+      });
+      const side = (Array.isArray(parsed.side) ? parsed.side : []).filter(id => {
+        if (!ALL_AGENDA_CARD_IDS.includes(id) || used.has(id)) return false;
+        used.add(id);
+        return true;
+      });
+      ALL_AGENDA_CARD_IDS.forEach(id => {
+        if (!used.has(id)) {
+          if (DEFAULT_AGENDA_LAYOUT.main.includes(id)) main.push(id);
+          else side.push(id);
+        }
+      });
+      return { main, side };
+    } catch (e) {
+      return { main: [...DEFAULT_AGENDA_LAYOUT.main], side: [...DEFAULT_AGENDA_LAYOUT.side] };
+    }
+  }
+
+  function applyAgendaCardLayout() {
+    const colMain = document.getElementById('agenda-col-main');
+    const colSide = document.getElementById('agenda-col-side');
+    if (!colMain || !colSide) return;
+    const layout = loadAgendaCardLayout();
+    layout.main.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) colMain.appendChild(el);
+    });
+    layout.side.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) colSide.appendChild(el);
+    });
+  }
+
+  function saveAgendaCardLayout() {
+    const colMain = document.getElementById('agenda-col-main');
+    const colSide = document.getElementById('agenda-col-side');
+    if (!colMain || !colSide) return;
+    const getIds = (col) => Array.from(col.children)
+      .filter(el => el.classList && el.classList.contains('agenda-card') && ALL_AGENDA_CARD_IDS.includes(el.id))
+      .map(el => el.id);
+    try {
+      localStorage.setItem(AGENDA_LAYOUT_STORAGE_KEY, JSON.stringify({
+        main: getIds(colMain),
+        side: getIds(colSide)
+      }));
+    } catch (e) {}
+  }
+
+  function setupAgendaCardDragAndDrop() {
+    const colMain = document.getElementById('agenda-col-main');
+    const colSide = document.getElementById('agenda-col-side');
+    if (!colMain || !colSide) return;
+    const columns = [colMain, colSide];
+    let draggedCard = null;
+
+    const clearVisualMarkers = () => {
+      ALL_AGENDA_CARD_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+      columns.forEach(col => col.classList.remove('agenda-col-drop-active'));
+    };
+
+    ALL_AGENDA_CARD_IDS.forEach(id => {
+      const card = document.getElementById(id);
+      if (!card) return;
+
+      card.addEventListener('pointerdown', (e) => {
+        const inHandle = !!e.target.closest('.agenda-card-drag-handle');
+        const inHeader = !!e.target.closest('.agenda-card-header');
+        const inInteractive = !!e.target.closest('button, a, input, select, textarea, label');
+        if ((inHandle || inHeader) && !inInteractive) {
+          card.setAttribute('draggable', 'true');
+        } else {
+          card.removeAttribute('draggable');
+        }
+      });
+
+      card.addEventListener('pointerup', () => {
+        if (!card.classList.contains('is-dragging')) {
+          card.removeAttribute('draggable');
+        }
+      });
+
+      card.addEventListener('dragstart', (e) => {
+        draggedCard = card;
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', card.id);
+        }
+      });
+
+      card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        card.removeAttribute('draggable');
+        draggedCard = null;
+        clearVisualMarkers();
+      });
+
+      card.addEventListener('dragover', (e) => {
+        if (!draggedCard || draggedCard === card) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        clearVisualMarkers();
+        const rect = card.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < (rect.height / 2);
+        card.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+      });
+
+      card.addEventListener('dragleave', (e) => {
+        if (!card.contains(e.relatedTarget)) {
+          card.classList.remove('drag-over-top', 'drag-over-bottom');
+        }
+      });
+
+      card.addEventListener('drop', (e) => {
+        if (!draggedCard || draggedCard === card) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = card.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < (rect.height / 2);
+        const parentCol = card.parentElement;
+        if (parentCol) {
+          if (isTop) {
+            parentCol.insertBefore(draggedCard, card);
+          } else {
+            parentCol.insertBefore(draggedCard, card.nextSibling);
+          }
+          saveAgendaCardLayout();
+          if (toastFn) toastFn('Ajanda kart düzeni kaydedildi.', 'success');
+        }
+        clearVisualMarkers();
+      });
+    });
+
+    columns.forEach(col => {
+      col.addEventListener('dragover', (e) => {
+        if (!draggedCard) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        if (!e.target.closest('.agenda-card')) {
+          clearVisualMarkers();
+          col.classList.add('agenda-col-drop-active');
+        }
+      });
+
+      col.addEventListener('dragleave', (e) => {
+        if (!col.contains(e.relatedTarget)) {
+          col.classList.remove('agenda-col-drop-active');
+        }
+      });
+
+      col.addEventListener('drop', (e) => {
+        if (!draggedCard) return;
+        e.preventDefault();
+        if (!e.target.closest('.agenda-card')) {
+          col.appendChild(draggedCard);
+          saveAgendaCardLayout();
+          if (toastFn) toastFn('Ajanda kart düzeni kaydedildi.', 'success');
+        }
+        clearVisualMarkers();
+      });
+    });
+  }
+
   // --- KURULUM VE OLAY DİNLEYİCİLERİ ---
   function setupTeacherAgenda(showToast) {
     toastFn = showToast;
     if (initialized) return;
     initialized = true;
 
+    applyAgendaCardLayout();
+    setupAgendaCardDragAndDrop();
     setupQuickStudentSearch();
 
     // Yoklama hapı
@@ -1581,6 +1772,7 @@
 
   function renderTeacherAgenda() {
     if (!window.stateManager) return;
+    applyAgendaCardLayout();
     const state = window.stateManager.loadState();
     renderHeroBar(state);
     renderDailyLessons(state);
