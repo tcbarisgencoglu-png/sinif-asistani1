@@ -1492,17 +1492,34 @@
           const idx = localData.tasks.findIndex(lt => lt && String(lt.id) === String(normalizedCloudTask.id));
           if (idx >= 0) {
             const localTask = localData.tasks[idx];
-            // El terminalinde taranmış ama henüz masaüstüne gönderilmemiş daha yeni sonuç varsa koru
+            // El terminalinde taranmış ama henüz masaüstüne gönderilmemiş veya yakın zamanda geri alınmış durumu koru
             const localHasScan = localTask.status === 'completed' && localTask.testResult && localTask.testResult.answers;
             const cloudIsActive = normalizedCloudTask.status !== 'completed';
-            if (!window.stateManager && localHasScan && cloudIsActive) {
+            const localUpdatedMs = localTask.updatedAt ? new Date(localTask.updatedAt).getTime() : 0;
+            const localRevertedMs = localTask.revertedAt ? new Date(localTask.revertedAt).getTime() : 0;
+            const cloudUpdatedMs = normalizedCloudTask.updatedAt ? new Date(normalizedCloudTask.updatedAt).getTime() : 0;
+            const cloudRevertedMs = normalizedCloudTask.revertedAt ? new Date(normalizedCloudTask.revertedAt).getTime() : 0;
+
+            if (!window.stateManager && localTask.status !== 'completed' && localRevertedMs > 0 && normalizedCloudTask.status === 'completed' && localRevertedMs >= cloudUpdatedMs) {
+              localData.tasks[idx] = {
+                ...normalizedCloudTask,
+                status: 'active',
+                completedDate: null,
+                performanceId: null,
+                testResult: null,
+                points: (localTask.initialPoints !== undefined && localTask.initialPoints !== null) ? localTask.initialPoints : localTask.points,
+                updatedAt: localTask.updatedAt,
+                revertedAt: localTask.revertedAt
+              };
+            } else if (!window.stateManager && localHasScan && cloudIsActive && !(cloudRevertedMs > 0 && cloudRevertedMs >= localUpdatedMs)) {
               localData.tasks[idx] = {
                 ...normalizedCloudTask,
                 status: 'completed',
                 completedDate: localTask.completedDate,
                 points: localTask.points,
                 testResult: localTask.testResult,
-                updatedAt: localTask.updatedAt
+                updatedAt: localTask.updatedAt,
+                revertedAt: null
               };
             } else {
               localData.tasks[idx] = { ...localTask, ...normalizedCloudTask };
@@ -2028,6 +2045,26 @@
       });
     },
 
+    // 2f-3. Görev Testi Optik Sonuçlarını Sil & Bekleyenlere Gönder Olayı (Terminal veya Masaüstü)
+    async pushLiveTaskTestReset(tasksList, source = (window.stateManager ? 'desktop' : 'terminal')) {
+      if (!this.syncCode) return;
+      const cleanTasks = (Array.isArray(tasksList) ? tasksList : []).map(t => ({
+        taskId: String(t.taskId || ''),
+        templateId: t.templateId || null,
+        studentId: String(t.studentId || ''),
+        studentNo: String(t.studentNo || ''),
+        studentName: t.studentName || ''
+      })).filter(t => t.taskId);
+      if (cleanTasks.length === 0) return;
+
+      return this.pushLiveEvent('task_test_reset', {
+        type: 'task_test_reset',
+        source: source,
+        tasks: cleanTasks,
+        timestamp: new Date().toISOString()
+      });
+    },
+
     // 2g. Akıllı Tahta Uzaktan Kilit / Kilit Aç Gönder (El Terminalinden)
     async pushLiveDesktopLock(action, pin) {
       if (!this.syncCode) return;
@@ -2107,7 +2144,8 @@
         'attendance',
         'book_transaction',
         'book_added',
-        'task_test_results'
+        'task_test_results',
+        'task_test_reset'
       ]);
       const pType = eventPayload.type || eventType;
       if (!PERSISTENT_TYPES.has(pType)) return;
@@ -3606,9 +3644,50 @@
             if (typeof window.renderDashboard === 'function') {
               window.renderDashboard();
             }
+            this.scheduleDebouncedMasterPush();
             this.playDesktopLiveChime();
             if (window.showToast) {
               window.showToast(`📱 El Terminalinden: ${appliedCount} görev testi okundu ve görev puanları işlendi!`, 'success', 4000);
+            }
+          }
+        }
+      }
+
+      // 3d. EL TERMİNALİNDEN GÖREV TESTİ OPTİĞİ SİLİNDİ / BEKLEYENLERE GÖNDERİLDİ
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_reset' && Array.isArray(payload.tasks)) {
+        if (window.stateManager && Array.isArray(window.stateManager.state.tasks)) {
+          let revertedCount = 0;
+          const allStudents = window.stateManager.state.students || [];
+          payload.tasks.forEach(item => {
+            if (!item || !item.taskId) return;
+            let targetTask = window.stateManager.state.tasks.find(t => t && String(t.id) === String(item.taskId));
+            if (!targetTask && item.templateId) {
+              const matchedStu = this.resolveDesktopStudent(item.studentId, item.studentName, item.studentNo, allStudents);
+              if (matchedStu) {
+                targetTask = window.stateManager.state.tasks.find(t =>
+                  t && String(t.templateId) === String(item.templateId) && String(t.studentId) === String(matchedStu.id)
+                );
+              }
+            }
+            if (targetTask && targetTask.status === 'completed' && typeof window.stateManager.undoTaskAssignmentCompletion === 'function') {
+              const ok = window.stateManager.undoTaskAssignmentCompletion(targetTask.id);
+              if (ok) revertedCount++;
+            }
+          });
+          if (revertedCount > 0) {
+            document.dispatchEvent(new CustomEvent('stateChanged'));
+            if (typeof window.renderTasksList === 'function') {
+              window.renderTasksList();
+            }
+            if (typeof window.renderDashboard === 'function') {
+              window.renderDashboard();
+            }
+            this.scheduleDebouncedMasterPush();
+            if (!opts.silentToast) {
+              this.playDesktopLiveChime();
+              if (window.showToast) {
+                window.showToast(`📱 El Terminalinden: ${revertedCount} öğrencinin görev testi optiği silindi ve bekleyenlere alındı`, 'info', 4000);
+              }
             }
           }
         }
@@ -3677,6 +3756,13 @@
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_results' && Array.isArray(payload.results)) {
         if (window.CompanionOmr && typeof window.CompanionOmr.handleRemoteTaskTestResults === 'function') {
           window.CompanionOmr.handleRemoteTaskTestResults(payload.results);
+        }
+      }
+
+      // 5b. CANLI GÖREV TESTİ OPTİĞİ SİLİNDİ / BEKLEYENLERE GÖNDERİLDİ
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_reset' && Array.isArray(payload.tasks)) {
+        if (window.CompanionOmr && typeof window.CompanionOmr.handleRemoteTaskTestReset === 'function') {
+          window.CompanionOmr.handleRemoteTaskTestReset(payload.tasks);
         }
       }
     },
@@ -3826,8 +3912,24 @@
               if (tIdx >= 0) {
                 const lt = localData.tasks[tIdx];
                 const localHasScan = lt.status === 'completed' && lt.testResult && lt.testResult.answers;
-                if (!window.stateManager && localHasScan && ct.status !== 'completed') {
-                  localData.tasks[tIdx] = { ...ct, status: 'completed', completedDate: lt.completedDate, points: lt.points, testResult: lt.testResult, updatedAt: lt.updatedAt };
+                const localUpdatedMs = lt.updatedAt ? new Date(lt.updatedAt).getTime() : 0;
+                const localRevertedMs = lt.revertedAt ? new Date(lt.revertedAt).getTime() : 0;
+                const cloudUpdatedMs = ct.updatedAt ? new Date(ct.updatedAt).getTime() : 0;
+                const cloudRevertedMs = ct.revertedAt ? new Date(ct.revertedAt).getTime() : 0;
+
+                if (!window.stateManager && lt.status !== 'completed' && localRevertedMs > 0 && ct.status === 'completed' && localRevertedMs >= cloudUpdatedMs) {
+                  localData.tasks[tIdx] = {
+                    ...ct,
+                    status: 'active',
+                    completedDate: null,
+                    performanceId: null,
+                    testResult: null,
+                    points: (lt.initialPoints !== undefined && lt.initialPoints !== null) ? lt.initialPoints : lt.points,
+                    updatedAt: lt.updatedAt,
+                    revertedAt: lt.revertedAt
+                  };
+                } else if (!window.stateManager && localHasScan && ct.status !== 'completed' && !(cloudRevertedMs > 0 && cloudRevertedMs >= localUpdatedMs)) {
+                  localData.tasks[tIdx] = { ...ct, status: 'completed', completedDate: lt.completedDate, points: lt.points, testResult: lt.testResult, updatedAt: lt.updatedAt, revertedAt: null };
                 } else {
                   localData.tasks[tIdx] = { ...lt, ...ct };
                 }

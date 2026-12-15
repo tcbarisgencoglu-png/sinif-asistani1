@@ -5954,6 +5954,7 @@ class StateManager {
       task.status = 'completed';
       task.completedDate = completedDate || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10));
       task.updatedAt = new Date().toISOString();
+      task.revertedAt = null;
 
       // İlk belirlenen maksimum görev puanını sakla (geri alma ve yüzdelik hesap için)
       if (task.initialPoints === undefined || task.initialPoints === null) {
@@ -6103,6 +6104,7 @@ class StateManager {
       task.performanceId = null;
       task.testResult = null;
       task.updatedAt = new Date().toISOString();
+      task.revertedAt = task.updatedAt;
       if (task.initialPoints !== undefined) {
         task.points = task.initialPoints;
       }

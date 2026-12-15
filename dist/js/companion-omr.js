@@ -2085,7 +2085,7 @@
       }
     },
 
-    closeCamera() {
+    closeCamera(preserveTaskSession = false) {
       this.isScanningLoop = false;
       this.hideResultHud();
       if (this.autoAdvanceTimer) {
@@ -2106,8 +2106,14 @@
 
       const taskBanner = document.getElementById('omr-task-step-banner');
       if (taskBanner) taskBanner.style.display = 'none';
-      if (this.scanContext === 'task_test' && this.taskScanSession) {
-        this.clearTaskScanSession();
+      if (this.scanContext === 'task_test' && this.taskScanSession && !preserveTaskSession) {
+        if (this.taskScanSession.mode === 'batch' && Array.isArray(this.taskScanSession.batchItems) && this.taskScanSession.batchItems.length > 0) {
+          this.resetCurrentBatchStudentSlot();
+          this.taskScanSession.stage = 'batch_ready';
+          this.showTaskBatchStudentReadyOverlay(null);
+        } else {
+          this.clearTaskScanSession();
+        }
       }
 
       this.isTorchOn = false;
@@ -3110,7 +3116,13 @@
     onDocumentScanFailed(errorMsg) {
       console.log('Document scan failed/cancelled:', errorMsg);
       if (this.taskScanSession) {
-        this.clearTaskScanSession();
+        if (this.taskScanSession.mode === 'batch' && Array.isArray(this.taskScanSession.batchItems) && this.taskScanSession.batchItems.length > 0) {
+          this.resetCurrentBatchStudentSlot();
+          this.taskScanSession.stage = 'batch_ready';
+          this.showTaskBatchStudentReadyOverlay(null);
+        } else {
+          this.clearTaskScanSession();
+        }
       }
       if (window.Companion) {
         window.Companion.showToast(errorMsg || 'Belge tarama iptal edildi.');
@@ -5514,6 +5526,16 @@
           </button>
         </div>
 
+        ${filterMode === 'completed' && listToShow.length > 0 ? `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.28);">
+            <span style="font-size: 11.5px; font-weight: 700; color: #fca5a5;">${listToShow.length} okutulan optik</span>
+            <button type="button" onclick="window.CompanionOmr.clearAllTaskTestResults()" style="display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.16); color: #fecaca; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+              <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
+              <span>Tümünü Sil ve Bekleyenlere Gönder</span>
+            </button>
+          </div>
+        ` : ''}
+
         <!-- Görev Testleri Listesi -->
         <div style="display: flex; flex-direction: column; gap: 10px; padding-bottom: 84px;">
           ${testTasks.length === 0 ? `
@@ -5544,9 +5566,10 @@
             const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl?.maxPoints || task.points || 10);
             const tr = task.testResult || null;
 
-            if (task.status === 'completed' && tr) {
+            if (task.status === 'completed') {
+              const hasTestRes = !!(tr && typeof tr === 'object');
               return `
-                <div class="c-setup-card" style="padding: 12px 14px; cursor: pointer;" onclick="window.CompanionOmr.openMobileTaskReportModal('${this.escapeHtmlSafe(task.id)}')">
+                <div class="c-setup-card" style="padding: 12px 14px; ${hasTestRes ? 'cursor: pointer;' : ''}" ${hasTestRes ? `onclick="window.CompanionOmr.openMobileTaskReportModal('${this.escapeHtmlSafe(task.id)}')"` : ''}>
                   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                     <div style="min-width: 0; flex: 1;">
                       <div style="font-size: 14px; font-weight: 800; color: var(--c-text-primary, #0f172a);">
@@ -5559,11 +5582,23 @@
                       +${task.points} / ${maxPts} Puan
                     </span>
                   </div>
-                  <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(148,163,184,0.35); display: flex; justify-content: space-between; align-items: center; font-size: 11.5px;">
-                    <span><strong style="color:#059669;">✓ ${tr.correct}D</strong> • <strong style="color:#dc2626;">✗ ${tr.wrong}Y</strong> • <span style="color:#64748b;">${tr.blank}B</span> <strong style="color:#4f46e5; margin-left: 4px;">(%${tr.successPercent})</strong></span>
-                    <span style="font-weight: 800; color: #4f46e5; display: inline-flex; align-items: center; gap: 4px;">
-                      <i data-lucide="file-check-2" style="width: 13px; height: 13px;"></i> Sınav Karnesi
+                  <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(148,163,184,0.35); display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; flex-wrap: wrap;">
+                    <span>
+                      ${hasTestRes
+                        ? `<strong style="color:#059669;">✓ ${tr.correct}D</strong> • <strong style="color:#dc2626;">✗ ${tr.wrong}Y</strong> • <span style="color:#64748b;">${tr.blank}B</span> <strong style="color:#4f46e5; margin-left: 4px;">(%${tr.successPercent})</strong>`
+                        : `<span style="color:#059669; font-weight:700;">✓ Manuel Teslim Alındı</span>`}
                     </span>
+                    <div style="display: flex; align-items: center; gap: 8px; margin-left: auto;">
+                      ${hasTestRes ? `
+                        <span style="font-weight: 800; color: #4f46e5; display: inline-flex; align-items: center; gap: 4px;">
+                          <i data-lucide="file-check-2" style="width: 13px; height: 13px;"></i> Sınav Karnesi
+                        </span>
+                      ` : ''}
+                      <button type="button" title="Okunan optiği sil ve Bekleyenler sekmesine gönder" onclick="event.stopPropagation(); window.CompanionOmr.deleteTaskTestResult('${this.escapeHtmlSafe(task.id)}')" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.12); color: #ef4444; font-size: 11px; font-weight: 800; cursor: pointer;">
+                        <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i>
+                        <span>Bekleyenlere Al</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               `;
@@ -5633,6 +5668,10 @@
           clearInterval(this.taskScanSession.countdownInterval);
           this.taskScanSession.countdownInterval = null;
         }
+        if (this.taskScanSession.evalTimer) {
+          clearTimeout(this.taskScanSession.evalTimer);
+          this.taskScanSession.evalTimer = null;
+        }
       }
       this.taskScanSession = null;
       this.activeTaskScanId = null;
@@ -5641,6 +5680,36 @@
       if (overlay) overlay.style.display = 'none';
       const banner = document.getElementById('omr-task-step-banner');
       if (banner) banner.style.display = 'none';
+    },
+
+    resetCurrentBatchStudentSlot() {
+      const sess = this.taskScanSession;
+      if (!sess) return;
+      if (sess.transitionTimer) {
+        clearTimeout(sess.transitionTimer);
+        sess.transitionTimer = null;
+      }
+      if (sess.countdownInterval) {
+        clearInterval(sess.countdownInterval);
+        sess.countdownInterval = null;
+      }
+      sess.taskId = null;
+      sess.studentId = null;
+      sess.studentName = '';
+      sess.studentNo = '';
+      sess.templateId = null;
+      sess.taskDescription = '';
+      sess.totalParts = null;
+      sess.pocketsCount = 0;
+      sess.currentPart = 1;
+      sess.part1Answers = {};
+      sess.part1ThumbUrl = null;
+      sess.part1MarkedCount = 0;
+      sess.part1TotalQ = 0;
+      sess.part2Answers = {};
+      sess.part2ThumbUrl = null;
+      this.activeTaskScanId = null;
+      this.isProcessingFrame = false;
     },
 
     updateTaskCameraStepBanner(titleText, subText) {
@@ -5692,6 +5761,8 @@
 
         this.activeTaskScanId = task.id;
         this.taskScanSession = {
+          mode: 'single',
+          stage: 'scanning',
           taskId: task.id,
           studentId: String(task.studentId),
           studentName: `${stu.name || ''} ${stu.surname || ''}`.trim() || 'Öğrenci',
@@ -5708,12 +5779,18 @@
           part1TotalQ: topTotalQ,
           part2Answers: {},
           part2ThumbUrl: null,
+          pendingSingleItem: null,
+          batchItems: [],
+          evaluatedTaskIds: [],
           transitionTimer: null,
-          countdownInterval: null
+          countdownInterval: null,
+          evalTimer: null
         };
       } else {
         this.activeTaskScanId = null;
         this.taskScanSession = {
+          mode: 'batch',
+          stage: 'scanning',
           taskId: null,
           studentId: null,
           studentName: '',
@@ -5730,8 +5807,12 @@
           part1TotalQ: 0,
           part2Answers: {},
           part2ThumbUrl: null,
+          pendingSingleItem: null,
+          batchItems: [],
+          evaluatedTaskIds: [],
           transitionTimer: null,
-          countdownInterval: null
+          countdownInterval: null,
+          evalTimer: null
         };
       }
 
@@ -5807,11 +5888,36 @@
     },
 
     ensureTaskScanOverlayElement() {
+      if (!document.getElementById('companion-task-eval-anim-styles')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'companion-task-eval-anim-styles';
+        styleEl.textContent = `
+          @keyframes taskEvalSpin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+          }
+          @keyframes taskEvalScanBar {
+            0%, 100% { transform: translateY(-16px); opacity: 0.45; }
+            50% { transform: translateY(16px); opacity: 1; }
+          }
+          @keyframes taskEvalPulse {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.06); opacity: 1; }
+          }
+          @keyframes taskEvalProgress {
+            0% { width: 8%; }
+            55% { width: 72%; }
+            100% { width: 96%; }
+          }
+        `;
+        document.head.appendChild(styleEl);
+      }
+
       let overlay = document.getElementById('companion-task-scan-overlay');
       if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'companion-task-scan-overlay';
-        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 9800; background: rgba(2, 6, 23, 0.92); backdrop-filter: blur(8px); display: none; flex-direction: column; padding: 16px; color: #f8fafc; overflow-y: auto;';
+        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 9800; background: rgba(2, 6, 23, 0.94); backdrop-filter: blur(8px); display: none; flex-direction: column; padding: 14px; color: #f8fafc; overflow-y: auto;';
         document.body.appendChild(overlay);
       }
       return overlay;
@@ -5819,35 +5925,80 @@
 
     showTaskPartPreviewOverlay(sess, thumbUrl, markedCount, totalSliceQ) {
       const overlay = this.ensureTaskScanOverlayElement();
-      let remainSec = 2;
+      sess.stage = 'part1_countdown';
+      let remainSec = 5;
+      const totalWaitSec = 5;
+      const isBatch = sess.mode === 'batch';
+      const queuedCount = Array.isArray(sess.batchItems) ? sess.batchItems.length : 0;
 
       overlay.innerHTML = `
-        <div style="max-width: 520px; width: 100%; margin: auto; display: flex; flex-direction: column; gap: 12px;">
+        <div style="max-width: 520px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px;">
+          <!-- Üst Kısım: 2. Kağıt Hazırlık Mesajı + 5 Saniye Geri Sayım -->
+          <div id="task-scan-countdown-box" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(217, 119, 6, 0.24)); border: 1.5px solid #f59e0b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 8px 22px rgba(0,0,0,0.35);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <div style="min-width: 0; flex: 1;">
+                <div style="font-size: 11px; font-weight: 800; color: #fde68a; text-transform: uppercase; letter-spacing: 0.3px;">
+                  ⏳ 2. KISIM İÇİN HAZIRLANIN
+                </div>
+                <div id="task-scan-countdown-text" style="font-size: 13.5px; font-weight: 900; color: #ffffff; margin-top: 2px;">
+                  Kağıdın 2. kısmını hazırlayın • ${remainSec} saniye sonra kamera otomatik açılacak
+                </div>
+                <div style="font-size: 11px; color: #fef3c7; margin-top: 2px;">
+                  2. A5 yüzü (Cepler 6–${sess.pocketsCount || 10})
+                </div>
+              </div>
+              <div id="task-scan-countdown-badge" style="width: 46px; height: 46px; border-radius: 12px; background: rgba(15, 23, 42, 0.78); border: 2px solid #fbbf24; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; color: #fde68a; flex-shrink: 0;">
+                ${remainSec}
+              </div>
+            </div>
+            <div style="margin-top: 9px; height: 6px; border-radius: 99px; background: rgba(15, 23, 42, 0.6); overflow: hidden;">
+              <div id="task-scan-countdown-bar" style="height: 100%; width: 100%; background: linear-gradient(90deg, #fbbf24, #10b981); transition: width 0.9s linear;"></div>
+            </div>
+          </div>
+
+          <!-- Eşleşen Öğrenci Bilgisi -->
           <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px;">
-            <div style="font-size: 12px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">✅ 1. Bölüm Okundu (1 / 2)</div>
-            <div style="font-size: 16px; font-weight: 900; color: #ffffff; margin-top: 2px;">${this.escapeHtmlSafe(sess.studentName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(sess.studentNo)})</span></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">✅ 1. Bölüm Okundu (1 / 2)</div>
+              ${isBatch ? `<span style="font-size: 10.5px; font-weight: 800; background: rgba(99, 102, 241, 0.28); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.45); padding: 2px 8px; border-radius: 999px;">Toplu Okuma • Kuyruk: ${queuedCount}</span>` : ''}
+            </div>
+            <div style="font-size: 16px; font-weight: 900; color: #ffffff; margin-top: 3px;">
+              ${isBatch ? 'Eşleşen Öğrenci: ' : ''}${this.escapeHtmlSafe(sess.studentName)}
+              <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(sess.studentNo)})</span>
+            </div>
             <div style="font-size: 12px; color: #d1fae5; margin-top: 3px;">${markedCount} / ${totalSliceQ} soru işaretli algılandı • ${this.escapeHtmlSafe(sess.taskDescription)}</div>
           </div>
 
+          <!-- Taranan 1. Yüz Görseli -->
           <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">1. Yüz Taranan Optik Görseli</div>
             ${thumbUrl
-              ? `<img src="${thumbUrl}" alt="Taranan 1. Bölüm Optik" style="width: 100%; max-height: 48vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
-              : '<div style="padding: 28px; color: #94a3b8; font-size: 13px;">Taranan optik önizlemesi hazır</div>'}
+              ? `<img src="${thumbUrl}" alt="Taranan 1. Bölüm Optik" style="width: 100%; max-height: 46vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 28px; color: #94a3b8; font-size: 13px;">Taranan 1. yüz optik önizlemesi hazır</div>'}
           </div>
 
-          <div id="task-scan-countdown-box" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(217, 119, 6, 0.24)); border: 1.5px solid #f59e0b; border-radius: 12px; padding: 11px 14px; text-align: center;">
-            <div id="task-scan-countdown-text" style="font-size: 14px; font-weight: 900; color: #fde68a;">📷 2 saniye sonra 2. Bölümü okutun... (${remainSec})</div>
-            <div style="font-size: 11px; color: #fef3c7; margin-top: 2px;">2. A5 kağıdı (Cepler 6–${sess.pocketsCount || 10}) hazırlayın</div>
-          </div>
-
-          <div style="display: flex; gap: 8px;">
-            <button type="button" id="btn-task-retry-part1" class="c-btn-secondary" style="flex: 1; justify-content: center;">🔄 1. Bölümü Tekrar Oku</button>
-            <button type="button" id="btn-task-cancel-session" class="c-btn-secondary" style="flex: 0.7; justify-content: center; color: #fca5a5;">İptal</button>
+          <!-- Hızlı Kontrol Butonları -->
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button type="button" id="btn-task-open-part2-now" class="c-btn-primary" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #059669, #10b981);">
+              📷 Hazırım, 2. Yüzü Şimdi Tara
+            </button>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" id="btn-task-retry-part1" class="c-btn-secondary" style="flex: 1; justify-content: center;">🔄 1. Bölümü Tekrar Oku</button>
+              <button type="button" id="btn-task-cancel-session" class="c-btn-secondary" style="flex: 0.7; justify-content: center; color: #fca5a5;">İptal</button>
+            </div>
           </div>
         </div>
       `;
       overlay.style.display = 'flex';
+      overlay.scrollTop = 0;
 
+      const openPart2Btn = document.getElementById('btn-task-open-part2-now');
+      if (openPart2Btn) {
+        openPart2Btn.onclick = () => {
+          if (!this.taskScanSession) return;
+          this.launchTaskScanPart(2);
+        };
+      }
       const retryBtn = document.getElementById('btn-task-retry-part1');
       if (retryBtn) {
         retryBtn.onclick = () => {
@@ -5861,17 +6012,28 @@
       if (cancelBtn) {
         cancelBtn.onclick = () => {
           const isCamOpen = document.getElementById('companion-omr-camera-modal')?.style.display !== 'none';
-          this.clearTaskScanSession();
-          if (isCamOpen) this.closeCamera();
+          if (this.taskScanSession && this.taskScanSession.mode === 'batch' && Array.isArray(this.taskScanSession.batchItems) && this.taskScanSession.batchItems.length > 0) {
+            if (isCamOpen) this.closeCamera(true);
+            this.resetCurrentBatchStudentSlot();
+            this.taskScanSession.stage = 'batch_ready';
+            this.showTaskBatchStudentReadyOverlay(null);
+          } else {
+            this.clearTaskScanSession();
+            if (isCamOpen) this.closeCamera();
+          }
         };
       }
 
       sess.countdownInterval = setInterval(() => {
         remainSec--;
         const cdEl = document.getElementById('task-scan-countdown-text');
+        const badgeEl = document.getElementById('task-scan-countdown-badge');
+        const barEl = document.getElementById('task-scan-countdown-bar');
+        if (badgeEl) badgeEl.textContent = remainSec > 0 ? String(remainSec) : '0';
+        if (barEl) barEl.style.width = `${Math.max(0, (remainSec / totalWaitSec) * 100)}%`;
         if (cdEl) {
           if (remainSec > 0) {
-            cdEl.textContent = `📷 2 saniye sonra 2. Bölümü okutun... (${remainSec})`;
+            cdEl.textContent = `Kağıdın 2. kısmını hazırlayın • ${remainSec} saniye sonra kamera otomatik açılacak`;
           } else {
             cdEl.textContent = `📄 Şimdi 2. Bölümü Okutun! (Cepler 6–${sess.pocketsCount || 10})`;
           }
@@ -5881,52 +6043,412 @@
       sess.transitionTimer = setTimeout(() => {
         if (!this.taskScanSession) return;
         this.launchTaskScanPart(2);
-      }, 2000);
+      }, 5000);
     },
 
-    showTaskScanCompleteOverlay(task, stuName, stuNo, evalRes, maxPts, thumbUrl) {
+    showTaskSingleReadyOverlay(item) {
       const overlay = this.ensureTaskScanOverlayElement();
+      const sess = this.taskScanSession;
+      if (!sess || !item) return;
+      sess.stage = 'single_ready';
+
+      const bothPartsHtml = item.totalParts === 2 ? `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 800; color: #93c5fd; margin-bottom: 6px;">1. Kısım (Cepler 1–5)</div>
+            ${item.part1ThumbUrl
+              ? `<img src="${item.part1ThumbUrl}" alt="1. Kısım Optik" style="width: 100%; max-height: 36vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 20px; color: #94a3b8; font-size: 12px;">1. Kısım Hazır</div>'}
+          </div>
+          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px;">2. Kısım (Cepler 6–${sess.pocketsCount || 10})</div>
+            ${item.part2ThumbUrl
+              ? `<img src="${item.part2ThumbUrl}" alt="2. Kısım Optik" style="width: 100%; max-height: 36vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 20px; color: #94a3b8; font-size: 12px;">2. Kısım Hazır</div>'}
+          </div>
+        </div>
+      ` : `
+        <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+          <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px;">Taranan Optik Form</div>
+          ${item.part1ThumbUrl
+            ? `<img src="${item.part1ThumbUrl}" alt="Taranan Optik" style="width: 100%; max-height: 44vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
+            : '<div style="padding: 24px; color: #94a3b8; font-size: 12px;">Optik Görseli Hazır</div>'}
+        </div>
+      `;
+
       overlay.innerHTML = `
-        <div style="max-width: 520px; width: 100%; margin: auto; display: flex; flex-direction: column; gap: 12px;">
-          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-            <div>
-              <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">🎉 Görev Testi Değerlendirildi</div>
-              <div style="font-size: 16px; font-weight: 900; color: #ffffff;">${this.escapeHtmlSafe(stuName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(stuNo)})</span></div>
-              <div style="font-size: 12px; color: #d1fae5; margin-top: 2px;">✓ ${evalRes.correct}D • ✗ ${evalRes.wrong}Y • ${evalRes.blank}B • <strong>%${evalRes.successPercent} Başarı</strong></div>
+        <div style="max-width: 560px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px;">
+          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px;">
+            <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">
+              ✅ Tarama Tamamlandı (${item.totalParts === 2 ? '2 / 2 Bölüm' : '1 / 1 Bölüm'})
             </div>
-            <div style="background: #064e3b; border: 1px solid #34d399; border-radius: 10px; padding: 6px 10px; text-align: center; white-space: nowrap;">
-              <div style="font-size: 16px; font-weight: 900; color: #6ee7b7;">+${evalRes.earnedPoints}/${maxPts}</div>
-              <div style="font-size: 9px; font-weight: 800; color: #a7f3d0;">GÖREV PUANI</div>
+            <div style="font-size: 16px; font-weight: 900; color: #ffffff; margin-top: 2px;">
+              ${this.escapeHtmlSafe(item.studentName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(item.studentNo)})</span>
             </div>
+            <div style="font-size: 12px; color: #d1fae5; margin-top: 2px;">${this.escapeHtmlSafe(item.taskDescription)} • Üst Sınır: +${item.maxPts} Puan</div>
           </div>
 
-          ${thumbUrl ? `
-            <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
-              <img src="${thumbUrl}" alt="Taranan Optik Form" style="width: 100%; max-height: 48vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />
-            </div>
-          ` : ''}
+          ${bothPartsHtml}
+
+          <button type="button" id="btn-task-start-single-eval" class="c-btn-primary" style="width: 100%; padding: 13px 16px; font-size: 14.5px; font-weight: 900; justify-content: center; background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);">
+            ⚡ Değerlendirmeye Başla
+          </button>
 
           <div style="display: flex; gap: 8px;">
-            <button type="button" id="btn-task-open-report-card" class="c-btn-primary" style="flex: 1.4; justify-content: center; background: linear-gradient(135deg, #059669, #10b981);">📊 Sınav Karnesini Aç</button>
-            <button type="button" id="btn-task-close-complete-overlay" class="c-btn-secondary" style="flex: 0.7; justify-content: center;">Tamam</button>
+            <button type="button" id="btn-task-rescan-single" class="c-btn-secondary" style="flex: 1; justify-content: center;">🔄 Yeniden Tara</button>
+            <button type="button" id="btn-task-cancel-single-ready" class="c-btn-secondary" style="flex: 0.7; justify-content: center; color: #fca5a5;">İptal</button>
           </div>
         </div>
       `;
       overlay.style.display = 'flex';
+      overlay.scrollTop = 0;
 
-      const repBtn = document.getElementById('btn-task-open-report-card');
-      if (repBtn) {
-        repBtn.onclick = () => {
-          overlay.style.display = 'none';
-          this.openMobileTaskReportModal(task.id);
+      const evalBtn = document.getElementById('btn-task-start-single-eval');
+      if (evalBtn) evalBtn.onclick = () => this.startSingleTaskEvaluation();
+
+      const rescanBtn = document.getElementById('btn-task-rescan-single');
+      if (rescanBtn) {
+        rescanBtn.onclick = () => {
+          const useLive = !!(this.taskScanSession && this.taskScanSession.useLiveCamera);
+          this.startTaskScanSession(item.taskId, useLive);
         };
       }
-      const closeBtn = document.getElementById('btn-task-close-complete-overlay');
-      if (closeBtn) {
-        closeBtn.onclick = () => {
-          overlay.style.display = 'none';
+
+      const cancelBtn = document.getElementById('btn-task-cancel-single-ready');
+      if (cancelBtn) cancelBtn.onclick = () => this.clearTaskScanSession();
+    },
+
+    showTaskBatchStudentReadyOverlay(lastItem = null) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      const sess = this.taskScanSession;
+      if (!sess) return;
+      sess.stage = 'batch_ready';
+      const items = Array.isArray(sess.batchItems) ? sess.batchItems : [];
+      const shownItem = lastItem || (items.length > 0 ? items[items.length - 1] : null);
+
+      const previewHtml = shownItem ? (shownItem.totalParts === 2 ? `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; text-align: center;">
+            <div style="font-size: 10.5px; font-weight: 800; color: #93c5fd; margin-bottom: 4px;">1. Yüz</div>
+            ${shownItem.part1ThumbUrl
+              ? `<img src="${shownItem.part1ThumbUrl}" alt="1. Yüz" style="width: 100%; max-height: 28vh; object-fit: contain; border-radius: 6px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 16px; color: #94a3b8; font-size: 11px;">Hazır</div>'}
+          </div>
+          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; text-align: center;">
+            <div style="font-size: 10.5px; font-weight: 800; color: #6ee7b7; margin-bottom: 4px;">2. Yüz</div>
+            ${shownItem.part2ThumbUrl
+              ? `<img src="${shownItem.part2ThumbUrl}" alt="2. Yüz" style="width: 100%; max-height: 28vh; object-fit: contain; border-radius: 6px; display: block; margin: 0 auto;" />`
+              : '<div style="padding: 16px; color: #94a3b8; font-size: 11px;">Hazır</div>'}
+          </div>
+        </div>
+      ` : `
+        <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; text-align: center;">
+          ${shownItem.part1ThumbUrl
+            ? `<img src="${shownItem.part1ThumbUrl}" alt="Taranan Optik" style="width: 100%; max-height: 30vh; object-fit: contain; border-radius: 6px; display: block; margin: 0 auto;" />`
+            : '<div style="padding: 16px; color: #94a3b8; font-size: 11px;">Optik Hazır</div>'}
+        </div>
+      `) : '';
+
+      overlay.innerHTML = `
+        <div style="max-width: 560px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 18px;">
+          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">
+                ${shownItem ? '✅ Öğrenci Formu Okundu' : '📋 Toplu Okuma Kuyruğu'}
+              </div>
+              <span style="font-size: 11px; font-weight: 900; background: #064e3b; color: #a7f3d0; border: 1px solid #34d399; padding: 2px 8px; border-radius: 999px;">
+                ${items.length} Öğrenci Hazır
+              </span>
+            </div>
+            ${shownItem ? `
+              <div style="font-size: 16px; font-weight: 900; color: #ffffff; margin-top: 3px;">
+                ${this.escapeHtmlSafe(shownItem.studentName)} <span style="font-size: 12px; font-weight: 700; color: #cbd5e1;">(No: ${this.escapeHtmlSafe(shownItem.studentNo)})</span>
+              </div>
+              <div style="font-size: 12px; color: #d1fae5; margin-top: 2px;">${this.escapeHtmlSafe(shownItem.taskDescription)} • ${shownItem.totalParts === 2 ? '2 Yüz Tamamlandı' : 'Tek Yüz Tamamlandı'}</div>
+            ` : `
+              <div style="font-size: 13px; color: #d1fae5; margin-top: 4px;">Yeni öğrenci okuyabilir veya okumayı sonlandırıp değerlendirmeyi başlatabilirsiniz.</div>
+            `}
+          </div>
+
+          ${previewHtml}
+
+          <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px 12px;">
+            <div style="font-size: 11.5px; font-weight: 800; color: #cbd5e1; margin-bottom: 8px;">Okutulan Öğrenciler (${items.length})</div>
+            <div style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;">
+              ${items.map((it, idx) => `
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 6px 10px;">
+                  <div style="min-width: 0; font-size: 12.5px; font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    ${idx + 1}. ${this.escapeHtmlSafe(it.studentName)} <span style="font-size: 11px; color: #94a3b8;">(No: ${this.escapeHtmlSafe(it.studentNo)})</span>
+                  </div>
+                  <button type="button" onclick="window.CompanionOmr.removeTaskBatchItem('${this.escapeHtmlSafe(it.taskId)}')" title="Listeden Çıkar" style="border: none; background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-radius: 6px; padding: 3px 7px; font-size: 11px; font-weight: 800; cursor: pointer;">✕</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button type="button" id="btn-task-batch-next-student" class="c-btn-primary" style="width: 100%; padding: 12px 16px; font-size: 14px; font-weight: 900; justify-content: center; background: linear-gradient(135deg, #4f46e5, #6366f1);">
+              ➕ Yeni Öğrenci Oku
+            </button>
+            <button type="button" id="btn-task-batch-finish-eval" class="c-btn-primary" style="width: 100%; padding: 12px 16px; font-size: 14px; font-weight: 900; justify-content: center; background: linear-gradient(135deg, #059669, #10b981);" ${items.length === 0 ? 'disabled' : ''}>
+              ⚡ Okumayı Sonlandır (${items.length} Öğrenci)
+            </button>
+            <button type="button" id="btn-task-batch-cancel" class="c-btn-secondary" style="width: 100%; justify-content: center; color: #fca5a5;">
+              Oturumu İptal Et
+            </button>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+      overlay.scrollTop = 0;
+
+      const nextBtn = document.getElementById('btn-task-batch-next-student');
+      if (nextBtn) nextBtn.onclick = () => this.continueTaskBatchNextStudent();
+
+      const finishBtn = document.getElementById('btn-task-batch-finish-eval');
+      if (finishBtn) finishBtn.onclick = () => this.startBatchTaskEvaluation();
+
+      const cancelBtn = document.getElementById('btn-task-batch-cancel');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          if (items.length > 0 && !confirm(`Okutulan ${items.length} öğrencinin verisi değerlendirilmeden iptal edilecek. Emin misiniz?`)) {
+            return;
+          }
+          this.clearTaskScanSession();
         };
       }
+    },
+
+    continueTaskBatchNextStudent() {
+      const sess = this.taskScanSession;
+      if (!sess) return;
+      this.resetCurrentBatchStudentSlot();
+      sess.stage = 'scanning';
+      this.launchTaskScanPart(1);
+    },
+
+    removeTaskBatchItem(taskId) {
+      const sess = this.taskScanSession;
+      if (!sess || !Array.isArray(sess.batchItems)) return;
+      sess.batchItems = sess.batchItems.filter(it => String(it.taskId) !== String(taskId));
+      if (sess.batchItems.length === 0) {
+        this.continueTaskBatchNextStudent();
+        return;
+      }
+      this.showTaskBatchStudentReadyOverlay(null);
+    },
+
+    showTaskEvaluatingOverlay(titleText, subText, studentNames = []) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      const namesPreview = Array.isArray(studentNames) && studentNames.length > 0
+        ? studentNames.slice(0, 5).map(n => this.escapeHtmlSafe(n)).join(' • ') + (studentNames.length > 5 ? ` (+${studentNames.length - 5})` : '')
+        : '';
+
+      overlay.innerHTML = `
+        <div style="max-width: 440px; width: 100%; margin: auto; background: rgba(15, 23, 42, 0.92); border: 1.5px solid rgba(16, 185, 129, 0.45); border-radius: 20px; padding: 28px 20px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.55);">
+          <div style="position: relative; width: 84px; height: 84px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center;">
+            <div style="position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(16, 185, 129, 0.2); border-top-color: #10b981; border-right-color: #6366f1; animation: taskEvalSpin 1s linear infinite;"></div>
+            <div style="width: 52px; height: 62px; border-radius: 8px; background: rgba(30, 41, 59, 0.95); border: 1.5px solid rgba(148, 163, 184, 0.4); position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px; animation: taskEvalPulse 1.4s ease-in-out infinite;">
+              <div style="height: 4px; width: 70%; border-radius: 99px; background: rgba(148, 163, 184, 0.45);"></div>
+              <div style="height: 4px; width: 90%; border-radius: 99px; background: rgba(148, 163, 184, 0.35);"></div>
+              <div style="height: 4px; width: 80%; border-radius: 99px; background: rgba(148, 163, 184, 0.35);"></div>
+              <div style="position: absolute; left: 2px; right: 2px; top: 50%; height: 2.5px; background: #34d399; box-shadow: 0 0 8px #10b981; animation: taskEvalScanBar 1.1s ease-in-out infinite;"></div>
+            </div>
+          </div>
+
+          <div style="font-size: 18px; font-weight: 900; color: #ffffff;">${this.escapeHtmlSafe(titleText || 'Değerlendirme yapılıyor...')}</div>
+          <div style="font-size: 12.5px; color: #a7f3d0; margin-top: 6px;">${this.escapeHtmlSafe(subText || 'Cevap anahtarı ile eşleştiriliyor...')}</div>
+          ${namesPreview ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 8px;">${namesPreview}</div>` : ''}
+
+          <div style="margin-top: 18px; height: 7px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden;">
+            <div id="task-eval-progress-fill" style="height: 100%; background: linear-gradient(90deg, #10b981, #6366f1); animation: taskEvalProgress 1.25s ease-out forwards;"></div>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+    },
+
+    commitScannedTaskItemToState(item, data, tplMap) {
+      if (!item || !data || !Array.isArray(data.tasks)) return null;
+      const targetTask = data.tasks.find(t => t && String(t.id) === String(item.taskId));
+      const tpl = tplMap.get(String(item.templateId));
+      if (!targetTask || !tpl) return null;
+
+      const evalRes = this.evaluateTaskAnswersLocal(tpl, item.combinedAnswers, item.maxPts);
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      targetTask.status = 'completed';
+      targetTask.completedDate = todayIso;
+      targetTask.initialPoints = item.maxPts;
+      targetTask.points = evalRes.earnedPoints;
+      targetTask.testResult = evalRes;
+      targetTask.updatedAt = new Date().toISOString();
+      targetTask.revertedAt = null;
+
+      this.lastTaskThumbs[targetTask.id] = {
+        part1: item.part1ThumbUrl || null,
+        part2: item.part2ThumbUrl || null
+      };
+
+      return { task: targetTask, evalRes };
+    },
+
+    startSingleTaskEvaluation() {
+      const sess = this.taskScanSession;
+      const item = sess && sess.pendingSingleItem;
+      if (!sess || !item) return;
+
+      sess.stage = 'evaluating';
+      this.showTaskEvaluatingOverlay('Değerlendirme yapılıyor...', `${item.studentName} optik formu analiz ediliyor...`);
+
+      if (sess.evalTimer) clearTimeout(sess.evalTimer);
+      sess.evalTimer = setTimeout(() => {
+        if (!this.taskScanSession) return;
+        const data = this.getData();
+        const templates = Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : [];
+        const tplMap = new Map(templates.filter(t => t && t.id).map(t => [String(t.id), t]));
+        const committed = this.commitScannedTaskItemToState(item, data, tplMap);
+        if (!committed) {
+          this.clearTaskScanSession();
+          if (window.Companion) window.Companion.showToast('⚠️ Değerlendirme sırasında görev verisi bulunamadı.');
+          return;
+        }
+        this.saveData(data);
+
+        playCelebrationChime();
+        if (window.Companion) window.Companion.vibrate([40, 30, 50]);
+
+        const overlay = document.getElementById('companion-task-scan-overlay');
+        if (overlay) overlay.style.display = 'none';
+
+        this.clearTaskScanSession();
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+        this.openMobileTaskReportModal(item.taskId, { fromScanFlow: true });
+      }, 1200);
+    },
+
+    startBatchTaskEvaluation() {
+      const sess = this.taskScanSession;
+      const items = sess && Array.isArray(sess.batchItems) ? sess.batchItems : [];
+      if (!sess || items.length === 0) {
+        if (window.Companion) window.Companion.showToast('⚠️ Değerlendirilecek okutulmuş öğrenci bulunmuyor.');
+        return;
+      }
+
+      sess.stage = 'evaluating';
+      this.showTaskEvaluatingOverlay(
+        'Değerlendirme yapılıyor...',
+        `${items.length} öğrencinin optik formları analiz ediliyor...`,
+        items.map(i => i.studentName)
+      );
+
+      if (sess.evalTimer) clearTimeout(sess.evalTimer);
+      sess.evalTimer = setTimeout(() => {
+        if (!this.taskScanSession) return;
+        const data = this.getData();
+        const templates = Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : [];
+        const tplMap = new Map(templates.filter(t => t && t.id).map(t => [String(t.id), t]));
+
+        const evaluatedIds = [];
+        items.forEach(item => {
+          const committed = this.commitScannedTaskItemToState(item, data, tplMap);
+          if (committed && committed.task) {
+            evaluatedIds.push(String(committed.task.id));
+          }
+        });
+        this.saveData(data);
+
+        this.taskScanSession.evaluatedTaskIds = evaluatedIds;
+        this.taskScanSession.stage = 'batch_results';
+
+        playCelebrationChime();
+        if (window.Companion) window.Companion.vibrate([40, 30, 50]);
+
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+        this.showTaskBatchResultsOverlay();
+      }, 1350);
+    },
+
+    showTaskBatchResultsOverlay() {
+      const sess = this.taskScanSession;
+      if (!sess) return;
+      const taskIds = Array.isArray(sess.evaluatedTaskIds) ? sess.evaluatedTaskIds : [];
+      const data = this.getData();
+      const tasksMap = new Map((Array.isArray(data.tasks) ? data.tasks : []).filter(t => t && t.id).map(t => [String(t.id), t]));
+      const stuMap = new Map((Array.isArray(data.students) ? data.students : []).filter(s => s && s.id).map(s => [String(s.id), s]));
+      const tplMap = new Map((Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : []).filter(t => t && t.id).map(t => [String(t.id), t]));
+
+      const rows = taskIds.map(id => {
+        const task = tasksMap.get(String(id));
+        if (!task || !task.testResult) return null;
+        const stu = stuMap.get(String(task.studentId)) || {};
+        const tpl = tplMap.get(String(task.templateId));
+        const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl?.maxPoints || task.points || 10);
+        return { task, stu, tr: task.testResult, maxPts };
+      }).filter(Boolean);
+
+      const overlay = this.ensureTaskScanOverlayElement();
+      sess.stage = 'batch_results';
+
+      overlay.innerHTML = `
+        <div style="max-width: 580px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 20px;">
+          <div style="background: rgba(16, 185, 129, 0.16); border: 1.5px solid #10b981; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div>
+              <div style="font-size: 11.5px; font-weight: 800; color: #6ee7b7; text-transform: uppercase;">🎉 Toplu Değerlendirme Tamamlandı</div>
+              <div style="font-size: 15.5px; font-weight: 900; color: #ffffff; margin-top: 2px;">${rows.length} Öğrenci Değerlendirildi</div>
+              <div style="font-size: 11px; color: #d1fae5; margin-top: 2px;">Karnesini açmak için öğrenci adına dokunabilirsiniz.</div>
+            </div>
+            <button type="button" onclick="window.CompanionOmr.clearTaskScanSession()" class="c-icon-btn" title="Kapat">
+              <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+            </button>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 9px;">
+            ${rows.map(({ task, stu, tr, maxPts }) => {
+              const stuName = `${stu.name || ''} ${stu.surname || ''}`.trim() || 'Öğrenci';
+              const curPts = parseInt(task.points, 10) || 0;
+              return `
+                <div style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 11px 12px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" onclick="window.CompanionOmr.openMobileTaskReportModal('${this.escapeHtmlSafe(task.id)}', { fromBatchOverlay: true })" style="border: none; background: transparent; padding: 0; text-align: left; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; min-width: 0;">
+                      <span style="font-size: 14px; font-weight: 900; color: #f8fafc; text-decoration: underline; text-decoration-color: rgba(110, 231, 183, 0.55); text-underline-offset: 3px;">${this.escapeHtmlSafe(stuName)}</span>
+                      <span style="font-size: 11px; color: #94a3b8;">(No: ${this.escapeHtmlSafe(stu.number || '-')})</span>
+                      <span style="font-size: 10.5px; font-weight: 800; color: #93c5fd;">Karne ›</span>
+                    </button>
+                    <div style="font-size: 12px; white-space: nowrap;">
+                      <strong style="color:#34d399;">${tr.correct}D</strong> • <strong style="color:#f87171;">${tr.wrong}Y</strong> • <span style="color:#94a3b8;">${tr.blank}B</span>
+                      <strong style="color:#a5b4fc; margin-left: 4px;">(%${tr.successPercent})</strong>
+                    </div>
+                  </div>
+
+                  <div style="margin-top: 9px; padding-top: 8px; border-top: 1px dashed rgba(148,163,184,0.22); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 11px; color: #cbd5e1; font-weight: 700;">Oransal Görev Puanı (Üst Sınır: ${maxPts})</span>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', -1)" style="width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(30, 41, 59, 0.9); color: #ffffff; font-size: 16px; font-weight: 900; cursor: pointer;">-</button>
+                      <input type="number" id="batch-task-pts-${this.escapeHtmlSafe(task.id)}" min="0" step="1" value="${curPts}" oninput="window.CompanionOmr.setMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', this.value, { skipRerender: true })" onchange="window.CompanionOmr.setMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', this.value)" style="width: 58px; height: 30px; border-radius: 8px; border: 1.5px solid #10b981; background: rgba(15, 23, 42, 0.95); color: #6ee7b7; text-align: center; font-size: 14px; font-weight: 900;" />
+                      <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', 1)" style="width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(30, 41, 59, 0.9); color: #ffffff; font-size: 16px; font-weight: 900; cursor: pointer;">+</button>
+                      <span style="font-size: 11.5px; color: #94a3b8; font-weight: 700;">/ ${maxPts}</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+            <button type="button" onclick="window.CompanionOmr.sendBatchTaskTestResultsToDesktop()" class="c-btn-primary" style="width: 100%; padding: 13px 16px; font-size: 14px; font-weight: 900; justify-content: center; background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);">
+              🚀 Değerlendirmeyi Masaüstü Bilgisayara Gönder (${rows.length})
+            </button>
+            <button type="button" onclick="window.CompanionOmr.clearTaskScanSession()" class="c-btn-secondary" style="width: 100%; justify-content: center;">
+              Kapat
+            </button>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+      if (window.Companion) window.Companion.renderIcons();
     },
 
     extractHalfAnswersToGlobal(card, virtualExam, globalOffset, targetMap) {
@@ -6020,6 +6542,8 @@
 
       if (!this.taskScanSession) {
         this.taskScanSession = {
+          mode: this.activeTaskScanId ? 'single' : 'batch',
+          stage: 'scanning',
           taskId: this.activeTaskScanId || null,
           studentId: null,
           studentName: '',
@@ -6036,8 +6560,12 @@
           part1TotalQ: 0,
           part2Answers: {},
           part2ThumbUrl: null,
+          pendingSingleItem: null,
+          batchItems: [],
+          evaluatedTaskIds: [],
           transitionTimer: null,
-          countdownInterval: null
+          countdownInterval: null,
+          evalTimer: null
         };
       }
       const sess = this.taskScanSession;
@@ -6093,7 +6621,9 @@
 
         const stuTestTasks = allTasks.filter(t => t && t.taskType === 'test' && String(t.studentId) === String(detectedStudent.id));
         const activeStuTasks = stuTestTasks.filter(t => t.status !== 'completed');
-        targetTask = activeStuTasks[0] || stuTestTasks[0] || null;
+        const batchQueuedIds = new Set((sess.batchItems || []).map(it => String(it.taskId)));
+        const unqueuedActive = activeStuTasks.filter(t => !batchQueuedIds.has(String(t.id)));
+        targetTask = unqueuedActive[0] || activeStuTasks[0] || stuTestTasks[0] || null;
 
         if (!targetTask) {
           if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
@@ -6193,64 +6723,58 @@
         return null;
       }
 
-      // 4B. Tek A5 (totalParts === 1) veya 2. Bölüm tamamlandıysa: tüm bölümleri birleştir & değerlendirmeye geç!
+      // 4B. Tek A5 (totalParts === 1) veya 2. Bölüm tamamlandıysa:
+      // Tekil modda: taranan kağıtları göster ve "Değerlendirmeye Başla" adımına geç.
+      // Toplu (Akıllı Tara) modda: öğrenciyi kuyruğa ekle ve "Yeni Öğrenci Oku / Okumayı Sonlandır" adımına geç.
       const combinedAnswers = totalParts === 2
         ? { ...(sess.part1Answers || {}), ...partAnswers }
         : partAnswers;
 
       const maxPts = targetTask.initialPoints !== undefined ? targetTask.initialPoints : (tpl.maxPoints || targetTask.points || 10);
-      const evalRes = this.evaluateTaskAnswersLocal(tpl, combinedAnswers, maxPts);
-      const todayIso = new Date().toISOString().slice(0, 10);
-
-      targetTask.status = 'completed';
-      targetTask.completedDate = todayIso;
-      targetTask.initialPoints = maxPts;
-      targetTask.points = evalRes.earnedPoints;
-      targetTask.testResult = evalRes;
-      targetTask.updatedAt = new Date().toISOString();
-      this.saveData(data);
-
-      this.lastTaskThumbs[targetTask.id] = {
-        part1: (totalParts === 2 && sess.part1ThumbUrl) ? sess.part1ThumbUrl : (card.thumbUrl || null),
-        part2: totalParts === 2 ? (card.thumbUrl || null) : null
-      };
-
       const stuName = detectedStudent ? `${detectedStudent.name} ${detectedStudent.surname || ''}`.trim() : (card.studentName || 'Öğrenci');
       const stuNo = detectedStudent ? (detectedStudent.number || '-') : (card.studentNo || '-');
       const stuId = detectedStudent ? String(detectedStudent.id) : String(targetTask.studentId);
 
-      const cardResult = {
+      const scannedItem = {
         taskId: targetTask.id,
+        templateId: tpl.id,
         studentId: stuId,
         studentName: stuName,
         studentNo: stuNo,
-        correct: evalRes.correct,
-        wrong: evalRes.wrong,
-        blank: evalRes.blank,
-        net: evalRes.correct,
-        score: evalRes.earnedPoints,
-        successPercent: evalRes.successPercent,
-        maxPoints: maxPts,
-        answers: evalRes.answers,
-        thumbUrl: card.thumbUrl
+        taskDescription: targetTask.description,
+        maxPts,
+        totalParts,
+        combinedAnswers,
+        part1ThumbUrl: (totalParts === 2 && sess.part1ThumbUrl) ? sess.part1ThumbUrl : (card.thumbUrl || null),
+        part2ThumbUrl: totalParts === 2 ? (card.thumbUrl || null) : null
       };
 
-      this.activeCardResult = cardResult;
-      playCelebrationChime();
+      playSuccessBeep();
       if (window.Companion) window.Companion.vibrate([40, 30, 50]);
 
       const cameraModal = document.getElementById('companion-omr-camera-modal');
       const isCameraOpen = cameraModal && cameraModal.style.display !== 'none';
-      this.clearTaskScanSession();
       if (isCameraOpen) {
-        this.closeCamera();
+        this.closeCamera(true);
+      }
+      this.isProcessingFrame = false;
+
+      if (sess.mode === 'batch') {
+        if (!Array.isArray(sess.batchItems)) sess.batchItems = [];
+        const existingIdx = sess.batchItems.findIndex(it => String(it.taskId) === String(scannedItem.taskId));
+        if (existingIdx >= 0) {
+          sess.batchItems[existingIdx] = scannedItem;
+        } else {
+          sess.batchItems.push(scannedItem);
+        }
+        this.resetCurrentBatchStudentSlot();
+        this.showTaskBatchStudentReadyOverlay(scannedItem);
+        return null;
       }
 
-      this.taskTestsFilter = 'completed';
-      this.renderHub();
-      this.showTaskScanCompleteOverlay(targetTask, stuName, stuNo, evalRes, maxPts, card.thumbUrl);
-
-      return [cardResult];
+      sess.pendingSingleItem = scannedItem;
+      this.showTaskSingleReadyOverlay(scannedItem);
+      return null;
     },
 
     async sendTaskTestResultsToDesktop() {
@@ -6312,11 +6836,174 @@
           if (r.earnedPoints !== undefined) t.points = parseInt(r.earnedPoints, 10);
           if (r.testResult) t.testResult = r.testResult;
           t.updatedAt = new Date().toISOString();
+          t.revertedAt = null;
           changed = true;
         }
       });
       if (changed) {
         this.saveData(data);
+        if (this.omrSectionTab === 'task_tests') this.renderHub();
+      }
+    },
+
+    deleteTaskTestResult(taskId) {
+      const data = this.getData();
+      if (!Array.isArray(data.tasks)) return;
+      const task = data.tasks.find(t => t && String(t.id) === String(taskId));
+      if (!task || task.taskType !== 'test' || task.status !== 'completed') return;
+
+      const stu = (data.students || []).find(s => s && String(s.id) === String(task.studentId));
+      const tpl = (data.taskTestTemplates || []).find(item => item && String(item.id) === String(task.templateId));
+      const stuLabel = stu ? `${stu.name || ''} ${stu.surname || ''}`.trim() : 'Öğrenci';
+
+      if (!confirm(`"${stuLabel}" öğrencisinin okunan görev testi optiğini silip Bekleyenler sekmesine göndermek istediğinize emin misiniz?`)) {
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const restoredPts = (task.initialPoints !== undefined && task.initialPoints !== null)
+        ? task.initialPoints
+        : (tpl && tpl.maxPoints !== undefined ? tpl.maxPoints : task.points);
+
+      task.status = 'active';
+      task.completedDate = null;
+      task.performanceId = null;
+      task.testResult = null;
+      if (restoredPts !== undefined && restoredPts !== null) {
+        task.points = restoredPts;
+      }
+      task.updatedAt = nowIso;
+      task.revertedAt = nowIso;
+
+      if (this.lastTaskThumbs && this.lastTaskThumbs[task.id]) {
+        delete this.lastTaskThumbs[task.id];
+      }
+
+      this.saveData(data);
+      this.closeMobileTaskReportModal();
+      this.renderHub();
+
+      if (window.Companion) {
+        window.Companion.vibrate([25, 30]);
+        window.Companion.showToast(`↩️ ${stuLabel} optiği silindi ve Bekleyenler sekmesine gönderildi.`);
+      }
+
+      if (window.CloudSync && typeof window.CloudSync.pushLiveTaskTestReset === 'function') {
+        window.CloudSync.pushLiveTaskTestReset([{
+          taskId: task.id,
+          templateId: task.templateId || null,
+          studentId: task.studentId,
+          studentNo: stu ? (stu.number || '') : '',
+          studentName: stuLabel
+        }], 'terminal').catch(() => {});
+      }
+    },
+
+    clearAllTaskTestResults() {
+      const { data, completed, tplMap, stuMap } = this.getSectionTaskTestsData();
+      if (!completed || completed.length === 0) return;
+
+      if (!confirm(`Okutulanlar sekmesindeki ${completed.length} öğrencinin görev testi optiğini silip tümünü Bekleyenler sekmesine göndermek istediğinize emin misiniz?`)) {
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const resetPayloadList = [];
+
+      completed.forEach(task => {
+        if (!task) return;
+        const tpl = tplMap.get(String(task.templateId));
+        const stu = stuMap.get(String(task.studentId));
+        const stuLabel = stu ? `${stu.name || ''} ${stu.surname || ''}`.trim() : 'Öğrenci';
+        const restoredPts = (task.initialPoints !== undefined && task.initialPoints !== null)
+          ? task.initialPoints
+          : (tpl && tpl.maxPoints !== undefined ? tpl.maxPoints : task.points);
+
+        task.status = 'active';
+        task.completedDate = null;
+        task.performanceId = null;
+        task.testResult = null;
+        if (restoredPts !== undefined && restoredPts !== null) {
+          task.points = restoredPts;
+        }
+        task.updatedAt = nowIso;
+        task.revertedAt = nowIso;
+
+        if (this.lastTaskThumbs && this.lastTaskThumbs[task.id]) {
+          delete this.lastTaskThumbs[task.id];
+        }
+
+        resetPayloadList.push({
+          taskId: task.id,
+          templateId: task.templateId || null,
+          studentId: task.studentId,
+          studentNo: stu ? (stu.number || '') : '',
+          studentName: stuLabel
+        });
+      });
+
+      this.saveData(data);
+      this.closeMobileTaskReportModal();
+      this.taskTestsFilter = 'pending';
+      this.renderHub();
+
+      if (window.Companion) {
+        window.Companion.vibrate([30, 35]);
+        window.Companion.showToast(`↩️ ${resetPayloadList.length} öğrencinin optiği silindi ve Bekleyenler sekmesine gönderildi.`);
+      }
+
+      if (window.CloudSync && typeof window.CloudSync.pushLiveTaskTestReset === 'function' && resetPayloadList.length > 0) {
+        window.CloudSync.pushLiveTaskTestReset(resetPayloadList, 'terminal').catch(() => {});
+      }
+    },
+
+    handleRemoteTaskTestReset(tasksList) {
+      if (!Array.isArray(tasksList) || tasksList.length === 0) return;
+      const data = this.getData();
+      if (!Array.isArray(data.tasks)) return;
+
+      const tplMap = new Map((Array.isArray(data.taskTestTemplates) ? data.taskTestTemplates : []).filter(t => t && t.id).map(t => [String(t.id), t]));
+      const nowIso = new Date().toISOString();
+      let changed = false;
+      let closeActiveModal = false;
+
+      tasksList.forEach(r => {
+        if (!r || !r.taskId) return;
+        let t = data.tasks.find(item => item && String(item.id) === String(r.taskId));
+        if (!t && r.templateId && r.studentId) {
+          t = data.tasks.find(item =>
+            item && String(item.templateId) === String(r.templateId) && String(item.studentId) === String(r.studentId)
+          );
+        }
+        if (t && t.taskType === 'test') {
+          const tpl = tplMap.get(String(t.templateId));
+          const restoredPts = (t.initialPoints !== undefined && t.initialPoints !== null)
+            ? t.initialPoints
+            : (tpl && tpl.maxPoints !== undefined ? tpl.maxPoints : t.points);
+
+          t.status = 'active';
+          t.completedDate = null;
+          t.performanceId = null;
+          t.testResult = null;
+          if (restoredPts !== undefined && restoredPts !== null) {
+            t.points = restoredPts;
+          }
+          t.updatedAt = nowIso;
+          t.revertedAt = nowIso;
+
+          if (this.lastTaskThumbs && this.lastTaskThumbs[t.id]) {
+            delete this.lastTaskThumbs[t.id];
+          }
+          if (this.activeMobileReportTaskId && String(this.activeMobileReportTaskId) === String(t.id)) {
+            closeActiveModal = true;
+          }
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        this.saveData(data);
+        if (closeActiveModal) this.closeMobileTaskReportModal();
         if (this.omrSectionTab === 'task_tests') this.renderHub();
       }
     },
@@ -6452,26 +7139,32 @@
       };
     },
 
-    openMobileTaskReportModal(taskId) {
+    openMobileTaskReportModal(taskId, opts = null) {
       const rep = this.buildMobileTaskReportData(taskId);
       if (!rep) {
         if (window.Companion) window.Companion.showToast('Karne verisi bulunamadı.');
         return;
       }
       this.activeMobileReportTaskId = taskId;
+      if (opts !== null) {
+        this.activeMobileReportOptions = opts || {};
+      }
+      const reportOpts = this.activeMobileReportOptions || {};
 
       let modal = document.getElementById('companion-task-report-modal');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'companion-task-report-modal';
-        modal.style.cssText = 'position: fixed; inset: 0; z-index: 9500; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; flex-direction: column; justify-content: flex-end;';
+        modal.style.cssText = 'position: fixed; inset: 0; z-index: 9900; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; flex-direction: column; justify-content: flex-end;';
         document.body.appendChild(modal);
+      } else {
+        modal.style.zIndex = '9900';
       }
 
       const { stu, task, maxPts, earnedPoints, totalQuestions, totalCorrect, totalWrong, totalBlank, successPercent, pocketAnalyses } = rep;
 
       modal.innerHTML = `
-        <div style="background: #0f172a; color: #f8fafc; border-top-left-radius: 20px; border-top-right-radius: 20px; border-top: 1px solid rgba(255,255,255,0.14); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div style="background: #0f172a; color: #f8fafc; border-top-left-radius: 20px; border-top-right-radius: 20px; border-top: 1px solid rgba(255,255,255,0.14); max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
           <!-- Başlık -->
           <div style="padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
             <div style="min-width: 0;">
@@ -6495,13 +7188,9 @@
                   ${totalQuestions} Soru: <strong>${totalCorrect}D</strong> • <strong>${totalWrong}Y</strong> • ${totalBlank}B → <strong>%${successPercent} Başarı</strong>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; gap: 6px; background: rgba(15, 23, 42, 0.7); padding: 6px 8px; border-radius: 10px;">
-                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', -1)" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff; font-weight: 900;">-</button>
-                <div style="text-align: center; min-width: 54px;">
-                  <div style="font-size: 15px; font-weight: 900; color: #34d399;">+${earnedPoints}/${maxPts}</div>
-                  <div style="font-size: 9px; color: #94a3b8; font-weight: 700;">GÖREV P.</div>
-                </div>
-                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', 1)" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff; font-weight: 900;">+</button>
+              <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(16, 185, 129, 0.35); padding: 6px 10px; border-radius: 10px; text-align: center; min-width: 64px;">
+                <div id="mobile-task-report-score-badge" style="font-size: 15px; font-weight: 900; color: #34d399;">+${earnedPoints}/${maxPts}</div>
+                <div style="font-size: 9px; color: #94a3b8; font-weight: 700;">GÖREV P.</div>
               </div>
             </div>
 
@@ -6543,16 +7232,46 @@
             `).join('')}
           </div>
 
-          <!-- Alt Paylaşım & Yazdırma Aksiyonları -->
-          <div style="padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 8px;">
-            <button type="button" class="c-btn-secondary" style="flex: 1; justify-content: center; gap: 6px; font-size: 12px;" onclick="window.CompanionOmr.printMobileTaskReportCard('${this.escapeHtmlSafe(task.id)}')">
-              <i data-lucide="printer" style="width: 15px; height: 15px;"></i>
-              <span>Karne Yazdır</span>
-            </button>
-            <button type="button" class="c-btn-primary" style="flex: 1.3; justify-content: center; gap: 6px; font-size: 12px; background: linear-gradient(135deg, #059669, #10b981);" onclick="window.CompanionOmr.shareMobileTaskReportWhatsApp('${this.escapeHtmlSafe(task.id)}')">
-              <i data-lucide="share-2" style="width: 15px; height: 15px;"></i>
-              <span>WhatsApp / Paylaş</span>
-            </button>
+          <!-- Alt Puan Düzenleme Kutusu & Masaüstüne Gönderme Aksiyonları -->
+          <div style="padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.12); background: rgba(15, 23, 42, 0.98); display: flex; flex-direction: column; gap: 9px;">
+            <div style="background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 11.5px; font-weight: 800; color: #e2e8f0;">Oransal Görev Puanı</div>
+                <div style="font-size: 10.5px; color: #94a3b8;">Üst Sınır: ${maxPts} Puan • %${successPercent} Başarı</div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', -1)" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15, 23, 42, 0.9); color: #ffffff; font-size: 17px; font-weight: 900; cursor: pointer;">-</button>
+                <input type="number" id="mobile-task-report-points-input" min="0" step="1" value="${earnedPoints}" oninput="window.CompanionOmr.setMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', this.value, { skipRerender: true })" onchange="window.CompanionOmr.setMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', this.value)" style="width: 62px; height: 32px; border-radius: 8px; border: 1.5px solid #10b981; background: rgba(2, 6, 23, 0.85); color: #6ee7b7; text-align: center; font-size: 15px; font-weight: 900;" />
+                <button type="button" onclick="window.CompanionOmr.adjustMobileTaskPoints('${this.escapeHtmlSafe(task.id)}', 1)" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15, 23, 42, 0.9); color: #ffffff; font-size: 17px; font-weight: 900; cursor: pointer;">+</button>
+                <span style="font-size: 11.5px; color: #94a3b8; font-weight: 700;">/ ${maxPts}</span>
+              </div>
+            </div>
+
+            ${reportOpts.fromBatchOverlay ? `
+              <button type="button" class="c-btn-primary" style="width: 100%; justify-content: center; gap: 6px; padding: 11px 14px; font-size: 13px; font-weight: 900; background: linear-gradient(135deg, #4f46e5, #6366f1);" onclick="window.CompanionOmr.closeMobileTaskReportModal()">
+                ⬅️ Toplu Sonuç Listesine Dön
+              </button>
+            ` : `
+              <button type="button" class="c-btn-primary" style="width: 100%; justify-content: center; gap: 6px; padding: 11px 14px; font-size: 13px; font-weight: 900; background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);" onclick="window.CompanionOmr.sendSingleTaskTestResultToDesktop('${this.escapeHtmlSafe(task.id)}')">
+                <i data-lucide="cloud-upload" style="width: 16px; height: 16px;"></i>
+                <span>Değerlendirmeyi Masaüstüne Gönder</span>
+              </button>
+            `}
+
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="c-btn-secondary" style="flex: 1; justify-content: center; gap: 5px; font-size: 11.5px; padding: 8px;" onclick="window.CompanionOmr.printMobileTaskReportCard('${this.escapeHtmlSafe(task.id)}')">
+                <i data-lucide="printer" style="width: 14px; height: 14px;"></i>
+                <span>Karne Yazdır</span>
+              </button>
+              <button type="button" class="c-btn-secondary" style="flex: 1; justify-content: center; gap: 5px; font-size: 11.5px; padding: 8px; color: #86efac; border-color: rgba(16, 185, 129, 0.35);" onclick="window.CompanionOmr.shareMobileTaskReportWhatsApp('${this.escapeHtmlSafe(task.id)}')">
+                <i data-lucide="share-2" style="width: 14px; height: 14px;"></i>
+                <span>Paylaş</span>
+              </button>
+              <button type="button" onclick="window.CompanionOmr.deleteTaskTestResult('${this.escapeHtmlSafe(task.id)}')" style="flex: 0.9; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.14); color: #fca5a5; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+                <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+                <span>Optiği Sil</span>
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -6566,17 +7285,170 @@
       if (modal) modal.style.display = 'none';
     },
 
+    setMobileTaskPoints(taskId, rawVal, options = {}) {
+      const parsed = parseInt(rawVal, 10);
+      if (isNaN(parsed)) {
+        if (options && options.skipRerender) return;
+      }
+      const data = this.getData();
+      const task = (data.tasks || []).find(t => t && String(t.id) === String(taskId));
+      if (!task) return;
+      const tpl = (data.taskTestTemplates || []).find(item => item && String(item.id) === String(task.templateId));
+      const maxPts = task.initialPoints !== undefined ? task.initialPoints : (tpl?.maxPoints || task.points || 10);
+      const nextPts = isNaN(parsed) ? 0 : Math.max(0, parsed);
+
+      task.points = nextPts;
+      if (task.testResult) task.testResult.earnedPoints = nextPts;
+      task.updatedAt = new Date().toISOString();
+      this.saveData(data);
+
+      const badge = document.getElementById('mobile-task-report-score-badge');
+      if (badge && String(this.activeMobileReportTaskId) === String(taskId)) {
+        badge.textContent = `+${nextPts}/${maxPts}`;
+      }
+      const batchInput = document.getElementById(`batch-task-pts-${taskId}`);
+      if (batchInput && document.activeElement !== batchInput) {
+        batchInput.value = String(nextPts);
+      }
+      const reportInput = document.getElementById('mobile-task-report-points-input');
+      if (reportInput && document.activeElement !== reportInput) {
+        reportInput.value = String(nextPts);
+      }
+
+      if (!options || !options.skipRerender) {
+        const reportModal = document.getElementById('companion-task-report-modal');
+        if (reportModal && reportModal.style.display !== 'none' && String(this.activeMobileReportTaskId) === String(taskId)) {
+          this.openMobileTaskReportModal(taskId);
+        }
+        if (this.taskScanSession && this.taskScanSession.stage === 'batch_results') {
+          this.showTaskBatchResultsOverlay();
+        }
+      }
+      this.renderHub();
+    },
+
     adjustMobileTaskPoints(taskId, delta) {
       const data = this.getData();
       const task = (data.tasks || []).find(t => t && String(t.id) === String(taskId));
       if (!task) return;
       const nextPts = Math.max(0, (parseInt(task.points, 10) || 0) + delta);
-      task.points = nextPts;
-      if (task.testResult) task.testResult.earnedPoints = nextPts;
-      task.updatedAt = new Date().toISOString();
-      this.saveData(data);
-      this.openMobileTaskReportModal(taskId);
-      this.renderHub();
+      this.setMobileTaskPoints(taskId, nextPts);
+    },
+
+    async sendSingleTaskTestResultToDesktop(taskId) {
+      const inputEl = document.getElementById('mobile-task-report-points-input');
+      if (inputEl && inputEl.value !== '') {
+        this.setMobileTaskPoints(taskId, inputEl.value, { skipRerender: true });
+      }
+
+      const data = this.getData();
+      const task = (data.tasks || []).find(t => t && String(t.id) === String(taskId));
+      if (!task || !task.testResult || !task.testResult.answers) {
+        if (window.Companion) window.Companion.showToast('⚠️ Gönderilecek değerlendirme sonucu bulunamadı.');
+        return;
+      }
+      const stu = (data.students || []).find(s => s && String(s.id) === String(task.studentId)) || {};
+      const stuName = `${stu.name || ''} ${stu.surname || ''}`.trim() || 'Öğrenci';
+      const payload = {
+        taskId: task.id,
+        templateId: task.templateId || null,
+        studentId: task.studentId,
+        studentNo: stu.number || '',
+        studentName: stuName,
+        completedDate: task.completedDate || new Date().toISOString().slice(0, 10),
+        earnedPoints: task.points,
+        testResult: task.testResult
+      };
+
+      if (!window.CloudSync || !window.CloudSync.syncCode || typeof window.CloudSync.pushLiveTaskTestResults !== 'function') {
+        this.closeMobileTaskReportModal();
+        this.clearTaskScanSession();
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+        if (window.Companion) {
+          window.Companion.showToast('⚠️ Masaüstü eşleştirme kodu bağlı değil; sonuç cihazda kaydedildi.');
+        }
+        return;
+      }
+
+      try {
+        if (window.Companion) window.Companion.showToast('🚀 Değerlendirme masaüstüne gönderiliyor...');
+        await window.CloudSync.pushLiveTaskTestResults([payload], 'terminal');
+        playCelebrationChime();
+        if (window.Companion) {
+          window.Companion.vibrate([30, 40, 50]);
+          window.Companion.showToast(`✅ ${stuName} değerlendirmesi masaüstüne gönderildi (Teslim Edilenler)!`, 'success');
+        }
+        this.closeMobileTaskReportModal();
+        this.clearTaskScanSession();
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+      } catch (err) {
+        console.error('Tekil görev testi gönderim hatası:', err);
+        if (window.Companion) window.Companion.showToast('Aktarım sırasında hata oluştu.');
+      }
+    },
+
+    async sendBatchTaskTestResultsToDesktop() {
+      const sess = this.taskScanSession;
+      const taskIds = sess && Array.isArray(sess.evaluatedTaskIds) ? sess.evaluatedTaskIds : [];
+      taskIds.forEach(id => {
+        const inputEl = document.getElementById(`batch-task-pts-${id}`);
+        if (inputEl && inputEl.value !== '') {
+          this.setMobileTaskPoints(id, inputEl.value, { skipRerender: true });
+        }
+      });
+
+      const data = this.getData();
+      const tasksMap = new Map((Array.isArray(data.tasks) ? data.tasks : []).filter(t => t && t.id).map(t => [String(t.id), t]));
+      const stuMap = new Map((Array.isArray(data.students) ? data.students : []).filter(s => s && s.id).map(s => [String(s.id), s]));
+
+      const payloadList = taskIds.map(id => {
+        const t = tasksMap.get(String(id));
+        if (!t || !t.testResult || !t.testResult.answers) return null;
+        const stu = stuMap.get(String(t.studentId)) || {};
+        return {
+          taskId: t.id,
+          templateId: t.templateId || null,
+          studentId: t.studentId,
+          studentNo: stu.number || '',
+          studentName: `${stu.name || ''} ${stu.surname || ''}`.trim(),
+          completedDate: t.completedDate || new Date().toISOString().slice(0, 10),
+          earnedPoints: t.points,
+          testResult: t.testResult
+        };
+      }).filter(Boolean);
+
+      if (payloadList.length === 0) {
+        if (window.Companion) window.Companion.showToast('⚠️ Gönderilecek öğrenci değerlendirmesi bulunmuyor.');
+        return;
+      }
+
+      if (!window.CloudSync || !window.CloudSync.syncCode || typeof window.CloudSync.pushLiveTaskTestResults !== 'function') {
+        this.clearTaskScanSession();
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+        if (window.Companion) {
+          window.Companion.showToast('⚠️ Masaüstü eşleştirme kodu bağlı değil; sonuçlar cihazda kaydedildi.');
+        }
+        return;
+      }
+
+      try {
+        if (window.Companion) window.Companion.showToast(`🚀 ${payloadList.length} öğrencinin değerlendirmesi masaüstüne gönderiliyor...`);
+        await window.CloudSync.pushLiveTaskTestResults(payloadList, 'terminal');
+        playCelebrationChime();
+        if (window.Companion) {
+          window.Companion.vibrate([30, 40, 50]);
+          window.Companion.showToast(`✅ ${payloadList.length} öğrencinin değerlendirmesi masaüstüne gönderildi (Teslim Edilenler)!`, 'success');
+        }
+        this.clearTaskScanSession();
+        this.taskTestsFilter = 'completed';
+        this.renderHub();
+      } catch (err) {
+        console.error('Toplu görev testi gönderim hatası:', err);
+        if (window.Companion) window.Companion.showToast('Aktarım sırasında hata oluştu.');
+      }
     },
 
     cycleMobileTaskQuestionAnswer(taskId, globalQ) {
@@ -6597,6 +7469,9 @@
       task.updatedAt = new Date().toISOString();
       this.saveData(data);
       this.openMobileTaskReportModal(taskId);
+      if (this.taskScanSession && this.taskScanSession.stage === 'batch_results') {
+        this.showTaskBatchResultsOverlay();
+      }
       this.renderHub();
     },
 
@@ -6734,6 +7609,12 @@
         return true;
       }
 
+      const taskReportModal = document.getElementById('companion-task-report-modal');
+      if (taskReportModal && taskReportModal.style.display !== 'none') {
+        CompanionOmr.closeMobileTaskReportModal();
+        return true;
+      }
+
       const taskScanOverlay = document.getElementById('companion-task-scan-overlay');
       if (taskScanOverlay && taskScanOverlay.style.display !== 'none') {
         CompanionOmr.clearTaskScanSession();
@@ -6743,12 +7624,6 @@
       const cameraModal = document.getElementById('companion-omr-camera-modal');
       if (cameraModal && cameraModal.style.display !== 'none') {
         CompanionOmr.closeCamera();
-        return true;
-      }
-
-      const taskReportModal = document.getElementById('companion-task-report-modal');
-      if (taskReportModal && taskReportModal.style.display !== 'none') {
-        CompanionOmr.closeMobileTaskReportModal();
         return true;
       }
 

@@ -2094,6 +2094,15 @@
               showToastMsg('Görev teslim işlemi iptal edildi ve puanlar geri alındı.', 'success');
               renderTasksList();
               document.dispatchEvent(new CustomEvent('stateChanged'));
+              if (task.taskType === 'test' && window.CloudSync && typeof window.CloudSync.pushLiveTaskTestReset === 'function') {
+                window.CloudSync.pushLiveTaskTestReset([{
+                  taskId: task.id,
+                  templateId: task.templateId || null,
+                  studentId: task.studentId,
+                  studentNo: student.number || '',
+                  studentName: `${student.name || ''} ${student.surname || ''}`.trim()
+                }], 'desktop').catch(() => {});
+              }
               notifyCloudMasterSync();
             }
           }

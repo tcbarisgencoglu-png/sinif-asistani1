@@ -1520,6 +1520,35 @@
       return true;
     }
 
+    const taskReportModal = document.getElementById('companion-task-report-modal');
+    if (taskReportModal && taskReportModal.style.display !== 'none') {
+      if (window.CompanionOmr && typeof window.CompanionOmr.closeMobileTaskReportModal === 'function') {
+        window.CompanionOmr.closeMobileTaskReportModal();
+      } else {
+        taskReportModal.style.display = 'none';
+      }
+      return true;
+    }
+
+    const taskScanOverlay = document.getElementById('companion-task-scan-overlay');
+    if (taskScanOverlay && taskScanOverlay.style.display !== 'none') {
+      if (window.CompanionOmr) {
+        const sess = window.CompanionOmr.taskScanSession;
+        const hasPendingBatch = sess && sess.stage === 'batch_ready' && Array.isArray(sess.batchItems) && sess.batchItems.length > 0;
+        if (hasPendingBatch && !confirm(`Okutulan ${sess.batchItems.length} öğrencinin verisi değerlendirilmeden iptal edilecek. Emin misiniz?`)) {
+          return true;
+        }
+        if (typeof window.CompanionOmr.clearTaskScanSession === 'function') {
+          window.CompanionOmr.clearTaskScanSession();
+        } else {
+          taskScanOverlay.style.display = 'none';
+        }
+      } else {
+        taskScanOverlay.style.display = 'none';
+      }
+      return true;
+    }
+
     const cameraModal = document.getElementById('companion-omr-camera-modal');
     if (cameraModal && cameraModal.style.display !== 'none') {
       if (window.CompanionOmr && typeof window.CompanionOmr.closeCamera === 'function') {
