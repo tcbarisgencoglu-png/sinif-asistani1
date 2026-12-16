@@ -1,14 +1,12 @@
 {
-  "version": "1.0.150",
-  "releaseDate": "2026-12-15",
+  "version": "1.0.151",
+  "releaseDate": "2026-12-16",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.150 Yayında!",
-  "description": "Görev Testi Okutulanları Bekleyenlere Gönderme, 5 Saniye Geri Sayımlı 2 Yüz Tarama, Animasyonlu Değerlendirme ve Toplu Akıllı Tara Akışı",
+  "title": "Sınıf Asistanı v1.0.151 Yayında!",
+  "description": "Beyaz Zeminli Taramalarda Kayıpsız A5 Optik Ön-Kırpma ve Görev Testi Tarama/Tekrar Deneme İyileştirmeleri",
   "features": [
-    "Görev Testi Okutulanları Silip Bekleyenlere Gönderme: El terminalinde Okutulanlar/Karneler sekmesinden tekil veya toplu olarak okunan öğrenci optiklerini silip Bekleyenler sekmesine geri alma ve masaüstüyle canlı eşitleme eklendi.",
-    "Tekil Öğrenci Görev Testi Akışı: 1. yüz okunduğunda taranan görsel ve ekranın üstünde 5 saniyelik geri sayım sayacı ile 2. yüz kamerası otomatik açılır; tarama bitince her iki kağıt gösterilip Değerlendirmeye Başla ile animasyonlu değerlendirmeye geçilir.",
-    "Öğrenci Karnesi Puan Kutusu ve Gönderim: Değerlendirme sonunda açılan karnenin alt kısmına üst sınıra oransal görev puanı kutusu (+/- butonlarıyla düzenlenebilir) ve Değerlendirmeyi Masaüstüne Gönder butonu eklendi.",
-    "Akıllı Tara Toplu Okuma Akışı: 1. yüzde eşleşen öğrenci adı ve 5 saniyelik 2. yüz geri sayımı, ardından Yeni Öğrenci Oku / Okumayı Sonlandır, animasyonlu toplu değerlendirme, öğrenci bazlı D/Y/B + oransal puan kutuları, tıklanabilir karne önizlemesi ve toplu masaüstüne gönderim eklendi."
+    "Beyaz Zeminli Taramalarda Otomatik A5 İzolasyonu: El terminalinden beyaz zemin veya test kitabı üzerinde A5 optik form taranırken baloncuk merkezleri bozulmadan A5 form bölgesi kayıpsız olarak ayıklanır; 90° dönük veya eğimli kağıtlar otomatik düzeltilir.",
+    "Görev Testi Tarama ve Tekrar Deneme Ekranları: Belge tarayıcı dönüşünde anlık işlem önizlemesi ve okunamayan A5 formlar için doğrudan tekrar tarama yönlendirmesi eklendi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

@@ -2423,6 +2423,657 @@
       event.target.value = '';
     },
 
+    // Beyaz Zeminli Taramalarda (Örn: Test Kitabı Üzerinde A5) Kayıpsız A5 İzolasyon Yardımcıları
+    findAllConcentricSquareCandidates(gray, w, h) {
+      if (!gray || w < 40 || h < 40) return [];
+
+      const gx = 10;
+      const gy = 10;
+      const cellW = Math.max(1, Math.floor(w / gx));
+      const cellH = Math.max(1, Math.floor(h / gy));
+      const gridTh1 = [];
+      const gridTh2 = [];
+
+      for (let j = 0; j < gy; j++) {
+        const r1 = [];
+        const r2 = [];
+        const y0 = j * cellH;
+        const y1 = (j === gy - 1) ? h : Math.min(h, (j + 1) * cellH);
+        for (let i = 0; i < gx; i++) {
+          const x0 = i * cellW;
+          const x1 = (i === gx - 1) ? w : Math.min(w, (i + 1) * cellW);
+          const vals = [];
+          let sum = 0;
+          for (let yy = y0; yy < y1; yy += 4) {
+            const off = yy * w;
+            for (let xx = x0; xx < x1; xx += 4) {
+              const v = gray[off + xx];
+              vals.push(v);
+              sum += v;
+            }
+          }
+          if (vals.length > 0) {
+            vals.sort((a, b) => a - b);
+            const p75 = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.75))];
+            const avg = sum / vals.length;
+            r1.push(Math.max(55, Math.min(205, Math.round(p75 * 0.78))));
+            r2.push(Math.max(55, Math.min(195, Math.round(avg * 0.72))));
+          } else {
+            r1.push(150);
+            r2.push(140);
+          }
+        }
+        gridTh1.push(r1);
+        gridTh2.push(r2);
+      }
+
+      const minDim = Math.min(w, h);
+      const minS = Math.max(10, Math.round(minDim * 0.012));
+      const maxS = Math.max(24, Math.round(minDim * 0.09));
+      const raw = [];
+
+      const thresholdsList = [gridTh1, gridTh2];
+      for (let ti = 0; ti < thresholdsList.length; ti++) {
+        const gridTh = thresholdsList[ti];
+        for (let y = 4; y < h - 4; y += 2) {
+          const off = y * w;
+          const gj = Math.min(gy - 1, Math.floor(y / cellH));
+          const rowTh = gridTh[gj];
+
+          // Yatay siyah/beyaz koşu uzunluğu kodlaması (Run-Length Encoding)
+          const runs = [];
+          let x = 0;
+          while (x < w) {
+            const th0 = rowTh[Math.min(gx - 1, Math.floor(x / cellW))];
+            const dark = gray[off + x] < th0;
+            const sx = x;
+            x++;
+            while (x < w) {
+              const thCur = rowTh[Math.min(gx - 1, Math.floor(x / cellW))];
+              if ((gray[off + x] < thCur) !== dark) break;
+              x++;
+            }
+            runs.push({ dark, sx, len: x - sx });
+          }
+
+          for (let k = 0; k <= runs.length - 5; k++) {
+            const r0 = runs[k];
+            const r1 = runs[k + 1];
+            const r2 = runs[k + 2];
+            const r3 = runs[k + 3];
+            const r4 = runs[k + 4];
+            if (!(r0.dark && !r1.dark && r2.dark && !r3.dark && r4.dark)) continue;
+
+            const b1 = r0.len, w1 = r1.len, b2 = r2.len, w2 = r3.len, b3 = r4.len;
+            const S = b1 + w1 + b2 + w2 + b3;
+            if (S < minS || S > maxS) continue;
+            if (b2 < 0.20 * S || b2 > 0.62 * S) continue;
+            if (b1 > 0.36 * S || b3 > 0.36 * S || w1 > 0.36 * S || w2 > 0.36 * S) continue;
+            if (Math.max(b1, b3) > Math.min(b1, b3) * 3.5 + 2) continue;
+            if (Math.max(w1, w2) > Math.min(w1, w2) * 3.5 + 2) continue;
+
+            const cx = Math.round(r0.sx + S * 0.5);
+            if (cx < 2 || cx >= w - 2) continue;
+            const th = rowTh[Math.min(gx - 1, Math.floor(cx / cellW))];
+            if (gray[off + cx] >= th) continue;
+
+            // Dikey kesit doğrulaması (B:W:B:W:B)
+            let yt = y;
+            while (yt > 0 && gray[(yt - 1) * w + cx] < th && (y - yt) < maxS) yt--;
+            let yb = y;
+            while (yb < h - 1 && gray[(yb + 1) * w + cx] < th && (yb - y) < maxS) yb++;
+            const vb2 = yb - yt + 1;
+            if (vb2 < 2 || vb2 > maxS * 0.7) continue;
+
+            let yw1 = yt - 1;
+            while (yw1 >= 0 && gray[yw1 * w + cx] >= th && (yt - yw1) < maxS) yw1--;
+            const vw1 = yt - 1 - yw1;
+
+            let yb1 = yw1;
+            while (yb1 >= 0 && gray[yb1 * w + cx] < th && (yw1 - yb1) < maxS) yb1--;
+            const vb1 = yw1 - yb1;
+
+            let yw2 = yb + 1;
+            while (yw2 < h && gray[yw2 * w + cx] >= th && (yw2 - yb) < maxS) yw2++;
+            const vw2 = yw2 - 1 - yb;
+
+            let yb3 = yw2;
+            while (yb3 < h && gray[yb3 * w + cx] < th && (yb3 - yw2) < maxS) yb3++;
+            const vb3 = yb3 - yw2;
+
+            if (vw1 < 1 || vw2 < 1 || vb1 < 1 || vb3 < 1) continue;
+            const Sy = vb1 + vw1 + vb2 + vw2 + vb3;
+            if (Sy < minS || Sy > maxS) continue;
+            const ratio = Sy / S;
+            if (ratio < 0.65 || ratio > 1.55) continue;
+            if (vb2 < 0.20 * Sy || vb2 > 0.62 * Sy) continue;
+
+            const cy = Math.round(((yb1 + 1) + (yb3 - 1)) * 0.5);
+            const rad = Math.round((S + Sy) * 0.25);
+            if (cx - rad < 0 || cx + rad >= w || cy - rad < 0 || cy + rad >= h) continue;
+
+            // Eşmerkezli kare kontrast skoru
+            const rCore = Math.max(2, Math.round(rad * 0.35));
+            const rRing = Math.max(rCore + 1, Math.round(rad * 0.68));
+            let cs = 0, cc = 0, rs = 0, rc = 0, os = 0, oc = 0;
+
+            for (let dy = -rad; dy <= rad; dy += 2) {
+              const py = cy + dy;
+              const pOff = py * w;
+              for (let dx = -rad; dx <= rad; dx += 2) {
+                const lum = gray[pOff + (cx + dx)];
+                const dSq = Math.max(Math.abs(dx), Math.abs(dy));
+                if (dSq <= rCore) {
+                  cs += lum; cc++;
+                } else if (dSq <= rRing) {
+                  rs += lum; rc++;
+                } else {
+                  os += lum; oc++;
+                }
+              }
+            }
+
+            if (cc > 0 && rc > 0 && oc > 0) {
+              const cLum = cs / cc;
+              const rLum = rs / rc;
+              const oLum = os / oc;
+              const c1 = rLum - cLum;
+              const c2 = rLum - oLum;
+              if (c1 > 18 && c2 > 10) {
+                const rMid = Math.round((rCore + rRing) * 0.5);
+                const wT = gray[(cy - rMid) * w + cx];
+                const wB = gray[(cy + rMid) * w + cx];
+                const wL = gray[cy * w + (cx - rMid)];
+                const wR = gray[cy * w + (cx + rMid)];
+                if (Math.min(wT, wB, wL, wR) - cLum >= 12) {
+                  raw.push({ x: cx, y: cy, size: (S + Sy) * 0.5, score: c1 * 0.5 + c2 * 0.5 });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      raw.sort((a, b) => b.score - a.score);
+      const clusters = [];
+      for (let i = 0; i < raw.length; i++) {
+        const cand = raw[i];
+        let merged = false;
+        for (let j = 0; j < clusters.length; j++) {
+          const cl = clusters[j];
+          if (Math.hypot(cand.x - cl.x, cand.y - cl.y) < Math.max(12, cl.size * 0.75)) {
+            merged = true;
+            break;
+          }
+        }
+        if (!merged) {
+          clusters.push(cand);
+          if (clusters.length >= 32) break;
+        }
+      }
+
+      return clusters;
+    },
+
+    selectBestA5AnchorQuad(candidates, gray, w, h) {
+      if (!Array.isArray(candidates) || candidates.length < 3 || !gray) return null;
+      const minDim = Math.min(w, h);
+
+      const evaluateQuad = (pts4, avgSize, minSize, maxSize, avgAnchorScore, isComplete4) => {
+        if (maxSize / Math.max(1, minSize) > 1.60) return null;
+        if (avgAnchorScore < (isComplete4 ? 42 : 50)) return null;
+
+        let mx = 0, my = 0;
+        for (let i = 0; i < 4; i++) {
+          mx += pts4[i].x;
+          my += pts4[i].y;
+        }
+        mx /= 4;
+        my /= 4;
+
+        // Saat yönünde (ekran koordinatlarında artan atan2) sırala
+        const ordered = [...pts4].sort((a, b) => Math.atan2(a.y - my, a.x - mx) - Math.atan2(b.y - my, b.x - mx));
+
+        const edges = [];
+        for (let i = 0; i < 4; i++) {
+          const p0 = ordered[i];
+          const p1 = ordered[(i + 1) % 4];
+          edges.push(Math.hypot(p1.x - p0.x, p1.y - p0.y));
+        }
+
+        const maxE02 = Math.max(edges[0], edges[2], 1);
+        const maxE13 = Math.max(edges[1], edges[3], 1);
+        if (Math.abs(edges[0] - edges[2]) / maxE02 > 0.20) return null;
+        if (Math.abs(edges[1] - edges[3]) / maxE13 > 0.20) return null;
+
+        // Tüm 4 köşede ~90 derece dik açı kontrolü
+        for (let i = 0; i < 4; i++) {
+          const prev = ordered[(i + 3) % 4];
+          const cur = ordered[i];
+          const next = ordered[(i + 1) % 4];
+          const vx1 = prev.x - cur.x, vy1 = prev.y - cur.y;
+          const vx2 = next.x - cur.x, vy2 = next.y - cur.y;
+          const d1 = Math.hypot(vx1, vy1);
+          const d2 = Math.hypot(vx2, vy2);
+          if (d1 < 10 || d2 < 10) return null;
+          const cosA = (vx1 * vx2 + vy1 * vy2) / (d1 * d2);
+          if (Math.abs(cosA) > 0.28) return null;
+        }
+
+        const pairA = (edges[0] + edges[2]) * 0.5;
+        const pairB = (edges[1] + edges[3]) * 0.5;
+        const longPairIs02 = pairA >= pairB;
+        const cardW = longPairIs02 ? pairA : pairB;
+        const cardH = longPairIs02 ? pairB : pairA;
+        if (cardH < 10) return null;
+
+        const aspect = cardW / cardH;
+        if (aspect < 1.22 || aspect > 1.82) return null;
+        if (cardW < minDim * 0.28 || cardH < minDim * 0.18) return null;
+
+        const sizeRatio = avgSize / cardW;
+        if (sizeRatio < 0.015 || sizeRatio > 0.068) return null;
+
+        // Uzun kenar çifti indeksleri: (0->1 & 2->3) veya (1->2 & 3->0)
+        const candEdgeA = longPairIs02 ? [ordered[0], ordered[1]] : [ordered[1], ordered[2]];
+        const candEdgeB = longPairIs02 ? [ordered[2], ordered[3]] : [ordered[3], ordered[0]];
+        const edgeVecDx = candEdgeA[1].x - candEdgeA[0].x;
+        const edgeVecDy = candEdgeA[1].y - candEdgeA[0].y;
+        const isHorizontal = Math.abs(edgeVecDx) >= Math.abs(edgeVecDy);
+
+        let tl, tr, br, bl;
+        let isRotated90 = false;
+
+        if (isHorizontal) {
+          // Yatay A5: üst uzun kenarı seç (daha küçük ortalama y)
+          const midYA = (candEdgeA[0].y + candEdgeA[1].y) * 0.5;
+          const midYB = (candEdgeB[0].y + candEdgeB[1].y) * 0.5;
+          const topEdge = (midYA <= midYB) ? candEdgeA : candEdgeB;
+          const botEdge = (midYA <= midYB) ? candEdgeB : candEdgeA;
+          if (topEdge[0].x <= topEdge[1].x) {
+            tl = topEdge[0]; tr = topEdge[1];
+          } else {
+            tl = topEdge[1]; tr = topEdge[0];
+          }
+          if (botEdge[0].x <= botEdge[1].x) {
+            bl = botEdge[0]; br = botEdge[1];
+          } else {
+            bl = botEdge[1]; br = botEdge[0];
+          }
+        } else {
+          // 90 derece dikey dönmüş A5: uzun ekseni yukarıdan aşağıya hizala (tl->tr uzun kenar, tl->bl saat yönünde sağa/dik)
+          isRotated90 = true;
+          const idxStart = longPairIs02 ? 0 : 1;
+          const e1Start = ordered[idxStart];
+          const e1End = ordered[(idxStart + 1) % 4];
+          const e2Start = ordered[(idxStart + 2) % 4];
+          const e2End = ordered[(idxStart + 3) % 4];
+          // Saat yönünde sıralamada e1Start -> e1End -> e2Start -> e2End şeklindedir.
+          // Hangi uzun kenar daha soldaysa veya daha dikey aşağı gidiyorsa ona göre tutarlı bir başlangıç seç:
+          if (e1End.y >= e1Start.y) {
+            // tl=e1Start, tr=e1End, br=e2Start, bl=e2End -> saat yönünde iç bölge (tl->tr aşağı, tr->br sola/sağa)
+            // Not: (tr-tl) x (bl-tl) pozitif (ekran koordinatında saat yönü) olması için ordered sırasını koru:
+            tl = e1Start; tr = e1End; br = e2Start; bl = e2End;
+          } else {
+            tl = e2Start; tr = e2End; br = e1Start; bl = e1End;
+          }
+        }
+
+        // İç kağıt parlaklık doğrulaması (5x5 bilineer örnekleme)
+        const uvCoords = [0.2, 0.35, 0.5, 0.65, 0.8];
+        let lumSum = 0;
+        let lumCnt = 0;
+        for (let ui = 0; ui < uvCoords.length; ui++) {
+          const u = uvCoords[ui];
+          for (let vi = 0; vi < uvCoords.length; vi++) {
+            const v = uvCoords[vi];
+            const px = Math.round((1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x + u * v * br.x + (1 - u) * v * bl.x);
+            const py = Math.round((1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y + u * v * br.y + (1 - u) * v * bl.y);
+            if (px >= 0 && px < w && py >= 0 && py < h) {
+              lumSum += gray[py * w + px];
+              lumCnt++;
+            }
+          }
+        }
+        if (lumCnt < 15 || (lumSum / lumCnt) < 125) return null;
+
+        const score = avgAnchorScore
+          + (isComplete4 ? 40 : 0)
+          + 30 * Math.max(0, 1 - Math.abs(aspect - 1.492) / 0.35)
+          + 20 * Math.max(0, 1 - Math.abs(sizeRatio - 0.031) / 0.035);
+
+        return {
+          tl, tr, br, bl,
+          cardW, cardH,
+          aspect,
+          isRotated90,
+          isComplete4,
+          score
+        };
+      };
+
+      let bestQuad = null;
+
+      // 1. Öncelik: 4'lü çapa kombinasyonları (en yüksek skorlu ilk 24 aday)
+      const n4 = Math.min(candidates.length, 24);
+      for (let i = 0; i < n4; i++) {
+        const a = candidates[i];
+        for (let j = i + 1; j < n4; j++) {
+          const b = candidates[j];
+          const min2 = Math.min(a.size, b.size);
+          const max2 = Math.max(a.size, b.size);
+          if (max2 / Math.max(1, min2) > 1.60) continue;
+          for (let k = j + 1; k < n4; k++) {
+            const c = candidates[k];
+            const min3 = Math.min(min2, c.size);
+            const max3 = Math.max(max2, c.size);
+            if (max3 / Math.max(1, min3) > 1.60) continue;
+            for (let l = k + 1; l < n4; l++) {
+              const d = candidates[l];
+              const min4 = Math.min(min3, d.size);
+              const max4 = Math.max(max3, d.size);
+              if (max4 / Math.max(1, min4) > 1.60) continue;
+              const avgS = (a.size + b.size + c.size + d.size) * 0.25;
+              const avgSc = (a.score + b.score + c.score + d.score) * 0.25;
+              const q = evaluateQuad([a, b, c, d], avgS, min4, max4, avgSc, true);
+              if (q && (!bestQuad || q.score > bestQuad.score)) {
+                bestQuad = q;
+              }
+            }
+          }
+        }
+      }
+
+      if (bestQuad) return bestQuad;
+
+      // 2. Yedek: 3 çapa + paralelkenar ile 4. köşe tamamlama (en yüksek skorlu ilk 20 aday)
+      const n3 = Math.min(candidates.length, 20);
+      for (let i = 0; i < n3; i++) {
+        const p0 = candidates[i];
+        for (let j = i + 1; j < n3; j++) {
+          const p1 = candidates[j];
+          const min2 = Math.min(p0.size, p1.size);
+          const max2 = Math.max(p0.size, p1.size);
+          if (max2 / Math.max(1, min2) > 1.50) continue;
+          for (let k = j + 1; k < n3; k++) {
+            const p2 = candidates[k];
+            const min3 = Math.min(min2, p2.size);
+            const max3 = Math.max(max2, p2.size);
+            if (max3 / Math.max(1, min3) > 1.50) continue;
+            const avgSc = (p0.score + p1.score + p2.score) / 3;
+            if (avgSc < 50) continue;
+            const avgS = (p0.size + p1.size + p2.size) / 3;
+
+            const tri = [p0, p1, p2];
+            for (let v = 0; v < 3; v++) {
+              const A = tri[v];
+              const B = tri[(v + 1) % 3];
+              const C = tri[(v + 2) % 3];
+              const vx1 = B.x - A.x, vy1 = B.y - A.y;
+              const vx2 = C.x - A.x, vy2 = C.y - A.y;
+              const d1 = Math.hypot(vx1, vy1);
+              const d2 = Math.hypot(vx2, vy2);
+              if (d1 < 20 || d2 < 20) continue;
+              const cosA = (vx1 * vx2 + vy1 * vy2) / (d1 * d2);
+              if (Math.abs(cosA) > 0.24) continue;
+
+              const D = { x: B.x + C.x - A.x, y: B.y + C.y - A.y };
+              if (D.x < -0.04 * w || D.x > 1.04 * w || D.y < -0.04 * h || D.y > 1.04 * h) continue;
+
+              const q = evaluateQuad([A, B, C, D], avgS, min3, max3, avgSc, false);
+              if (q && (!bestQuad || q.score > bestQuad.score)) {
+                bestQuad = q;
+              }
+            }
+          }
+        }
+      }
+
+      return bestQuad;
+    },
+
+    isolateA5FormCanvas(srcCanvas, perPage = 2) {
+      if (!srcCanvas || !srcCanvas.width || !srcCanvas.height || parseInt(perPage, 10) !== 2) {
+        return { canvas: srcCanvas, cropped: false };
+      }
+
+      const srcW = srcCanvas.width;
+      const srcH = srcCanvas.height;
+      const MAX_WORK_DIM = 900;
+      let workW = srcW;
+      let workH = srcH;
+      if (workW > MAX_WORK_DIM || workH > MAX_WORK_DIM) {
+        if (workW > workH) {
+          workH = Math.round((workH * MAX_WORK_DIM) / workW);
+          workW = MAX_WORK_DIM;
+        } else {
+          workW = Math.round((workW * MAX_WORK_DIM) / workH);
+          workH = MAX_WORK_DIM;
+        }
+      }
+      if (workW < 40 || workH < 40) {
+        return { canvas: srcCanvas, cropped: false };
+      }
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = workW;
+      workCanvas.height = workH;
+      let quad = null;
+
+      try {
+        const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+        if (!wCtx) return { canvas: srcCanvas, cropped: false };
+        wCtx.drawImage(srcCanvas, 0, 0, workW, workH);
+        const wData = wCtx.getImageData(0, 0, workW, workH).data;
+        const total = workW * workH;
+        const gray = new Uint8Array(total);
+        for (let i = 0, p = 0; i < wData.length; i += 4, p++) {
+          gray[p] = (wData[i] * 77 + wData[i + 1] * 150 + wData[i + 2] * 29) >> 8;
+        }
+
+        // Normal tam kadraj A5 taramaları için hızlı geçiş (mevcut akışa sıfır dokunuş)
+        const srcAspect = workW / Math.max(1, workH);
+        if (srcAspect >= 1.18 && srcAspect <= 1.72 && window.OmrEngine && typeof window.OmrEngine.findConcentricTargetAnchor === 'function') {
+          const qW = Math.round(workW * 0.16);
+          const qH = Math.round(workH * 0.18);
+          const rOpt = Math.max(6, Math.round(workW * 0.013));
+          const radii = [rOpt, Math.max(6, rOpt - 2), rOpt + 2];
+          const findQuadAnchor = (x1, x2, y1, y2) => {
+            let best = null;
+            for (let ri = 0; ri < radii.length; ri++) {
+              const cand = window.OmrEngine.findConcentricTargetAnchor(gray, workW, workH, x1, x2, y1, y2, radii[ri]);
+              if (cand && cand.score >= 35 && (!best || cand.score > best.score)) {
+                best = cand;
+              }
+            }
+            return best;
+          };
+
+          const tlA = findQuadAnchor(0, qW, 0, qH);
+          const trA = findQuadAnchor(Math.max(Math.round(workW * 0.84), workW - qW), workW, 0, qH);
+          const brMinX = trA ? Math.max(trA.x - Math.round(workW * 0.08), Math.round(workW * 0.84)) : Math.max(Math.round(workW * 0.84), workW - qW);
+          const brA = findQuadAnchor(brMinX, workW, Math.max(Math.round(workH * 0.80), workH - qH), workH);
+          const blA = findQuadAnchor(0, qW, Math.max(Math.round(workH * 0.80), workH - qH), workH);
+
+          const foundCnt = (tlA ? 1 : 0) + (trA ? 1 : 0) + (brA ? 1 : 0) + (blA ? 1 : 0);
+          if (foundCnt >= 3) {
+            let tl = tlA ? { x: tlA.x, y: tlA.y } : null;
+            let tr = trA ? { x: trA.x, y: trA.y } : null;
+            let br = brA ? { x: brA.x, y: brA.y } : null;
+            let bl = blA ? { x: blA.x, y: blA.y } : null;
+            if (!tl) tl = { x: tr.x + bl.x - br.x, y: tr.y + bl.y - br.y };
+            else if (!tr) tr = { x: tl.x + br.x - bl.x, y: tl.y + br.y - bl.y };
+            else if (!br) br = { x: tr.x + bl.x - tl.x, y: tr.y + bl.y - tl.y };
+            else if (!bl) bl = { x: tl.x + br.x - tr.x, y: tl.y + br.y - tr.y };
+
+            if (tl.x <= 0.22 * workW && tl.y <= 0.24 * workH
+              && tr.x >= 0.78 * workW && tr.y <= 0.24 * workH
+              && bl.x <= 0.22 * workW && bl.y >= 0.76 * workH
+              && br.x >= 0.78 * workW && br.y >= 0.76 * workH
+              && (tr.x - tl.x) >= 0.65 * workW
+              && (bl.y - tl.y) >= 0.60 * workH) {
+              return { canvas: srcCanvas, cropped: false };
+            }
+          }
+        }
+
+        const candidates = this.findAllConcentricSquareCandidates(gray, workW, workH);
+        quad = this.selectBestA5AnchorQuad(candidates, gray, workW, workH);
+      } finally {
+        workCanvas.width = 0;
+        workCanvas.height = 0;
+      }
+
+      if (!quad) {
+        return { canvas: srcCanvas, cropped: false };
+      }
+
+      const scaleX = srcW / workW;
+      const scaleY = srcH / workH;
+      const tl = { x: quad.tl.x * scaleX, y: quad.tl.y * scaleY };
+      const tr = { x: quad.tr.x * scaleX, y: quad.tr.y * scaleY };
+      const br = { x: quad.br.x * scaleX, y: quad.br.y * scaleY };
+      const bl = { x: quad.bl.x * scaleX, y: quad.bl.y * scaleY };
+
+      const cardW = 0.5 * (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y));
+      const cardH = 0.5 * (Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y));
+      const angle = Math.atan2(tr.y - tl.y, tr.x - tl.x);
+      const marginX = Math.round(cardW * 0.055);
+      const marginY = Math.round(cardH * 0.060);
+
+      // 1. Kayıpsız eksen hizalı kırpma yolu (<= 8 derece eğim)
+      if (!quad.isRotated90 && Math.abs(angle) <= (8 * Math.PI / 180)) {
+        const minX = Math.floor(Math.min(tl.x, bl.x) - marginX);
+        const maxX = Math.ceil(Math.max(tr.x, br.x) + marginX);
+        const minY = Math.floor(Math.min(tl.y, tr.y) - marginY);
+        const maxY = Math.ceil(Math.max(bl.y, br.y) + marginY);
+        const cropW = maxX - minX;
+        const cropH = maxY - minY;
+
+        if (cropW >= 80 && cropH >= 60) {
+          const mTLx = tl.x - minX, mTLy = tl.y - minY;
+          const mTRx = tr.x - minX, mTRy = tr.y - minY;
+          const mBRx = br.x - minX, mBRy = br.y - minY;
+          const mBLx = bl.x - minX, mBLy = bl.y - minY;
+
+          const anchorsInsideOuterQuads =
+            mTLx <= 0.14 * cropW && mTLy <= 0.16 * cropH &&
+            mTRx >= 0.86 * cropW && mTRy <= 0.16 * cropH &&
+            mBLx <= 0.14 * cropW && mBLy >= 0.84 * cropH &&
+            mBRx >= 0.86 * cropW && mBRy >= 0.84 * cropH;
+
+          if (anchorsInsideOuterQuads) {
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = cropW;
+            outCanvas.height = cropH;
+            const oCtx = outCanvas.getContext('2d');
+            if (oCtx) {
+              oCtx.fillStyle = '#ffffff';
+              oCtx.fillRect(0, 0, cropW, cropH);
+              const sx0 = Math.max(0, minX);
+              const sy0 = Math.max(0, minY);
+              const sx1 = Math.min(srcW, maxX);
+              const sy1 = Math.min(srcH, maxY);
+              const sw = sx1 - sx0;
+              const sh = sy1 - sy0;
+              if (sw > 0 && sh > 0) {
+                oCtx.drawImage(srcCanvas, sx0, sy0, sw, sh, sx0 - minX, sy0 - minY, sw, sh);
+                return { canvas: outCanvas, cropped: true };
+              }
+            }
+            outCanvas.width = 0;
+            outCanvas.height = 0;
+          }
+        }
+      }
+
+      // 2. Rijit döndürme + kırpma yolu (90 derece dönük veya >8 derece eğimli kağıtlar)
+      const outW = Math.max(80, Math.round(cardW + 2 * marginX));
+      const outH = Math.max(60, Math.round(cardH + 2 * marginY));
+      const cx = (tl.x + tr.x + br.x + bl.x) * 0.25;
+      const cy = (tl.y + tr.y + br.y + bl.y) * 0.25;
+
+      let outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const rCtx = outCanvas.getContext('2d');
+      if (!rCtx) {
+        outCanvas.width = 0;
+        outCanvas.height = 0;
+        return { canvas: srcCanvas, cropped: false };
+      }
+      rCtx.fillStyle = '#ffffff';
+      rCtx.fillRect(0, 0, outW, outH);
+      rCtx.save();
+      rCtx.translate(outW * 0.5, outH * 0.5);
+      rCtx.rotate(-angle);
+      rCtx.drawImage(srcCanvas, -cx, -cy);
+      rCtx.restore();
+
+      // 90 derece dikey dönmüş çekimlerde 180 derece yön kontrolü (ArUco sağ üstte mi, sol altta mı?)
+      if (quad.isRotated90 && window.OmrEngine && typeof window.OmrEngine.scanArucoInGrayscale === 'function') {
+        const probeW = Math.min(900, outW);
+        const probeH = Math.max(60, Math.round(outH * (probeW / outW)));
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = probeW;
+        pCanvas.height = probeH;
+        let flip180 = false;
+        try {
+          const pCtx = pCanvas.getContext('2d', { willReadFrequently: true });
+          if (pCtx) {
+            pCtx.drawImage(outCanvas, 0, 0, probeW, probeH);
+            const pData = pCtx.getImageData(0, 0, probeW, probeH).data;
+            const pGray = new Uint8Array(probeW * probeH);
+            for (let i = 0, p = 0; i < pData.length; i += 4, p++) {
+              pGray[p] = (pData[i] * 77 + pData[i + 1] * 150 + pData[i + 2] * 29) >> 8;
+            }
+            const topRightAruco = window.OmrEngine.scanArucoInGrayscale(
+              pGray, probeW, probeH,
+              Math.round(probeW * 0.68), Math.round(probeW * 0.98),
+              0, Math.round(probeH * 0.30)
+            );
+            if (!topRightAruco || !topRightAruco.success) {
+              const botLeftAruco = window.OmrEngine.scanArucoInGrayscale(
+                pGray, probeW, probeH,
+                Math.round(probeW * 0.02), Math.round(probeW * 0.32),
+                Math.round(probeH * 0.70), probeH
+              );
+              if (botLeftAruco && botLeftAruco.success) {
+                flip180 = true;
+              }
+            }
+          }
+        } finally {
+          pCanvas.width = 0;
+          pCanvas.height = 0;
+        }
+
+        if (flip180) {
+          const flippedCanvas = document.createElement('canvas');
+          flippedCanvas.width = outW;
+          flippedCanvas.height = outH;
+          const fCtx = flippedCanvas.getContext('2d');
+          if (fCtx) {
+            fCtx.fillStyle = '#ffffff';
+            fCtx.fillRect(0, 0, outW, outH);
+            fCtx.save();
+            fCtx.translate(outW * 0.5, outH * 0.5);
+            fCtx.rotate(Math.PI);
+            fCtx.drawImage(outCanvas, -outW * 0.5, -outH * 0.5);
+            fCtx.restore();
+            outCanvas.width = 0;
+            outCanvas.height = 0;
+            outCanvas = flippedCanvas;
+          } else {
+            flippedCanvas.width = 0;
+            flippedCanvas.height = 0;
+          }
+        }
+      }
+
+      return { canvas: outCanvas, cropped: true };
+    },
+
     // Görüntü Analizi (OMREngine, ArUco ve QR Kod Okuma)
     async processImageCanvas(canvas, bounds = null, liveQr = null, liveAruco = null, isBatchScan = false) {
       if (this.scanContext === 'task_test' || this.omrSectionTab === 'task_tests') {
@@ -2442,16 +3093,31 @@
 
       let scanResult = null;
       if (window.OmrEngine && typeof window.OmrEngine.scanDocumentPage === 'function') {
-        scanResult = await window.OmrEngine.scanDocumentPage(canvas, exam, students, {
-          isDoubleForm: false,
-          perPage: this.currentPaperFormat || 2,
-          sensitivity: this.currentSensitivity,
-          bounds: bounds,
-          isMobileCamera: true,
-          allExams: allExams,
-          liveDetectedQr: liveQr,
-          liveAruco: liveAruco
-        });
+        const effectivePerPage = parseInt(this.currentPaperFormat || (exam && exam.perPage), 10) || 2;
+        let scanInputCanvas = canvas;
+        if (!bounds && effectivePerPage === 2 && typeof this.isolateA5FormCanvas === 'function') {
+          const isolated = this.isolateA5FormCanvas(canvas, effectivePerPage);
+          if (isolated && isolated.canvas && isolated.canvas !== canvas) {
+            scanInputCanvas = isolated.canvas;
+          }
+        }
+        try {
+          scanResult = await window.OmrEngine.scanDocumentPage(scanInputCanvas, exam, students, {
+            isDoubleForm: false,
+            perPage: effectivePerPage,
+            sensitivity: this.currentSensitivity,
+            bounds: bounds,
+            isMobileCamera: true,
+            allExams: allExams,
+            liveDetectedQr: liveQr,
+            liveAruco: liveAruco
+          });
+        } finally {
+          if (scanInputCanvas && scanInputCanvas !== canvas) {
+            scanInputCanvas.width = 0;
+            scanInputCanvas.height = 0;
+          }
+        }
       }
 
       if (scanResult && scanResult.success && Array.isArray(scanResult.cards) && scanResult.cards.length > 0) {
@@ -3137,8 +3803,14 @@
         return;
       }
 
+      const src = items[0];
+      const sess = this.taskScanSession;
+      this.showTaskProcessingOverlay(sess ? (sess.currentPart || 1) : 1, sess, src);
+      if (typeof this.yieldToUiPaint === 'function') {
+        await this.yieldToUiPaint(25);
+      }
+
       try {
-        const src = items[0];
         const img = await new Promise((resolve, reject) => {
           const im = new Image();
           im.crossOrigin = 'anonymous';
@@ -3158,7 +3830,13 @@
       } catch (err) {
         console.error('Görev testi belge okuma hatası:', err);
         this.isProcessingFrame = false;
-        if (window.Companion) {
+        if (this.taskScanSession && !this.taskScanSession.useLiveCamera) {
+          this.showTaskScanRetryOverlay(
+            'Optik Form İşlenemedi',
+            'Taranan A5 form okunamadı, lütfen tekrar tarayın.',
+            this.taskScanSession.currentPart || 1
+          );
+        } else if (window.Companion) {
           window.Companion.showToast('⚠️ Taranan A5 form işlenemedi, lütfen tekrar deneyin.');
         }
       }
@@ -5832,9 +6510,6 @@
         sess.countdownInterval = null;
       }
 
-      const overlay = document.getElementById('companion-task-scan-overlay');
-      if (overlay) overlay.style.display = 'none';
-
       const isMulti = sess.totalParts === 2;
       const stepLabel = isMulti
         ? (partNum === 1 ? '📄 1. Bölümü Okutun (Cepler 1–5)' : `📄 2. Bölümü Okutun (Cepler 6–${sess.pocketsCount || 10})`)
@@ -5842,12 +6517,13 @@
       const subLabel = sess.studentName ? `${sess.studentName} • ${sess.taskDescription}` : 'ArUco ile öğrenci otomatik tanınacak';
 
       if (!sess.useLiveCamera && window.AndroidBridge && typeof window.AndroidBridge.startDocumentScan === 'function') {
-        if (window.Companion) {
-          window.Companion.showToast(isMulti ? `${partNum}. Bölümü okutun (A5)...` : 'A5 görev optik formunu okutun...', 'info');
-        }
+        this.showTaskProcessingOverlay(partNum, sess, null);
         window.AndroidBridge.startDocumentScan(1);
         return;
       }
+
+      const overlay = document.getElementById('companion-task-scan-overlay');
+      if (overlay) overlay.style.display = 'none';
 
       const cameraModal = document.getElementById('companion-omr-camera-modal');
       const isAlreadyOpen = cameraModal && cameraModal.style.display !== 'none' && this.activeStream;
@@ -5923,6 +6599,83 @@
       return overlay;
     },
 
+    showTaskProcessingOverlay(partNum = 1, sess = null, previewSrc = null) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      const isMulti = sess && sess.totalParts === 2;
+      const partTitle = isMulti
+        ? `${partNum}. Kısım Optik ${previewSrc ? 'Okunuyor...' : 'Kamerası Hazırlanıyor...'}`
+        : (previewSrc ? 'Optik Form Okunuyor...' : 'Optik Tarayıcı Açılıyor...');
+      const subText = previewSrc
+        ? 'Kağıt düzleştirildi, şıklar okunuyor — lütfen bekleyin...'
+        : (sess && sess.studentName ? `${sess.studentName} • ${sess.taskDescription || ''}` : 'ArUco kimlik ve optik alan hazırlanıyor...');
+
+      overlay.innerHTML = `
+        <div style="max-width: 520px; width: 100%; margin: ${previewSrc ? '0 auto' : 'auto'}; display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px;">
+          <div style="background: rgba(15, 23, 42, 0.92); border: 1.5px solid rgba(16, 185, 129, 0.45); border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);">
+            <div style="width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(16, 185, 129, 0.2); border-top-color: #10b981; border-right-color: #6366f1; animation: taskEvalSpin 0.9s linear infinite; flex-shrink: 0;"></div>
+            <div style="min-width: 0; flex: 1;">
+              <div style="font-size: 14.5px; font-weight: 900; color: #ffffff;">${this.escapeHtmlSafe(partTitle)}</div>
+              <div style="font-size: 11.5px; color: #a7f3d0; margin-top: 2px;">${this.escapeHtmlSafe(subText)}</div>
+            </div>
+          </div>
+          ${previewSrc ? `
+            <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+              <img src="${previewSrc}" alt="Taranan Optik Form" style="width: 100%; max-height: 56vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />
+            </div>
+          ` : ''}
+        </div>
+      `;
+      overlay.style.display = 'flex';
+      overlay.scrollTop = 0;
+      if (window.Companion) window.Companion.renderIcons();
+    },
+
+    showTaskScanRetryOverlay(titleText, detailText, retryPartNum = 1) {
+      const overlay = this.ensureTaskScanOverlayElement();
+      const sess = this.taskScanSession;
+      overlay.innerHTML = `
+        <div style="max-width: 460px; width: 100%; margin: auto; background: rgba(15, 23, 42, 0.96); border: 1.5px solid rgba(239, 68, 68, 0.55); border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; text-align: center; box-shadow: 0 18px 40px rgba(0,0,0,0.55);">
+          <div style="width: 48px; height: 48px; margin: 0 auto; border-radius: 14px; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.45); display: flex; align-items: center; justify-content: center; color: #fca5a5;">
+            <i data-lucide="alert-triangle" style="width: 24px; height: 24px;"></i>
+          </div>
+          <div>
+            <div style="font-size: 16px; font-weight: 900; color: #ffffff;">${this.escapeHtmlSafe(titleText || 'Okuma Tamamlanamadı')}</div>
+            <div style="font-size: 12.5px; color: #cbd5e1; margin-top: 5px; line-height: 1.45;">${this.escapeHtmlSafe(detailText || 'Lütfen kağıdı düz tutup tekrar tarayın.')}</div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button type="button" id="btn-task-retry-scan-overlay" class="c-btn-primary" style="width: 100%; justify-content: center; padding: 12px; font-size: 13.5px; font-weight: 900; background: linear-gradient(135deg, #059669, #10b981);">
+              🔄 Tekrar Tara
+            </button>
+            <button type="button" id="btn-task-cancel-retry-overlay" class="c-btn-secondary" style="width: 100%; justify-content: center; color: #fca5a5;">
+              İptal
+            </button>
+          </div>
+        </div>
+      `;
+      overlay.style.display = 'flex';
+      if (window.Companion) window.Companion.renderIcons();
+
+      const retryBtn = document.getElementById('btn-task-retry-scan-overlay');
+      if (retryBtn) {
+        retryBtn.onclick = () => {
+          if (!this.taskScanSession) return;
+          this.launchTaskScanPart(retryPartNum);
+        };
+      }
+      const cancelBtn = document.getElementById('btn-task-cancel-retry-overlay');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          if (sess && sess.mode === 'batch' && Array.isArray(sess.batchItems) && sess.batchItems.length > 0) {
+            this.resetCurrentBatchStudentSlot();
+            sess.stage = 'batch_ready';
+            this.showTaskBatchStudentReadyOverlay(null);
+          } else {
+            this.clearTaskScanSession();
+          }
+        };
+      }
+    },
+
     showTaskPartPreviewOverlay(sess, thumbUrl, markedCount, totalSliceQ) {
       const overlay = this.ensureTaskScanOverlayElement();
       sess.stage = 'part1_countdown';
@@ -5970,8 +6723,12 @@
           </div>
 
           <!-- Taranan 1. Yüz Görseli -->
-          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
-            <div style="font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">1. Yüz Taranan Optik Görseli</div>
+          <div style="position: relative; background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 6px; padding-right: 64px;">1. Yüz Taranan Optik Görseli</div>
+            <button type="button" id="btn-task-delete-part1-overlay" title="1. Kısmı Sil ve Yeniden Okut" style="position: absolute; top: 10px; right: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 999px; border: 1.5px solid rgba(248, 113, 113, 0.85); background: rgba(185, 28, 28, 0.92); color: #ffffff; font-size: 12px; font-weight: 800; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); cursor: pointer;">
+              <i data-lucide="trash-2" style="width: 15px; height: 15px;"></i>
+              <span>Sil</span>
+            </button>
             ${thumbUrl
               ? `<img src="${thumbUrl}" alt="Taranan 1. Bölüm Optik" style="width: 100%; max-height: 46vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
               : '<div style="padding: 28px; color: #94a3b8; font-size: 13px;">Taranan 1. yüz optik önizlemesi hazır</div>'}
@@ -5991,6 +6748,31 @@
       `;
       overlay.style.display = 'flex';
       overlay.scrollTop = 0;
+      if (window.Companion) window.Companion.renderIcons();
+
+      const restartPart1 = () => {
+        if (!this.taskScanSession) return;
+        if (this.taskScanSession.transitionTimer) {
+          clearTimeout(this.taskScanSession.transitionTimer);
+          this.taskScanSession.transitionTimer = null;
+        }
+        if (this.taskScanSession.countdownInterval) {
+          clearInterval(this.taskScanSession.countdownInterval);
+          this.taskScanSession.countdownInterval = null;
+        }
+        if (this.taskScanSession.mode === 'batch') {
+          this.resetCurrentBatchStudentSlot();
+        } else {
+          this.taskScanSession.part1Answers = {};
+          this.taskScanSession.part1ThumbUrl = null;
+          this.taskScanSession.part1MarkedCount = 0;
+        }
+        if (window.Companion) {
+          window.Companion.vibrate(20);
+          window.Companion.showToast('🗑️ 1. kısım silindi, yeniden okutma başlatılıyor...');
+        }
+        this.launchTaskScanPart(1);
+      };
 
       const openPart2Btn = document.getElementById('btn-task-open-part2-now');
       if (openPart2Btn) {
@@ -5999,14 +6781,13 @@
           this.launchTaskScanPart(2);
         };
       }
+      const deletePart1Btn = document.getElementById('btn-task-delete-part1-overlay');
+      if (deletePart1Btn) {
+        deletePart1Btn.onclick = restartPart1;
+      }
       const retryBtn = document.getElementById('btn-task-retry-part1');
       if (retryBtn) {
-        retryBtn.onclick = () => {
-          if (!this.taskScanSession) return;
-          this.taskScanSession.part1Answers = {};
-          this.taskScanSession.part1ThumbUrl = null;
-          this.launchTaskScanPart(1);
-        };
+        retryBtn.onclick = restartPart1;
       }
       const cancelBtn = document.getElementById('btn-task-cancel-session');
       if (cancelBtn) {
@@ -6054,22 +6835,32 @@
 
       const bothPartsHtml = item.totalParts === 2 ? `
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
-            <div style="font-size: 11px; font-weight: 800; color: #93c5fd; margin-bottom: 6px;">1. Kısım (Cepler 1–5)</div>
+          <div style="position: relative; background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 800; color: #93c5fd; margin-bottom: 6px; padding-right: 28px;">1. Kısım (Cepler 1–5)</div>
+            <button type="button" id="btn-task-del-single-p1" title="1. Kısmı Sil ve Yeniden Okut" style="position: absolute; top: 6px; right: 6px; z-index: 5; width: 26px; height: 26px; border-radius: 999px; border: 1px solid rgba(248, 113, 113, 0.75); background: rgba(185, 28, 28, 0.9); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+              <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+            </button>
             ${item.part1ThumbUrl
               ? `<img src="${item.part1ThumbUrl}" alt="1. Kısım Optik" style="width: 100%; max-height: 36vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
               : '<div style="padding: 20px; color: #94a3b8; font-size: 12px;">1. Kısım Hazır</div>'}
           </div>
-          <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
-            <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px;">2. Kısım (Cepler 6–${sess.pocketsCount || 10})</div>
+          <div style="position: relative; background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+            <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px; padding-right: 28px;">2. Kısım (Cepler 6–${sess.pocketsCount || 10})</div>
+            <button type="button" id="btn-task-del-single-p2" title="2. Kısmı Sil ve Yeniden Okut" style="position: absolute; top: 6px; right: 6px; z-index: 5; width: 26px; height: 26px; border-radius: 999px; border: 1px solid rgba(248, 113, 113, 0.75); background: rgba(185, 28, 28, 0.9); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+              <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+            </button>
             ${item.part2ThumbUrl
               ? `<img src="${item.part2ThumbUrl}" alt="2. Kısım Optik" style="width: 100%; max-height: 36vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
               : '<div style="padding: 20px; color: #94a3b8; font-size: 12px;">2. Kısım Hazır</div>'}
           </div>
         </div>
       ` : `
-        <div style="background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
-          <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px;">Taranan Optik Form</div>
+        <div style="position: relative; background: #0f172a; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; text-align: center;">
+          <div style="font-size: 11px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px; padding-right: 54px;">Taranan Optik Form</div>
+          <button type="button" id="btn-task-del-single-p1" title="Optiği Sil ve Yeniden Okut" style="position: absolute; top: 8px; right: 8px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(248, 113, 113, 0.8); background: rgba(185, 28, 28, 0.9); color: #ffffff; font-size: 11px; font-weight: 800; cursor: pointer;">
+            <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+            <span>Sil</span>
+          </button>
           ${item.part1ThumbUrl
             ? `<img src="${item.part1ThumbUrl}" alt="Taranan Optik" style="width: 100%; max-height: 44vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto;" />`
             : '<div style="padding: 24px; color: #94a3b8; font-size: 12px;">Optik Görseli Hazır</div>'}
@@ -6091,7 +6882,7 @@
           ${bothPartsHtml}
 
           <button type="button" id="btn-task-start-single-eval" class="c-btn-primary" style="width: 100%; padding: 13px 16px; font-size: 14.5px; font-weight: 900; justify-content: center; background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);">
-            ⚡ Değerlendirmeye Başla
+            ⚡ Optikleri Değerlendir
           </button>
 
           <div style="display: flex; gap: 8px;">
@@ -6102,9 +6893,29 @@
       `;
       overlay.style.display = 'flex';
       overlay.scrollTop = 0;
+      if (window.Companion) window.Companion.renderIcons();
 
       const evalBtn = document.getElementById('btn-task-start-single-eval');
       if (evalBtn) evalBtn.onclick = () => this.startSingleTaskEvaluation();
+
+      const delP1Btn = document.getElementById('btn-task-del-single-p1');
+      if (delP1Btn) {
+        delP1Btn.onclick = () => {
+          const useLive = !!(this.taskScanSession && this.taskScanSession.useLiveCamera);
+          this.startTaskScanSession(item.taskId, useLive);
+        };
+      }
+
+      const delP2Btn = document.getElementById('btn-task-del-single-p2');
+      if (delP2Btn) {
+        delP2Btn.onclick = () => {
+          if (!this.taskScanSession) return;
+          this.taskScanSession.part2Answers = {};
+          this.taskScanSession.part2ThumbUrl = null;
+          this.taskScanSession.pendingSingleItem = null;
+          this.launchTaskScanPart(2);
+        };
+      }
 
       const rescanBtn = document.getElementById('btn-task-rescan-single');
       if (rescanBtn) {
@@ -6530,6 +7341,11 @@
         c.height = bh;
         c.getContext('2d').drawImage(canvas, bounds.minX, bounds.minY, bw, bh, 0, 0, bw, bh);
         workCanvas = c;
+      } else if (typeof this.isolateA5FormCanvas === 'function') {
+        const isolated = this.isolateA5FormCanvas(canvas, 2);
+        if (isolated && isolated.canvas && isolated.canvas !== canvas) {
+          workCanvas = isolated.canvas;
+        }
       }
 
       const data = this.getData();
@@ -6616,6 +7432,9 @@
           }
           this.isProcessingFrame = false;
           this.scanCooldownUntil = Date.now() + 1200;
+          if (!isBatchScan && !sess.useLiveCamera) {
+            this.showTaskScanRetryOverlay('Öğrenci Kimliği Okunamadı', 'ArUco kimlik kodu algılanamadı. Formu düz tutup tekrar tarayın.', sess.currentPart || 1);
+          }
           return null;
         }
 
@@ -6633,6 +7452,9 @@
           }
           this.isProcessingFrame = false;
           this.scanCooldownUntil = Date.now() + 1500;
+          if (!isBatchScan && !sess.useLiveCamera) {
+            this.showTaskScanRetryOverlay('Test Görevi Bulunamadı', `${detectedStudent.name} ${detectedStudent.surname} adına tanımlı test görevi yok.`, 1);
+          }
           return null;
         }
 
@@ -6647,6 +7469,9 @@
         if (workCanvas !== canvas) { workCanvas.width = 0; workCanvas.height = 0; }
         if (!isBatchScan && window.Companion) window.Companion.showToast('⚠️ Görev cevap anahtarı şablonu bulunamadı.');
         this.isProcessingFrame = false;
+        if (!isBatchScan && !sess.useLiveCamera) {
+          this.showTaskScanRetryOverlay('Cevap Anahtarı Eksik', 'Görev cevap anahtarı şablonu bulunamadı.', 1);
+        }
         return null;
       }
 
@@ -6691,6 +7516,9 @@
         }
         this.isProcessingFrame = false;
         this.scanCooldownUntil = Date.now() + 1200;
+        if (!isBatchScan && !sess.useLiveCamera) {
+          this.showTaskScanRetryOverlay(`${currentPart}. Bölüm Algılanamadı`, 'Optik form köşe referansları net algılanamadı. Lütfen tekrar tarayın.', currentPart);
+        }
         return null;
       }
 
@@ -6702,6 +7530,9 @@
         }
         this.isProcessingFrame = false;
         this.scanCooldownUntil = Date.now() + 1800;
+        if (!isBatchScan && !sess.useLiveCamera) {
+          this.showTaskScanRetryOverlay('Farklı Öğrenci Formu', `Bu form ${card.matched.name} ${card.matched.surname} adına ait. Beklenen: ${detectedStudent.name}`, currentPart);
+        }
         return null;
       }
 
