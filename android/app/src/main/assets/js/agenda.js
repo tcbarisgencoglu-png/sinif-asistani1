@@ -46,6 +46,29 @@
     return `${y}-${m}-${day}`;
   }
 
+  function normalizeIsoDateStr(rawDate) {
+    if (!rawDate) return '';
+    if (rawDate instanceof Date) {
+      return isNaN(rawDate.getTime()) ? '' : toLocalISO(rawDate);
+    }
+    const s = String(rawDate).trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      if (s.includes('T')) {
+        const d = new Date(s);
+        if (!isNaN(d.getTime())) return toLocalISO(d);
+      }
+      return s.slice(0, 10);
+    }
+    const dmy = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    const parsed = new Date(s);
+    return isNaN(parsed.getTime()) ? '' : toLocalISO(parsed);
+  }
+
   function formatDateLongTR(d) {
     return `${d.getDate()} ${MONTH_NAMES_TR[d.getMonth()]} ${d.getFullYear()} ${DAY_NAMES_TR[d.getDay()]}`;
   }
@@ -600,12 +623,16 @@
     let pendingHwCount = 0;
     let latestPendingHwTitle = '';
     homeworks.forEach(hw => {
-      if (!hw.date) return;
-      const hwDate = new Date(hw.date + 'T00:00:00');
+      const hwDateIso = normalizeIsoDateStr(hw && (hw.dueDate || hw.date));
+      if (!hwDateIso) return;
+      const hwDate = new Date(hwDateIso + 'T00:00:00');
       if (isNaN(hwDate.getTime())) return;
       const age = Math.floor((today - hwDate) / 86400000);
       if (age >= 0 && age <= 14) {
-        const checkedCount = students.filter(s => hw.status && hw.status[s.id] !== undefined).length;
+        const checkedCount = students.filter(s => {
+          const stVal = hw.status ? (hw.status[s.id] ?? hw.status[String(s.id)]) : undefined;
+          return stVal !== undefined && stVal !== '' && stVal !== 'none';
+        }).length;
         if (students.length > 0 && checkedCount < students.length) {
           pendingHwCount++;
           if (!latestPendingHwTitle) latestPendingHwTitle = hw.title || hw.lesson || 'Ödev';
@@ -791,6 +818,7 @@
   // --- 4. BAŞARI TABLOSU ---
   function isInPeriod(dateStr, weekId) {
     if (lbPeriod === 'all') return true;
+    const isoDate = normalizeIsoDateStr(dateStr);
     const now = new Date();
     if (lbPeriod === 'week') {
       const curWeek = typeof window.getISOWeek === 'function' ? window.getISOWeek(now) : '';
@@ -799,15 +827,28 @@
         const normW = typeof window.normalizeWeekId === 'function' ? window.normalizeWeekId(weekId) : weekId;
         return normW === normCur;
       }
-      if (!dateStr) return false;
-      const w = typeof window.getISOWeek === 'function' ? window.getISOWeek(dateStr) : '';
+      if (!isoDate) return false;
+      const w = typeof window.getISOWeek === 'function' ? window.getISOWeek(isoDate) : '';
       const normW = typeof window.normalizeWeekId === 'function' ? window.normalizeWeekId(w) : w;
       return normW === normCur;
     }
     if (lbPeriod === 'month') {
-      if (!dateStr) return false;
       const yyyyMM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      return String(dateStr).startsWith(yyyyMM);
+      if (isoDate) {
+        return isoDate.startsWith(yyyyMM);
+      }
+      if (weekId) {
+        const normW = typeof window.normalizeWeekId === 'function' ? window.normalizeWeekId(weekId) : String(weekId);
+        const m = String(normW).match(/^(\d{4})-W(\d{1,2})$/i);
+        if (m && typeof window.getDayInWeek === 'function') {
+          const yr = parseInt(m[1], 10);
+          const wk = parseInt(m[2], 10);
+          const monIso = toLocalISO(window.getDayInWeek(yr, wk, 1));
+          const sunIso = toLocalISO(window.getDayInWeek(yr, wk, 7));
+          return monIso.startsWith(yyyyMM) || sunIso.startsWith(yyyyMM);
+        }
+      }
+      return false;
     }
     return true;
   }
@@ -857,14 +898,14 @@
         };
       }).filter(x => x.score > 0);
     } else if (lbCategory === 'homework') {
-      const hws = (Array.isArray(state.homeworks) ? state.homeworks : []).filter(h => isInPeriod(h.date, h.weekId));
+      const hws = (Array.isArray(state.homeworks) ? state.homeworks : []).filter(h => h && isInPeriod(h.dueDate || h.date || h.createdAt, h.weekId));
       ranked = students.map(st => {
         let done = 0;
         let total = 0;
         hws.forEach(h => {
-          const s = h.status ? h.status[st.id] : undefined;
-          if (s === 'excused') return;
-          if (s !== undefined) total++;
+          const s = h.status ? (h.status[st.id] ?? h.status[String(st.id)]) : undefined;
+          if (!s || s === 'none' || s === 'excused') return;
+          total++;
           if (s === 'completed') done++;
         });
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -876,13 +917,15 @@
         };
       }).filter(x => x.score > 0);
     } else if (lbCategory === 'exam') {
-      const exams = (Array.isArray(state.weeklyEvaluations) ? state.weeklyEvaluations : []).filter(e => isInPeriod(e.date, e.weekId));
+      const exams = (Array.isArray(state.weeklyEvaluations) ? state.weeklyEvaluations : []).filter(e => e && isInPeriod(e.date || e.createdAt, e.weekId));
       ranked = students.map(st => {
         let sum = 0;
         let cnt = 0;
         exams.forEach(e => {
-          if (e.examScores && e.examScores[st.id] !== undefined) {
-            const v = parseFloat(e.examScores[st.id]);
+          const rawScore = (e.examScores && (e.examScores[st.id] ?? e.examScores[String(st.id)]))
+            ?? (e.studentResults && ((e.studentResults[st.id] && e.studentResults[st.id].score) ?? (e.studentResults[String(st.id)] && e.studentResults[String(st.id)].score)));
+          if (rawScore !== undefined && rawScore !== null && rawScore !== '') {
+            const v = parseFloat(rawScore);
             if (!isNaN(v)) { sum += v; cnt++; }
           }
         });

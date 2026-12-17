@@ -146,6 +146,19 @@
   -webkit-font-smoothing: antialiased;
 }
 
+html {
+  background-color: var(--bg-primary);
+}
+
+html.app-booting,
+html.app-booting body,
+html.app-booting .sidebar,
+html.app-booting .main-content,
+html.app-booting .sidebar-collapse-toggle-btn,
+html.app-booting .sidebar-collapse-toggle-btn i {
+  transition: none !important;
+}
+
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);

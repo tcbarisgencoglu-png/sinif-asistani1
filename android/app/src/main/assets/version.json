@@ -1,12 +1,13 @@
 {
-  "version": "1.0.151",
-  "releaseDate": "2026-12-16",
+  "version": "1.0.152",
+  "releaseDate": "2026-12-17",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.151 Yayında!",
-  "description": "Beyaz Zeminli Taramalarda Kayıpsız A5 Optik Ön-Kırpma ve Görev Testi Tarama/Tekrar Deneme İyileştirmeleri",
+  "title": "Sınıf Asistanı v1.0.152 Yayında!",
+  "description": "El Terminali Sınıf Katkı/Tedarik Aracı ve 4 Küçük Kart, Masaüstü Anında Tema/Sol Menü Açılışı ve Ödev Şampiyonu Düzeltmesi",
   "features": [
-    "Beyaz Zeminli Taramalarda Otomatik A5 İzolasyonu: El terminalinden beyaz zemin veya test kitabı üzerinde A5 optik form taranırken baloncuk merkezleri bozulmadan A5 form bölgesi kayıpsız olarak ayıklanır; 90° dönük veya eğimli kağıtlar otomatik düzeltilir.",
-    "Görev Testi Tarama ve Tekrar Deneme Ekranları: Belge tarayıcı dönüşünde anlık işlem önizlemesi ve okunamayan A5 formlar için doğrudan tekrar tarama yönlendirmesi eklendi."
+    "El Terminali Sınıf Katkı & Tedarik Takibi: Ana ekranda 6 kartın altına 4 küçük kart satırı (1. kart Katkı & Tedarik, diğer 3 kart boş yuva) eklendi; akıllı tahtadaki takip kartları görüntülenip öğrenci bazlı bilgi girilebilir, yeni takip kartı oluşturulabilir ve iki yönlü canlı eşitlenir.",
+    "Masaüstü Anında Tema ve Sol Menü Başlatma: Uygulama ilk açıldığı karede kayıtlı tema tercihi ve sol menü açık/kapalı durumuyla gecikmesiz ve parlamasız başlar.",
+    "Başarı Tablosu Ödev Şampiyonu Düzeltmesi: Ödev kayıtlarının tarih alanı (dueDate) ve ay bazlı dönem eşlemesi düzeltilerek Ödev Şampiyonu verilerinin eksiksiz gelmesi sağlandı."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

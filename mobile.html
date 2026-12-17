@@ -11,7 +11,7 @@
   <link rel="shortcut icon" href="icons/icon-128.png" type="image/png">
 
   <!-- Hafif Mobil Tasarım Sistemi -->
-  <link rel="stylesheet" href="css/companion.css?v=1.0.151">
+  <link rel="stylesheet" href="css/companion.css?v=1.0.152">
 
   <!-- Çevrim Dışı İkon Kütüphanesi -->
   <script src="js/lucide.min.js"></script>
@@ -437,6 +437,19 @@
 
       </div>
 
+      <!-- Alt 4 Küçük Araç Kartı Satırı (Katkı & Tedarik + 3 Boş Yuva) -->
+      <div class="c-mini-grid-4col" id="companion-mini-tools-grid">
+        <div class="c-mini-tile-card" onclick="window.Companion.showView('contributions'); if (window.CompanionContributions) window.CompanionContributions.init();" title="Sınıf Katkı ve Tedarik Takibi">
+          <div class="c-mini-tile-icon-wrap" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.12)); color: #10b981;">
+            <i data-lucide="package-check" style="width: 20px; height: 20px;"></i>
+          </div>
+          <div class="c-mini-tile-title">Katkı &amp; Tedarik</div>
+        </div>
+        <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
+        <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
+        <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
+      </div>
+
       <!-- Ana Sayfa Alt Bilgi Kutusu (Sınıf Etiketi, Öğretmen Adı Soyadı ve Sürüm Rozeti) -->
       <div class="c-dashboard-info-box" id="dashboard-info-box">
         <div class="c-dash-info-meta">
@@ -447,7 +460,7 @@
           <div class="c-dash-info-teacher" id="appbar-teacher-name">Öğretmen</div>
         </div>
         <div class="c-dash-info-right">
-          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.151</span>
+          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.152</span>
         </div>
       </div>
     </section>
@@ -939,6 +952,36 @@
           <!-- companion-schedule.js dinamik basacak -->
         </div>
       </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         EKRAN: SINIF KATKI & TEDARİK TAKİBİ
+         ----------------------------------------------------------------------- -->
+    <section class="c-view" id="view-contributions" style="display: none;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <button type="button" class="c-icon-btn" onclick="if (window.CompanionContributions) window.CompanionContributions.handleBackButton();">
+            <i data-lucide="arrow-left" style="width: 20px; height: 20px;"></i>
+          </button>
+          <div style="overflow: hidden;">
+            <h2 id="contrib-view-title" style="font-size: 18px; font-weight: 800; color: #ffffff; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Katkı &amp; Tedarik</h2>
+            <span id="contrib-view-subtitle" style="font-size: 11px; color: #93c5fd;">Sınıf Takip Kartları</span>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <button type="button" class="c-icon-btn" title="Masaüstünden Eşitle" onclick="window.Companion.handleRefreshButton()">
+            <i data-lucide="rotate-cw" style="width: 17px; height: 17px;"></i>
+          </button>
+          <button type="button" id="btn-c-new-contrib" style="display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; font-size: 12px; font-weight: 800; border-radius: 10px; background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: 1px solid rgba(255,255,255,0.3); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35); cursor: pointer;" onclick="if (window.CompanionContributions) window.CompanionContributions.openModal();">
+            <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i>
+            <span>Yeni Takip</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="contrib-mobile-list-view"></div>
+      <div id="contrib-mobile-detail-view" style="display: none;"></div>
     </section>
 
   </main>
@@ -1991,7 +2034,7 @@
 
         <!-- Versiyon Bilgisi -->
         <div style="text-align: center; margin-top: 14px; font-size: 11px; color: #94a3b8; font-weight: 600;">
-          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.151</span>
+          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.152</span>
         </div>
 
       </div>
@@ -2811,20 +2854,84 @@
     </div>
   </div>
 
+  <!-- ==========================================================================
+       YENİ / DÜZENLE: SINIF KATKI & TEDARİK TAKİP KARTI MODALI
+       ========================================================================== -->
+  <div id="companion-contrib-modal" class="c-modal-overlay" style="display: none;" onclick="if(event.target === this && window.CompanionContributions) window.CompanionContributions.closeModal();">
+    <div class="c-score-sheet" style="max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="c-sheet-grabber"></div>
+      <div class="c-score-sheet-header" style="margin-bottom: 10px; padding-bottom: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div style="width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, rgba(16,185,129,0.2), rgba(5,150,105,0.12)); color: #10b981; display: flex; align-items: center; justify-content: center;">
+            <i data-lucide="package-check" style="width: 20px; height: 20px;"></i>
+          </div>
+          <div>
+            <h3 id="c-contrib-modal-title" style="font-size: 16px; font-weight: 800; margin: 0; line-height: 1.2;">Yeni Takip Kartı</h3>
+            <span style="font-size: 11px; color: #64748b; font-weight: 600;">Akıllı tahta ile otomatik eşitlenir</span>
+          </div>
+        </div>
+        <button type="button" class="c-score-modal-close" onclick="if (window.CompanionContributions) window.CompanionContributions.closeModal();">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+
+      <div style="padding: 4px 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+        <div>
+          <label for="c-contrib-title" class="c-label" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Takip Başlığı <span style="color: #ef4444;">*</span></label>
+          <input type="text" id="c-contrib-title" class="c-input" placeholder="Örn: A4 Fotokopi Kağıdı veya Gezi Ücreti" style="height: 40px; font-size: 13.5px;" />
+        </div>
+
+        <div>
+          <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px;">Takip Türü</div>
+          <div class="c-contrib-type-toggle">
+            <button type="button" id="c-contrib-type-btn-material" class="c-contrib-type-btn active" onclick="if (window.CompanionContributions) window.CompanionContributions.selectModalType('material')">📦 Malzeme / Tedarik</button>
+            <button type="button" id="c-contrib-type-btn-money" class="c-contrib-type-btn" onclick="if (window.CompanionContributions) window.CompanionContributions.selectModalType('money')">💵 Ücret / Para</button>
+          </div>
+        </div>
+
+        <div id="c-contrib-material-group">
+          <label for="c-contrib-material-unit" class="c-label" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">İstenen Malzeme / Miktar</label>
+          <input type="text" id="c-contrib-material-unit" class="c-input" placeholder="Örn: 1 Top A4 Kağıdı" style="height: 40px; font-size: 13.5px;" />
+        </div>
+
+        <div id="c-contrib-money-group" style="display: none;">
+          <label for="c-contrib-target-amount" class="c-label" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Kişi Başı Hedef Tutar (₺)</label>
+          <input type="number" id="c-contrib-target-amount" class="c-input" min="0" step="1" placeholder="Örn: 250" inputmode="numeric" style="height: 40px; font-size: 13.5px;" />
+        </div>
+
+        <div>
+          <label for="c-contrib-due-date" class="c-label" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Son Tarih (İsteğe Bağlı)</label>
+          <input type="date" id="c-contrib-due-date" class="c-input" style="height: 40px; font-size: 13.5px;" />
+        </div>
+
+        <div>
+          <label for="c-contrib-description" class="c-label" style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Açıklama (İsteğe Bağlı)</label>
+          <textarea id="c-contrib-description" class="c-input" rows="2" placeholder="Not veya detay..." style="height: auto; min-height: 64px; padding: 9px 12px; font-size: 13px; resize: vertical;"></textarea>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 4px;">
+          <button type="button" class="c-btn c-btn-secondary" style="flex: 1; padding: 11px; font-size: 13px; font-weight: 700;" onclick="if (window.CompanionContributions) window.CompanionContributions.closeModal();">İptal</button>
+          <button type="button" class="c-btn c-btn-primary" style="flex: 1.5; padding: 11px; font-size: 13.5px; font-weight: 800; background: linear-gradient(135deg, #059669, #10b981);" onclick="if (window.CompanionContributions) window.CompanionContributions.saveCampaign();">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- QR, Bulut & OMR Analiz Motorları -->
-  <script src="js/supabase-config.js?v=1.0.151"></script>
-  <script src="js/cloud-sync.js?v=1.0.151"></script>
+  <script src="js/supabase-config.js?v=1.0.152"></script>
+  <script src="js/cloud-sync.js?v=1.0.152"></script>
   <script src="js/qrcode.min.js"></script>
   <script src="js/jsqr.js"></script>
-  <script src="js/omr-engine.js?v=1.0.151"></script>
-  <script src="js/companion-omr.js?v=1.0.151"></script>
-  <script src="js/companion-behavior.js?v=1.0.151"></script>
-  <script src="js/companion-homework.js?v=1.0.151"></script>
-  <script src="js/companion-books.js?v=1.0.151"></script>
-  <script src="js/companion-schedule.js?v=1.0.151"></script>
-  <script src="js/companion-reports.js?v=1.0.151"></script>
+  <script src="js/omr-engine.js?v=1.0.152"></script>
+  <script src="js/companion-omr.js?v=1.0.152"></script>
+  <script src="js/companion-behavior.js?v=1.0.152"></script>
+  <script src="js/companion-homework.js?v=1.0.152"></script>
+  <script src="js/companion-books.js?v=1.0.152"></script>
+  <script src="js/companion-schedule.js?v=1.0.152"></script>
+  <script src="js/companion-reports.js?v=1.0.152"></script>
+  <script src="js/companion-contributions.js?v=1.0.152"></script>
 
   <!-- Çekirdek Kontrolcü -->
-  <script src="js/companion.js?v=1.0.151"></script>
+  <script src="js/companion.js?v=1.0.152"></script>
 </body>
 </html>

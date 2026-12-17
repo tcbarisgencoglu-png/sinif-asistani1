@@ -161,6 +161,8 @@
         window.CompanionBooks.init();
       } else if (this.currentView === 'reports' && window.CompanionReports) {
         window.CompanionReports.init();
+      } else if (this.currentView === 'contributions' && window.CompanionContributions) {
+        window.CompanionContributions.init();
       }
     },
 
@@ -675,6 +677,11 @@
         window.CompanionReports.init();
       }
 
+      // Sınıf Katkı & Tedarik Takibi açıldığında verileri başlat ve render et
+      if (viewId === 'contributions' && window.CompanionContributions) {
+        window.CompanionContributions.init();
+      }
+
       // Eşitleme veya Ayarlar açıldığında bulut göstergelerini tazele
       if ((viewId === 'setup' || viewId === 'sync') && window.CloudSync) {
         window.CloudSync.updateSyncUI();
@@ -1017,6 +1024,9 @@
         if (window.CompanionSchedule) {
           window.CompanionSchedule.init();
         }
+        if (window.CompanionContributions) {
+          window.CompanionContributions.init();
+        }
       } else {
         const errorMsg = res.error || 'Masaüstünden veri bulunamadı. Lütfen masaüstünden "Terminale Gönder" butonuna basın.';
         this.showToast(errorMsg);
@@ -1063,6 +1073,7 @@
             }
             if (window.CompanionHomework) window.CompanionHomework.init();
             if (window.CompanionBooks) window.CompanionBooks.init();
+            if (window.CompanionContributions) window.CompanionContributions.init();
             return;
           } else if (res && res.error) {
             this.showToast(res.error);
@@ -1490,6 +1501,16 @@
       return true;
     }
 
+    const contribModal = document.getElementById('companion-contrib-modal');
+    if (contribModal && contribModal.style.display !== 'none') {
+      if (window.CompanionContributions && typeof window.CompanionContributions.closeModal === 'function') {
+        window.CompanionContributions.closeModal();
+      } else {
+        contribModal.style.display = 'none';
+      }
+      return true;
+    }
+
     const studentPickerModal = document.getElementById('omr-student-picker-modal');
     if (studentPickerModal && studentPickerModal.style.display !== 'none') {
       if (window.CompanionOmr && typeof window.CompanionOmr.closeStudentPickerModal === 'function') {
@@ -1562,6 +1583,12 @@
     // 7. OMR Sınav Detay Ekranındaysa Sınav Listesine Dön
     if (window.CompanionOmr && window.CompanionOmr.viewState === 'detail') {
       window.CompanionOmr.backToExamsList();
+      return true;
+    }
+
+    // 7b. Katkı & Tedarik Detay Ekranındaysa Kart Listesine Dön
+    if (window.Companion && window.Companion.currentView === 'contributions' && window.CompanionContributions && window.CompanionContributions.activeCampaignId) {
+      window.CompanionContributions.backToList();
       return true;
     }
 

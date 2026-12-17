@@ -2065,6 +2065,18 @@
       });
     },
 
+    // 2f-3. Sınıf Katkı & Tedarik Takibi Canlı Eşitleme (İki Yönlü)
+    async pushLiveContributionSync(action, extra = {}) {
+      if (!this.syncCode || !action) return;
+      return this.pushLiveEvent('contribution_sync', {
+        type: 'contribution_sync',
+        action: String(action),
+        ...extra,
+        source: window.stateManager ? 'desktop' : 'terminal',
+        timestamp: new Date().toISOString()
+      });
+    },
+
     // 2g. Akıllı Tahta Uzaktan Kilit / Kilit Aç Gönder (El Terminalinden)
     async pushLiveDesktopLock(action, pin) {
       if (!this.syncCode) return;
@@ -2145,7 +2157,8 @@
         'book_transaction',
         'book_added',
         'task_test_results',
-        'task_test_reset'
+        'task_test_reset',
+        'contribution_sync'
       ]);
       const pType = eventPayload.type || eventType;
       if (!PERSISTENT_TYPES.has(pType)) return;
@@ -3692,6 +3705,107 @@
           }
         }
       }
+
+      // 3e. EL TERMİNALİNDEN SINIF KATKI & TEDARİK TAKİBİ GÜNCELLEMELERİ
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'contribution_sync' && window.stateManager) {
+        const sm = window.stateManager;
+        if (!Array.isArray(sm.state.contributions)) sm.state.contributions = [];
+        const allStudents = sm.state.students || [];
+        let changed = false;
+        let toastMsg = '';
+
+        const ensureCampaign = (cid, meta) => {
+          let item = sm.state.contributions.find(c => c && String(c.id) === String(cid));
+          if (!item && meta && meta.id) {
+            item = {
+              id: String(meta.id),
+              title: meta.title || 'Yeni Takip',
+              type: meta.type || 'material',
+              targetAmount: Number(meta.targetAmount) || 0,
+              materialUnit: meta.materialUnit || '1 Adet',
+              dueDate: meta.dueDate || '',
+              description: meta.description || '',
+              createdAt: meta.createdAt || new Date().toISOString(),
+              records: {}
+            };
+            sm.state.contributions.push(item);
+          }
+          return item;
+        };
+
+        if (payload.action === 'upsert_campaign' && payload.campaign && payload.campaign.id) {
+          const inc = payload.campaign;
+          const existing = sm.state.contributions.find(c => c && String(c.id) === String(inc.id));
+          if (existing) {
+            existing.title = inc.title !== undefined ? inc.title : existing.title;
+            existing.type = inc.type !== undefined ? inc.type : existing.type;
+            existing.targetAmount = inc.targetAmount !== undefined ? (Number(inc.targetAmount) || 0) : existing.targetAmount;
+            existing.materialUnit = inc.materialUnit !== undefined ? inc.materialUnit : existing.materialUnit;
+            existing.dueDate = inc.dueDate !== undefined ? inc.dueDate : existing.dueDate;
+            existing.description = inc.description !== undefined ? inc.description : existing.description;
+            existing.records = { ...(existing.records || {}), ...(inc.records || {}) };
+            toastMsg = `📱 El Terminalinden: "${existing.title}" takip kartı güncellendi.`;
+          } else {
+            sm.state.contributions.push({
+              id: String(inc.id),
+              title: inc.title || 'Yeni Takip',
+              type: inc.type || 'material',
+              targetAmount: Number(inc.targetAmount) || 0,
+              materialUnit: inc.materialUnit || '1 Adet',
+              dueDate: inc.dueDate || '',
+              description: inc.description || '',
+              createdAt: inc.createdAt || new Date().toISOString(),
+              records: { ...(inc.records || {}) }
+            });
+            toastMsg = `📱 El Terminalinden yeni takip kartı eklendi: "${inc.title || 'Yeni Takip'}"`;
+          }
+          sm.saveState('El Terminalinden Katkı/Tedarik Eşitlendi');
+          changed = true;
+        } else if (payload.action === 'update_student' && payload.contribId && payload.record) {
+          const item = ensureCampaign(payload.contribId, payload.campaignMeta);
+          const matchedStu = this.resolveDesktopStudent(payload.studentId, payload.studentName, payload.studentNo, allStudents);
+          if (item && matchedStu && typeof sm.updateContributionStudentStatus === 'function') {
+            sm.updateContributionStudentStatus(item.id, matchedStu.id, payload.record);
+            changed = true;
+            toastMsg = `📱 El Terminalinden: ${matchedStu.name} ${matchedStu.surname || ''} (${item.title}) güncellendi.`;
+          }
+        } else if (payload.action === 'batch_status' && payload.contribId) {
+          const item = ensureCampaign(payload.contribId, payload.campaignMeta);
+          if (item && typeof sm.batchUpdateContributionStatus === 'function') {
+            const rawList = Array.isArray(payload.students) && payload.students.length > 0
+              ? payload.students
+              : (Array.isArray(payload.studentIds) ? payload.studentIds.map(id => ({ studentId: id })) : []);
+            const resolvedIds = [];
+            rawList.forEach(entry => {
+              const m = this.resolveDesktopStudent(entry.studentId, entry.studentName, entry.studentNo, allStudents);
+              if (m) resolvedIds.push(m.id);
+            });
+            if (resolvedIds.length > 0) {
+              sm.batchUpdateContributionStatus(item.id, resolvedIds, payload.status || 'completed', Number(payload.paidAmount) || 0);
+              changed = true;
+              toastMsg = `📱 El Terminalinden: "${item.title}" toplu güncellendi (${resolvedIds.length} öğrenci).`;
+            }
+          }
+        } else if (payload.action === 'delete_campaign' && payload.contribId) {
+          const exists = sm.state.contributions.some(c => c && String(c.id) === String(payload.contribId));
+          if (exists && typeof sm.deleteContribution === 'function') {
+            sm.deleteContribution(payload.contribId);
+            changed = true;
+            toastMsg = '📱 El Terminalinden bir takip kartı silindi.';
+          }
+        }
+
+        if (changed) {
+          document.dispatchEvent(new CustomEvent('stateChanged'));
+          this.scheduleDebouncedMasterPush();
+          if (!opts.silentToast) {
+            this.playDesktopLiveChime();
+            if (window.showToast && toastMsg) {
+              window.showToast(toastMsg, 'success', 3500);
+            }
+          }
+        }
+      }
     },
 
     // Mobil El Terminali Canlı Olay İşleyicisi
@@ -3763,6 +3877,13 @@
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'task_test_reset' && Array.isArray(payload.tasks)) {
         if (window.CompanionOmr && typeof window.CompanionOmr.handleRemoteTaskTestReset === 'function') {
           window.CompanionOmr.handleRemoteTaskTestReset(payload.tasks);
+        }
+      }
+
+      // 6. CANLI SINIF KATKI & TEDARİK GÜNCELLEMESİ (Masaüstünden -> Terminale)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'contribution_sync') {
+        if (window.CompanionContributions && typeof window.CompanionContributions.handleRemoteContributionSync === 'function') {
+          window.CompanionContributions.handleRemoteContributionSync(payload);
         }
       }
     },

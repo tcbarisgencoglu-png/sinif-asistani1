@@ -2097,6 +2097,12 @@ window.syncPortableDataToFlash = syncPortableDataToFlash;
 
 // Uygulama Başlatma
 async function initApp() {
+  // 0. İlk karede gecikme/parlama olmaması için kayıtlı tema ve sol menü durumunu anında uygula
+  initTheme();
+  const initialCollapsed = localStorage.getItem('sidebar-collapsed') === 'true';
+  document.documentElement.classList.toggle('sidebar-collapsed', initialCollapsed);
+  document.body.classList.toggle('sidebar-collapsed', initialCollapsed);
+
   // 0. Taşınabilir USB Ortamı Kontrolü ve Otomatik Yükleme
   await syncPortableDataOnStartup();
 
@@ -2400,15 +2406,25 @@ async function initApp() {
 
   // Yan Menü Daraltma (Sidebar Collapse) Yönetimi
   const isCollapsed = localStorage.getItem('sidebar-collapsed') === 'true';
-  if (isCollapsed) {
-    document.body.classList.add('sidebar-collapsed');
+  document.documentElement.classList.toggle('sidebar-collapsed', isCollapsed);
+  document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        document.documentElement.classList.remove('app-booting');
+      });
+    });
+  } else {
+    document.documentElement.classList.remove('app-booting');
   }
 
   const btnToggleSidebarCollapse = document.getElementById('btn-toggle-sidebar-collapse');
   if (btnToggleSidebarCollapse) {
     btnToggleSidebarCollapse.addEventListener('click', () => {
-      document.body.classList.toggle('sidebar-collapsed');
-      localStorage.setItem('sidebar-collapsed', document.body.classList.contains('sidebar-collapsed'));
+      const collapsed = document.body.classList.toggle('sidebar-collapsed');
+      document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
+      localStorage.setItem('sidebar-collapsed', collapsed);
     });
   }
 
@@ -2425,9 +2441,11 @@ async function initApp() {
     
     if (e.key === 'ArrowLeft') {
       document.body.classList.add('sidebar-collapsed');
+      document.documentElement.classList.add('sidebar-collapsed');
       localStorage.setItem('sidebar-collapsed', 'true');
     } else if (e.key === 'ArrowRight') {
       document.body.classList.remove('sidebar-collapsed');
+      document.documentElement.classList.remove('sidebar-collapsed');
       localStorage.setItem('sidebar-collapsed', 'false');
     }
   });
@@ -2684,7 +2702,7 @@ async function initApp() {
 }
 
 // Mevcut uygulama sürümü (her güncellemede değişir)
-const APP_VERSION = '1.0.151';
+const APP_VERSION = '1.0.152';
 
 // GitHub & Tauri Auto-Updater kontrolü
 async function checkForUpdates() {
@@ -3097,11 +3115,15 @@ function switchTab(tabId, animate = true) {
 // Tema Yönetimi
 function initTheme() {
   const savedTheme = localStorage.getItem('theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  document.documentElement.style.backgroundColor = '';
   document.body.setAttribute('data-theme', savedTheme);
   updateThemeUI(savedTheme);
 }
 
 function setTheme(newTheme) {
+  document.documentElement.setAttribute('data-theme', newTheme);
+  document.documentElement.style.backgroundColor = '';
   document.body.setAttribute('data-theme', newTheme);
   localStorage.setItem('theme', newTheme);
   updateThemeUI(newTheme);
