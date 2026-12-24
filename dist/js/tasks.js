@@ -64,10 +64,20 @@
   const btnCloseTaskReport = document.getElementById('btn-close-task-report');
   const btnCloseTaskReportX = document.getElementById('btn-close-task-report-x');
   const btnPrintSingleTaskReport = document.getElementById('btn-print-single-task-report');
-  const btnPrintBulkTaskReports = document.getElementById('btn-print-bulk-task-reports');
+
+  // Task Test Group Preview Modal
+  const modalTaskGroupPreview = document.getElementById('modal-task-group-preview');
+  const taskGroupPreviewTitle = document.getElementById('task-group-preview-title');
+  const taskGroupPreviewBody = document.getElementById('task-group-preview-body');
+  const taskGroupPreviewNote = document.getElementById('task-group-preview-note');
+  const btnCloseTaskGroupPreview = document.getElementById('btn-close-task-group-preview');
+  const btnCloseTaskGroupPreviewX = document.getElementById('btn-close-task-group-preview-x');
+  const btnPrintTaskGroupPreview = document.getElementById('btn-print-task-group-preview');
 
   let toastCallback = null;
   let activeTasksTab = 'active'; // 'active', 'completed', 'passive'
+  const expandedTestGroupDates = new Set();
+  let activePreviewGroupTasks = [];
 
   // Assign Modal Internal State
   let currentAssignTaskType = 'project'; // 'project' | 'test'
@@ -102,6 +112,51 @@
       return `${parts[2]}.${parts[1]}.${parts[0]}`;
     }
     return dateStr;
+  }
+
+  function getTaskAssignedDate(task, tpl) {
+    const raw = (task && (task.assignedDate || task.createdAt)) || (tpl && tpl.createdAt) || (task && task.dueDate) || '';
+    if (!raw) return 'tarihsiz';
+    const rawStr = String(raw);
+    if (rawStr.includes('T')) {
+      const d = new Date(rawStr);
+      if (!isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+    }
+    return rawStr.slice(0, 10);
+  }
+
+  function getDateBadgePartsTR(dateKey) {
+    if (!dateKey || dateKey === 'tarihsiz') {
+      return { day: '--', monthYear: 'TARİHSİZ', full: 'Tarih Belirtilmemiş' };
+    }
+    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    const parts = String(dateKey).split('-');
+    if (parts.length === 3) {
+      const mIdx = parseInt(parts[1], 10) - 1;
+      const monthName = months[mIdx] || parts[1];
+      return {
+        day: parts[2],
+        monthYear: `${monthName} ${parts[0]}`,
+        full: `${parts[2]}.${parts[1]}.${parts[0]}`
+      };
+    }
+    return { day: dateKey, monthYear: '', full: dateKey };
+  }
+
+  function getTaskTestNetScore(task) {
+    if (!task || !task.testResult) return null;
+    const correct = parseFloat(task.testResult.correct) || 0;
+    const wrong = parseFloat(task.testResult.wrong) || 0;
+    const penaltyRate = parseFloat(task.testResult.penaltyRate) || 0;
+    if (penaltyRate > 0) {
+      return Math.max(0, parseFloat((correct - (wrong / penaltyRate)).toFixed(2)));
+    }
+    return correct;
   }
 
   function notifyCloudMasterSync() {
@@ -578,7 +633,6 @@
           <div class="omr-subject-block slot-${sIdx}">
             <div class="omr-subject-header">
               <span class="omr-subject-name" title="${escapeHtml(subj.name)}">${escapeHtml(subj.name)}</span>
-              <span class="omr-subject-badge">${count} Soru</span>
             </div>
             <div class="omr-subject-rows">
               ${rowsHtml}
@@ -1170,13 +1224,6 @@
       taskReportModalTitle.textContent = `${student.name} ${student.surname} — Görev Testi Sınav Karnesi`;
     }
 
-    // Aynı şablonu tamamlayan diğer öğrenciler varsa toplu yazdırma butonunu göster
-    if (btnPrintBulkTaskReports) {
-      const siblingCompleted = (state.tasks || []).filter(t => t && t.taskType === 'test' && t.status === 'completed' && String(t.templateId) === String(task.templateId));
-      btnPrintBulkTaskReports.style.display = siblingCompleted.length > 1 ? 'inline-flex' : 'none';
-      btnPrintBulkTaskReports.innerHTML = `<i data-lucide="printer" style="width: 15px; height: 15px;"></i> Tüm Karneleri Yazdır (${siblingCompleted.length} Öğrenci)`;
-    }
-
     taskReportModalBody.innerHTML = `
       <!-- Üst Öğrenci & Puan Özet Kartı -->
       <div style="background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(16, 185, 129, 0.08)); border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
@@ -1558,15 +1605,25 @@
         if (t) printTaskTestReportCards([t]);
       });
     }
-    if (btnPrintBulkTaskReports) {
-      btnPrintBulkTaskReports.addEventListener('click', () => {
-        const state = stateManager.loadState();
-        const cur = (state.tasks || []).find(item => item && String(item.id) === String(activeReportTaskId));
-        if (!cur || !cur.templateId) return;
-        const siblings = (state.tasks || []).filter(item =>
-          item && item.taskType === 'test' && item.status === 'completed' && String(item.templateId) === String(cur.templateId)
-        );
-        printTaskTestReportCards(siblings);
+
+    const closeGroupPreviewModal = () => {
+      if (modalTaskGroupPreview) modalTaskGroupPreview.classList.remove('active');
+    };
+    if (btnCloseTaskGroupPreview) btnCloseTaskGroupPreview.addEventListener('click', closeGroupPreviewModal);
+    if (btnCloseTaskGroupPreviewX) btnCloseTaskGroupPreviewX.addEventListener('click', closeGroupPreviewModal);
+    if (modalTaskGroupPreview) {
+      modalTaskGroupPreview.addEventListener('click', (e) => {
+        if (e.target === modalTaskGroupPreview) closeGroupPreviewModal();
+      });
+    }
+    if (btnPrintTaskGroupPreview) {
+      btnPrintTaskGroupPreview.addEventListener('click', () => {
+        const completed = activePreviewGroupTasks.filter(t => t && t.testResult);
+        if (completed.length === 0) {
+          showToastMsg('Bu grupta henüz okunmuş öğrenci karnesi bulunmuyor.', 'warning');
+          return;
+        }
+        printTaskTestReportCards(completed);
       });
     }
 
@@ -1786,6 +1843,427 @@
   // ==========================================================================
   // 7. GÖREV KARTLARI LİSTESİ RENDER
   // ==========================================================================
+  function openTaskGroupPreviewModal(dateKey, groupTasks) {
+    if (!modalTaskGroupPreview || !taskGroupPreviewBody) return;
+    const state = stateManager.loadState();
+    const list = Array.isArray(groupTasks) ? groupTasks : [];
+    activePreviewGroupTasks = list;
+
+    const dateParts = getDateBadgePartsTR(dateKey);
+    const titleSet = new Set(list.map(t => (t && t.description) ? String(t.description).trim() : '').filter(Boolean));
+    const groupTitleText = titleSet.size === 1
+      ? Array.from(titleSet)[0]
+      : (titleSet.size > 1 ? `${titleSet.size} Farklı Test Görevi` : 'Test Görevi');
+
+    if (taskGroupPreviewTitle) {
+      taskGroupPreviewTitle.textContent = `${dateParts.full} — ${groupTitleText}`;
+    }
+
+    const rows = list.map(task => {
+      const student = (state.students || []).find(s => String(s.id) === String(task.studentId));
+      const tr = task.testResult || null;
+      const hasResult = Boolean(tr);
+      const correct = hasResult ? (parseInt(tr.correct, 10) || 0) : null;
+      const wrong = hasResult ? (parseInt(tr.wrong, 10) || 0) : null;
+      const blank = hasResult ? (parseInt(tr.blank, 10) || 0) : null;
+      const net = hasResult ? getTaskTestNetScore(task) : null;
+      const maxPts = task.initialPoints !== undefined ? task.initialPoints : (task.points || 0);
+      const points = hasResult || task.status === 'completed' ? (parseFloat(task.points) || 0) : null;
+
+      return {
+        task,
+        student,
+        studentName: student ? `${student.name || ''} ${student.surname || ''}`.trim() : 'Bilinmeyen Öğrenci',
+        studentNo: student ? (student.number || '-') : '-',
+        branch: student ? (student.branch || '') : '',
+        photo: student ? student.photo : null,
+        hasResult,
+        correct,
+        wrong,
+        blank,
+        net,
+        points,
+        maxPts
+      };
+    });
+
+    rows.sort((a, b) => {
+      const aDone = a.points !== null ? 1 : 0;
+      const bDone = b.points !== null ? 1 : 0;
+      if (aDone !== bDone) return bDone - aDone;
+      if (aDone && bDone) {
+        if (b.points !== a.points) return b.points - a.points;
+        if ((b.net || 0) !== (a.net || 0)) return (b.net || 0) - (a.net || 0);
+      }
+      return a.studentName.localeCompare(b.studentName, 'tr');
+    });
+
+    const scoredRows = rows.filter(r => r.hasResult);
+    const avgCorrect = scoredRows.length ? (scoredRows.reduce((s, r) => s + r.correct, 0) / scoredRows.length).toFixed(1) : '—';
+    const avgWrong = scoredRows.length ? (scoredRows.reduce((s, r) => s + r.wrong, 0) / scoredRows.length).toFixed(1) : '—';
+    const avgNet = scoredRows.length ? (scoredRows.reduce((s, r) => s + r.net, 0) / scoredRows.length).toFixed(1) : '—';
+    const ptsRows = rows.filter(r => r.points !== null);
+    const avgPoints = ptsRows.length ? (ptsRows.reduce((s, r) => s + r.points, 0) / ptsRows.length).toFixed(1) : '—';
+
+    const hasPenalty = scoredRows.some(r => r.task.testResult && parseFloat(r.task.testResult.penaltyRate) > 0);
+    if (taskGroupPreviewNote) {
+      taskGroupPreviewNote.textContent = hasPenalty
+        ? '💡 Net hesabı ilgili testin yanlış/doğru ceza oranına göre hesaplanmıştır.'
+        : '💡 Net hesabı: Yanlış doğruyu götürmez (Net = Doğru).';
+    }
+
+    if (btnPrintTaskGroupPreview) {
+      const printableCount = rows.filter(r => r.hasResult).length;
+      btnPrintTaskGroupPreview.disabled = printableCount === 0;
+      btnPrintTaskGroupPreview.style.opacity = printableCount === 0 ? '0.55' : '1';
+      btnPrintTaskGroupPreview.innerHTML = `<i data-lucide="printer" style="width: 15px; height: 15px;"></i> Tüm Karneleri Yazdır${printableCount > 0 ? ' (' + printableCount + ')' : ''}`;
+    }
+
+    taskGroupPreviewBody.innerHTML = `
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem; margin-bottom: 1rem;">
+        <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 700;">ÖĞRENCİ</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: var(--text-primary);">${rows.length}</div>
+        </div>
+        <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 700;">OKUNAN</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: var(--primary);">${scoredRows.length} / ${rows.length}</div>
+        </div>
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: #059669; font-weight: 700;">ORT. DOĞRU</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: #059669;">${avgCorrect}</div>
+        </div>
+        <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: #dc2626; font-weight: 700;">ORT. YANLIŞ</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: #dc2626;">${avgWrong}</div>
+        </div>
+        <div style="background: rgba(79, 70, 229, 0.08); border: 1px solid rgba(79, 70, 229, 0.25); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: var(--primary); font-weight: 700;">ORT. NET</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: var(--primary);">${avgNet}</div>
+        </div>
+        <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 0.55rem 0.7rem; text-align: center;">
+          <div style="font-size: 0.68rem; color: #047857; font-weight: 700;">ORT. PUAN</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: #059669;">${avgPoints}</div>
+        </div>
+      </div>
+
+      <div style="overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-primary);">
+        <table class="task-group-preview-table">
+          <thead>
+            <tr>
+              <th style="width: 42px;">#</th>
+              <th class="col-left">Öğrenci</th>
+              <th>Doğru</th>
+              <th>Yanlış</th>
+              <th>Boş</th>
+              <th>Net</th>
+              <th>Puan</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r, idx) => {
+              const initials = r.student
+                ? `${(r.student.name || '')[0] || ''}${(r.student.surname || '')[0] || ''}`
+                : '?';
+              const miniAvatar = r.photo
+                ? `<img src="${r.photo}" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0;">`
+                : `<div style="width: 30px; height: 30px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.72rem; flex-shrink: 0;">${escapeHtml(initials)}</div>`;
+              const netDisplay = r.net !== null ? (Number.isInteger(r.net) ? r.net : r.net.toFixed(2)) : '—';
+              const ptsDisplay = r.points !== null
+                ? `<strong style="color: #059669;">+${r.points}</strong> <small style="color: var(--text-muted);">/ ${r.maxPts}</small>`
+                : `<span style="font-size: 0.74rem; color: var(--text-muted);">Bekliyor</span>`;
+              const taskDescTag = titleSet.size > 1 && r.task.description
+                ? `<div style="font-size: 0.7rem; color: var(--text-muted);">${escapeHtml(r.task.description)}</div>`
+                : '';
+
+              return `
+                <tr class="${r.hasResult ? '' : 'pending-row'}">
+                  <td style="font-weight: 700; color: var(--text-muted);">${idx + 1}</td>
+                  <td class="col-left">
+                    <div style="display: flex; align-items: center; gap: 0.55rem;">
+                      ${miniAvatar}
+                      <div style="min-width: 0;">
+                        <div style="font-weight: 700; color: var(--text-primary);">${escapeHtml(r.studentName)}</div>
+                        <div style="font-size: 0.72rem; color: var(--text-muted);">No: ${escapeHtml(r.studentNo)}${r.branch ? ' • ' + escapeHtml(r.branch) : ''}</div>
+                        ${taskDescTag}
+                      </div>
+                    </div>
+                  </td>
+                  <td style="font-weight: 800; color: #059669;">${r.correct !== null ? r.correct : '—'}</td>
+                  <td style="font-weight: 800; color: #dc2626;">${r.wrong !== null ? r.wrong : '—'}</td>
+                  <td style="font-weight: 700; color: var(--text-muted);">${r.blank !== null ? r.blank : '—'}</td>
+                  <td style="font-weight: 800; color: var(--primary);">${netDisplay}</td>
+                  <td>${ptsDisplay}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    modalTaskGroupPreview.classList.add('active');
+    if (window.safeCreateIcons) window.safeCreateIcons();
+  }
+
+  function createStudentTaskCard(task, state, allTasks, todayStr) {
+    const student = (state.students || []).find(s => String(s.id) === String(task.studentId));
+    if (!student) return null;
+
+    const isTestTask = task.taskType === 'test';
+    const tpl = isTestTask ? stateManager.getTaskTestTemplate(task.templateId) : null;
+    const siblingTestTasks = (isTestTask && task.templateId)
+      ? allTasks.filter(item => item && item.taskType === 'test' && String(item.templateId) === String(task.templateId))
+      : [];
+
+    const initials = `${(student.name || '')[0] || ''}${(student.surname || '')[0] || ''}`;
+    const avatarHtml = student.photo
+      ? `<img src="${student.photo}" class="task-student-avatar" style="width: 45px; height: 45px; border-radius: 50%; object-fit: cover;">`
+      : `<div class="task-student-avatar" style="width: 45px; height: 45px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem;">${escapeHtml(initials)}</div>`;
+
+    const pointsSign = task.points >= 0 ? '+' : '';
+    const pointsColor = task.points >= 0 ? 'var(--success)' : 'var(--danger)';
+    const maxPtsLabel = (isTestTask && task.status === 'completed' && task.initialPoints !== undefined)
+      ? ` / ${task.initialPoints}`
+      : '';
+
+    const card = document.createElement('div');
+    card.className = `glass-card task-card ${task.status === 'completed' ? 'completed' : (task.dueDate < todayStr ? 'overdue' : 'active')}`;
+
+    let typeBadgeHtml = '';
+    if (isTestTask) {
+      const pocketCnt = tpl && Array.isArray(tpl.subjects) ? tpl.subjects.length : 1;
+      const qCnt = tpl ? tpl.totalQuestions : (task.testResult?.totalQuestions || 15);
+      const a5Badge = pocketCnt > 5 ? '2 A5 (Bölüm 1+2)' : '1 A5';
+      typeBadgeHtml = `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 0.55rem;">
+          <span style="font-size: 0.7rem; font-weight: 800; background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px;">
+            <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST • ${pocketCnt} Cep / ${qCnt} Soru • ${a5Badge}
+          </span>
+          ${tpl ? `<button type="button" class="btn btn-secondary btn-sm edit-test-tpl-btn" style="padding: 2px 7px; font-size: 0.7rem; height: auto;" title="Cevap Anahtarını ve Cepleri Düzenle">🔑 Anahtar</button>` : ''}
+        </div>
+      `;
+    } else {
+      typeBadgeHtml = `
+        <div style="margin-bottom: 0.5rem;">
+          <span style="font-size: 0.68rem; font-weight: 700; background: rgba(79, 70, 229, 0.1); color: var(--primary); padding: 2px 8px; border-radius: 999px;">
+            📋 PROJE GÖREVİ
+          </span>
+        </div>
+      `;
+    }
+
+    let testSummaryHtml = '';
+    if (isTestTask && task.status === 'completed' && task.testResult) {
+      const tr = task.testResult;
+      testSummaryHtml = `
+        <div style="margin-top: 0.65rem; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.45rem 0.65rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.76rem;">
+          <span><strong style="color:#059669;">✓ ${tr.correct}D</strong> • <strong style="color:#dc2626;">✗ ${tr.wrong}Y</strong> • <span style="color:var(--text-muted);">${tr.blank}B</span></span>
+          <span style="font-weight: 800; color: var(--primary);">%${tr.successPercent} Başarı</span>
+        </div>
+      `;
+    }
+
+    let footerHtml = '';
+    if (task.status === 'completed') {
+      footerHtml = `
+        <div class="task-card-footer" style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.75rem; flex-wrap: wrap; gap: 0.45rem;">
+          <span style="font-size: 0.74rem; color: var(--success); font-weight: 700; display: flex; align-items: center; gap: 0.25rem;">
+            <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ${formatDateTR(task.completedDate)}
+          </span>
+          <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+            ${isTestTask && task.testResult ? `
+              <button class="btn btn-primary btn-sm view-task-report-btn" style="padding: 0.32rem 0.6rem; font-size: 0.74rem; font-weight: 700; display: flex; align-items: center; gap: 4px;" title="Doğru/Yanlış Sınav Karnesini Aç">
+                <i data-lucide="file-check-2" style="width: 13px; height: 13px;"></i> Sınav Karnesi
+              </button>
+            ` : ''}
+            <button class="btn btn-danger btn-sm delete-task-btn" style="padding: 0.35rem; display: flex; align-items: center; justify-content: center;" title="Görevi Sil">
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+            </button>
+            <button class="btn btn-secondary btn-sm undo-task-btn" style="padding: 0.35rem 0.55rem; font-size: 0.73rem; display: flex; align-items: center; gap: 0.2rem;">
+              <i data-lucide="undo-2" style="width: 12px; height: 12px;"></i> Geri Al
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      const isOverdue = task.dueDate < todayStr;
+      const dateIcon = isOverdue ? 'alert-triangle' : 'calendar';
+      const dateLabel = isOverdue ? `Süresi Geçti: ${formatDateTR(task.dueDate)}` : `Son: ${formatDateTR(task.dueDate)}`;
+
+      footerHtml = `
+        <div class="task-card-footer" style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.75rem; flex-wrap: wrap; gap: 0.45rem;">
+          <span style="font-size: 0.74rem; display: flex; align-items: center; gap: 0.25rem; font-weight: 600; color: ${isOverdue ? 'var(--danger)' : 'var(--text-secondary)'};">
+            <i data-lucide="${dateIcon}" style="width: 14px; height: 14px;"></i> ${dateLabel}
+          </span>
+          <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+            ${isTestTask ? `
+              <button class="btn btn-secondary btn-sm print-task-optical-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; gap: 3px;" title="Bu öğrenci için A4 görev optik formu yazdır">
+                <i data-lucide="printer" style="width: 13px; height: 13px; color: #059669;"></i> Optik
+              </button>
+              ${siblingTestTasks.length > 1 ? `
+                <button class="btn btn-secondary btn-sm print-group-optical-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700;" title="Bu test görevinin atandığı tüm öğrenciler (${siblingTestTasks.length} kişi) için A4 optik formları toplu yazdır">
+                  🖨️ Toplu (${siblingTestTasks.length})
+                </button>
+              ` : ''}
+              <button class="btn btn-secondary btn-sm scan-single-task-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; gap: 3px;" title="Optik form fotoğrafını yükleyerek oku">
+                <i data-lucide="camera" style="width: 13px; height: 13px; color: var(--primary);"></i> Oku
+              </button>
+            ` : ''}
+            <button class="btn btn-danger btn-sm delete-task-btn" style="padding: 0.35rem; display: flex; align-items: center; justify-content: center;" title="Görevi Sil">
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+            </button>
+            <button class="btn btn-success btn-sm complete-task-btn" style="padding: 0.32rem 0.55rem; font-size: 0.73rem; display: flex; align-items: center; gap: 0.2rem;">
+              <i data-lucide="check" style="width: 13px; height: 13px;"></i> Teslim Al
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    card.innerHTML = `
+      <div class="task-card-header" style="display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.6rem;">
+        ${avatarHtml}
+        <div style="flex: 1; min-width: 0;">
+          <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(student.name)} ${escapeHtml(student.surname)}</h4>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">Okul No: ${escapeHtml(student.number || '-')}${student.branch ? ' • ' + escapeHtml(student.branch) : ''}</span>
+        </div>
+        <span class="task-badge-points" style="font-size: 0.8rem; font-weight: 800; background: ${task.points >= 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)'}; color: ${pointsColor}; padding: 0.2rem 0.55rem; border-radius: 6px; white-space: nowrap;">
+          ${pointsSign}${task.points}${maxPtsLabel} Puan
+        </span>
+      </div>
+      ${typeBadgeHtml}
+      <div class="task-card-body" style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4; font-style: italic;">
+        ${escapeHtml(task.description)}
+      </div>
+      ${testSummaryHtml}
+      ${footerHtml}
+    `;
+
+    const btnEditTpl = card.querySelector('.edit-test-tpl-btn');
+    if (btnEditTpl && task.templateId) {
+      btnEditTpl.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openEditTaskTemplateModal(task.templateId);
+      });
+    }
+
+    const btnPrintSingleOpt = card.querySelector('.print-task-optical-btn');
+    if (btnPrintSingleOpt) {
+      btnPrintSingleOpt.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        printTaskOpticalForms([task]);
+      });
+    }
+
+    const btnPrintGroupOpt = card.querySelector('.print-group-optical-btn');
+    if (btnPrintGroupOpt) {
+      btnPrintGroupOpt.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        printTaskOpticalForms(siblingTestTasks);
+      });
+    }
+
+    const btnScanSingle = card.querySelector('.scan-single-task-btn');
+    if (btnScanSingle && taskTestDesktopScanInput) {
+      btnScanSingle.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pendingScanTargetTaskId = task.id;
+        taskTestDesktopScanInput.value = '';
+        taskTestDesktopScanInput.click();
+      });
+    }
+
+    const btnViewReport = card.querySelector('.view-task-report-btn');
+    if (btnViewReport) {
+      btnViewReport.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openTaskTestReportModal(task.id);
+      });
+    }
+
+    const btnDelete = card.querySelector('.delete-task-btn');
+    if (btnDelete) {
+      btnDelete.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isConfirmed = window.confirmAsync
+          ? await window.confirmAsync('Bu görev kaydını silmek istediğinize emin misiniz?')
+          : confirm('Bu görev kaydını silmek istediğinize emin misiniz?');
+        if (isConfirmed) {
+          stateManager.deleteTaskAssignment(task.id);
+          showToastMsg('Görev silindi.', 'success');
+          renderTasksList();
+          document.dispatchEvent(new CustomEvent('stateChanged'));
+          notifyCloudMasterSync();
+        }
+      });
+    }
+
+    const btnComplete = card.querySelector('.complete-task-btn');
+    if (btnComplete) {
+      btnComplete.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (completeTaskId) completeTaskId.value = task.id;
+        if (completeTaskDate) completeTaskDate.value = window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10);
+
+        const defaultPts = task.points !== undefined ? task.points : 5;
+        if (completeTaskPoints) {
+          completeTaskPoints.dataset.originalPoints = defaultPts;
+          completeTaskPoints.value = defaultPts;
+        }
+        if (completeTaskStudentName) {
+          const branchText = student.branch ? ` [${student.branch}]` : '';
+          completeTaskStudentName.textContent = `${student.name} ${student.surname} (No: ${student.number})${branchText}`;
+        }
+        if (completeTaskDescText) {
+          completeTaskDescText.textContent = `"${task.description}"`;
+        }
+        updateCompleteTaskPointsBadge();
+
+        if (modalCompleteTask) modalCompleteTask.classList.add('active');
+        if (window.safeCreateIcons) window.safeCreateIcons();
+      });
+    }
+
+    const btnUndo = card.querySelector('.undo-task-btn');
+    if (btnUndo) {
+      btnUndo.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isConfirmed = window.confirmAsync
+          ? await window.confirmAsync('Bu görevin teslim edilme durumunu iptal etmek ve eklenen puanı silmek istediğinize emin misiniz?')
+          : confirm('Bu görevin teslim edilme durumunu iptal etmek ve eklenen puanı silmek istediğinize emin misiniz?');
+        if (isConfirmed) {
+          const success = stateManager.undoTaskAssignmentCompletion(task.id);
+          if (success) {
+            showToastMsg('Görev teslim işlemi iptal edildi ve puanlar geri alındı.', 'success');
+            renderTasksList();
+            document.dispatchEvent(new CustomEvent('stateChanged'));
+            if (task.taskType === 'test' && window.CloudSync && typeof window.CloudSync.pushLiveTaskTestReset === 'function') {
+              window.CloudSync.pushLiveTaskTestReset([{
+                taskId: task.id,
+                templateId: task.templateId || null,
+                studentId: task.studentId,
+                studentNo: student.number || '',
+                studentName: `${student.name || ''} ${student.surname || ''}`.trim()
+              }], 'desktop').catch(() => {});
+            }
+            notifyCloudMasterSync();
+          }
+        }
+      });
+    }
+
+    return card;
+  }
+
   function renderTasksList() {
     const state = stateManager.loadState();
     const query = searchTask ? searchTask.value.toLocaleLowerCase('tr-TR').trim() : '';
@@ -1854,198 +2332,161 @@
     if (tasksEmptyState) tasksEmptyState.style.display = 'none';
     tasksContainer.style.display = 'grid';
 
-    filteredList.forEach(task => {
-      const student = (state.students || []).find(s => String(s.id) === String(task.studentId));
-      if (!student) return;
+    const testTasks = filteredList.filter(t => t.taskType === 'test');
+    const projectTasks = filteredList.filter(t => t.taskType !== 'test');
 
-      const isTestTask = task.taskType === 'test';
-      const tpl = isTestTask ? stateManager.getTaskTestTemplate(task.templateId) : null;
-      const siblingTestTasks = (isTestTask && task.templateId)
-        ? allTasks.filter(item => item && item.taskType === 'test' && String(item.templateId) === String(task.templateId))
-        : [];
-
-      const initials = `${(student.name || '')[0] || ''}${(student.surname || '')[0] || ''}`;
-      const avatarHtml = student.photo
-        ? `<img src="${student.photo}" class="task-student-avatar" style="width: 45px; height: 45px; border-radius: 50%; object-fit: cover;">`
-        : `<div class="task-student-avatar" style="width: 45px; height: 45px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem;">${escapeHtml(initials)}</div>`;
-
-      const pointsSign = task.points >= 0 ? '+' : '';
-      const pointsColor = task.points >= 0 ? 'var(--success)' : 'var(--danger)';
-      const maxPtsLabel = (isTestTask && task.status === 'completed' && task.initialPoints !== undefined)
-        ? ` / ${task.initialPoints}`
-        : '';
-
-      const card = document.createElement('div');
-      card.className = `glass-card task-card ${task.status === 'completed' ? 'completed' : (task.dueDate < todayStr ? 'overdue' : 'active')}`;
-
-      let typeBadgeHtml = '';
-      if (isTestTask) {
-        const pocketCnt = tpl && Array.isArray(tpl.subjects) ? tpl.subjects.length : 1;
-        const qCnt = tpl ? tpl.totalQuestions : (task.testResult?.totalQuestions || 15);
-        const a5Badge = pocketCnt > 5 ? '2 A5 (Bölüm 1+2)' : '1 A5';
-        typeBadgeHtml = `
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 0.55rem;">
-            <span style="font-size: 0.7rem; font-weight: 800; background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px;">
-              <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST • ${pocketCnt} Cep / ${qCnt} Soru • ${a5Badge}
-            </span>
-            ${tpl ? `<button type="button" class="btn btn-secondary btn-sm edit-test-tpl-btn" style="padding: 2px 7px; font-size: 0.7rem; height: auto;" title="Cevap Anahtarını ve Cepleri Düzenle">🔑 Anahtar</button>` : ''}
-          </div>
-        `;
-      } else {
-        typeBadgeHtml = `
-          <div style="margin-bottom: 0.5rem;">
-            <span style="font-size: 0.68rem; font-weight: 700; background: rgba(79, 70, 229, 0.1); color: var(--primary); padding: 2px 8px; border-radius: 999px;">
-              📋 PROJE GÖREVİ
-            </span>
-          </div>
-        `;
+    // Test görevlerini verildiği tarihe göre grupla
+    const testGroupsMap = new Map();
+    testTasks.forEach(task => {
+      const tpl = stateManager.getTaskTestTemplate(task.templateId);
+      const assignedDate = getTaskAssignedDate(task, tpl);
+      if (!testGroupsMap.has(assignedDate)) {
+        testGroupsMap.set(assignedDate, []);
       }
+      testGroupsMap.get(assignedDate).push(task);
+    });
 
-      let testSummaryHtml = '';
-      if (isTestTask && task.status === 'completed' && task.testResult) {
-        const tr = task.testResult;
-        testSummaryHtml = `
-          <div style="margin-top: 0.65rem; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.45rem 0.65rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.76rem;">
-            <span><strong style="color:#059669;">✓ ${tr.correct}D</strong> • <strong style="color:#dc2626;">✗ ${tr.wrong}Y</strong> • <span style="color:var(--text-muted);">${tr.blank}B</span></span>
-            <span style="font-weight: 800; color: var(--primary);">%${tr.successPercent} Başarı</span>
-          </div>
-        `;
-      }
+    const sortedGroupDates = Array.from(testGroupsMap.keys()).sort((a, b) => {
+      if (a === 'tarihsiz') return 1;
+      if (b === 'tarihsiz') return -1;
+      return String(b).localeCompare(String(a));
+    });
 
-      let footerHtml = '';
-      if (task.status === 'completed') {
-        footerHtml = `
-          <div class="task-card-footer" style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.75rem; flex-wrap: wrap; gap: 0.45rem;">
-            <span style="font-size: 0.74rem; color: var(--success); font-weight: 700; display: flex; align-items: center; gap: 0.25rem;">
-              <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i> ${formatDateTR(task.completedDate)}
-            </span>
-            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-              ${isTestTask && task.testResult ? `
-                <button class="btn btn-primary btn-sm view-task-report-btn" style="padding: 0.32rem 0.6rem; font-size: 0.74rem; font-weight: 700; display: flex; align-items: center; gap: 4px;" title="Doğru/Yanlış Sınav Karnesini Aç">
-                  <i data-lucide="file-check-2" style="width: 13px; height: 13px;"></i> Sınav Karnesi
-                </button>
-              ` : ''}
-              <button class="btn btn-danger btn-sm delete-task-btn" style="padding: 0.35rem; display: flex; align-items: center; justify-content: center;" title="Görevi Sil">
-                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
-              </button>
-              <button class="btn btn-secondary btn-sm undo-task-btn" style="padding: 0.35rem 0.55rem; font-size: 0.73rem; display: flex; align-items: center; gap: 0.2rem;">
-                <i data-lucide="undo-2" style="width: 12px; height: 12px;"></i> Geri Al
-              </button>
+    sortedGroupDates.forEach(dateKey => {
+      const groupTasks = testGroupsMap.get(dateKey) || [];
+      const groupKey = `${activeTasksTab}_${dateKey}`;
+      const isExpanded = expandedTestGroupDates.has(groupKey);
+      const dateParts = getDateBadgePartsTR(dateKey);
+
+      const titleSet = new Set(groupTasks.map(t => String(t.description || '').trim()).filter(Boolean));
+      const groupTitle = titleSet.size === 1
+        ? Array.from(titleSet)[0]
+        : (titleSet.size > 1 ? `${titleSet.size} Farklı Test Görevi` : 'Test Görevi');
+
+      const completedCount = groupTasks.filter(t => t.status === 'completed').length;
+      const scoredTasks = groupTasks.filter(t => t.testResult);
+      const avgPct = scoredTasks.length > 0
+        ? (scoredTasks.reduce((sum, t) => sum + (parseFloat(t.testResult.successPercent) || 0), 0) / scoredTasks.length).toFixed(1)
+        : null;
+
+      const uniqueDueDates = Array.from(new Set(groupTasks.map(t => t.dueDate).filter(Boolean)));
+      const dueHint = uniqueDueDates.length === 1 ? `Son Teslim: ${formatDateTR(uniqueDueDates[0])}` : '';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'task-test-group-wrapper';
+
+      const groupCard = document.createElement('div');
+      groupCard.className = `glass-card task-test-group-card ${isExpanded ? 'expanded' : ''}`;
+      groupCard.innerHTML = `
+        <div class="task-test-group-header">
+          <div class="task-test-group-info">
+            <div class="task-test-group-date-badge">
+              <span class="group-day">${escapeHtml(dateParts.day)}</span>
+              <span class="group-month">${escapeHtml(dateParts.monthYear)}</span>
+            </div>
+            <div class="task-test-group-meta">
+              <h4 class="task-test-group-title">
+                <span>${escapeHtml(groupTitle)}</span>
+                <span class="task-test-group-pill success">
+                  <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST GRUBU
+                </span>
+              </h4>
+              <div class="task-test-group-subtitle">
+                <span class="task-test-group-pill">
+                  <i data-lucide="users" style="width: 12px; height: 12px;"></i> ${groupTasks.length} Öğrenci
+                </span>
+                ${completedCount > 0 ? `<span class="task-test-group-pill success">✓ ${completedCount} Okundu / Teslim</span>` : ''}
+                ${avgPct !== null ? `<span class="task-test-group-pill">Ort. Başarı: %${avgPct}</span>` : ''}
+                <span>Verilme Tarihi: ${escapeHtml(dateParts.full)}${dueHint ? ' • ' + escapeHtml(dueHint) : ''}</span>
+              </div>
             </div>
           </div>
-        `;
-      } else {
-        const isOverdue = task.dueDate < todayStr;
-        const dateIcon = isOverdue ? 'alert-triangle' : 'calendar';
-        const dateLabel = isOverdue ? `Süresi Geçti: ${formatDateTR(task.dueDate)}` : `Son: ${formatDateTR(task.dueDate)}`;
-
-        footerHtml = `
-          <div class="task-card-footer" style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.75rem; flex-wrap: wrap; gap: 0.45rem;">
-            <span style="font-size: 0.74rem; display: flex; align-items: center; gap: 0.25rem; font-weight: 600; color: ${isOverdue ? 'var(--danger)' : 'var(--text-secondary)'};">
-              <i data-lucide="${dateIcon}" style="width: 14px; height: 14px;"></i> ${dateLabel}
+          <div class="task-test-group-actions">
+            <button type="button" class="btn btn-secondary btn-sm group-preview-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Öğrencileri Doğru, Yanlış, Boş, Net ve Puan olarak önizle">
+              <i data-lucide="eye" style="width: 14px; height: 14px; color: var(--primary);"></i> Önizleme
+            </button>
+            <button type="button" class="btn btn-primary btn-sm group-print-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm öğrenci karnelerini tek seferde yazdır">
+              <i data-lucide="printer" style="width: 14px; height: 14px;"></i> Yazdır
+            </button>
+            <button type="button" class="btn btn-danger btn-sm group-delete-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm görevleri sil">
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Sil
+            </button>
+            <span class="task-test-group-chevron" title="${isExpanded ? 'Öğrenci kartlarını gizle' : 'Öğrenci kartlarını göster'}">
+              <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
             </span>
-            <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
-              ${isTestTask ? `
-                <button class="btn btn-secondary btn-sm print-task-optical-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; gap: 3px;" title="Bu öğrenci için A4 görev optik formu yazdır">
-                  <i data-lucide="printer" style="width: 13px; height: 13px; color: #059669;"></i> Optik
-                </button>
-                ${siblingTestTasks.length > 1 ? `
-                  <button class="btn btn-secondary btn-sm print-group-optical-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700;" title="Bu test görevinin atandığı tüm öğrenciler (${siblingTestTasks.length} kişi) için A4 optik formları toplu yazdır">
-                    🖨️ Toplu (${siblingTestTasks.length})
-                  </button>
-                ` : ''}
-                <button class="btn btn-secondary btn-sm scan-single-task-btn" style="padding: 0.32rem 0.5rem; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; gap: 3px;" title="Optik form fotoğrafını yükleyerek oku">
-                  <i data-lucide="camera" style="width: 13px; height: 13px; color: var(--primary);"></i> Oku
-                </button>
-              ` : ''}
-              <button class="btn btn-danger btn-sm delete-task-btn" style="padding: 0.35rem; display: flex; align-items: center; justify-content: center;" title="Görevi Sil">
-                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
-              </button>
-              <button class="btn btn-success btn-sm complete-task-btn" style="padding: 0.32rem 0.55rem; font-size: 0.73rem; display: flex; align-items: center; gap: 0.2rem;">
-                <i data-lucide="check" style="width: 13px; height: 13px;"></i> Teslim Al
-              </button>
-            </div>
           </div>
-        `;
-      }
-
-      card.innerHTML = `
-        <div class="task-card-header" style="display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.6rem;">
-          ${avatarHtml}
-          <div style="flex: 1; min-width: 0;">
-            <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(student.name)} ${escapeHtml(student.surname)}</h4>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">Okul No: ${escapeHtml(student.number || '-')}${student.branch ? ' • ' + escapeHtml(student.branch) : ''}</span>
-          </div>
-          <span class="task-badge-points" style="font-size: 0.8rem; font-weight: 800; background: ${task.points >= 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)'}; color: ${pointsColor}; padding: 0.2rem 0.55rem; border-radius: 6px; white-space: nowrap;">
-            ${pointsSign}${task.points}${maxPtsLabel} Puan
-          </span>
         </div>
-        ${typeBadgeHtml}
-        <div class="task-card-body" style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4; font-style: italic;">
-          ${escapeHtml(task.description)}
-        </div>
-        ${testSummaryHtml}
-        ${footerHtml}
       `;
 
-      const btnEditTpl = card.querySelector('.edit-test-tpl-btn');
-      if (btnEditTpl && task.templateId) {
-        btnEditTpl.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openEditTaskTemplateModal(task.templateId);
+      const membersGrid = document.createElement('div');
+      membersGrid.className = 'task-test-group-members';
+      membersGrid.style.display = isExpanded ? 'grid' : 'none';
+
+      // Grup kartına tıklanınca resimli öğrenci kartlarını aç/kapat
+      groupCard.addEventListener('click', (e) => {
+        if (e.target.closest('.group-preview-btn, .group-print-btn, .group-delete-btn')) return;
+        const willExpand = !expandedTestGroupDates.has(groupKey);
+        if (willExpand) {
+          expandedTestGroupDates.add(groupKey);
+          if (membersGrid.children.length === 0) {
+            groupTasks.forEach(t => {
+              const cardEl = createStudentTaskCard(t, state, allTasks, todayStr);
+              if (cardEl) membersGrid.appendChild(cardEl);
+            });
+            if (window.safeCreateIcons) window.safeCreateIcons();
+          }
+          membersGrid.style.display = 'grid';
+          groupCard.classList.add('expanded');
+        } else {
+          expandedTestGroupDates.delete(groupKey);
+          membersGrid.style.display = 'none';
+          groupCard.classList.remove('expanded');
+        }
+      });
+
+      if (isExpanded) {
+        groupTasks.forEach(t => {
+          const cardEl = createStudentTaskCard(t, state, allTasks, todayStr);
+          if (cardEl) membersGrid.appendChild(cardEl);
         });
       }
 
-      const btnPrintSingleOpt = card.querySelector('.print-task-optical-btn');
-      if (btnPrintSingleOpt) {
-        btnPrintSingleOpt.addEventListener('click', (e) => {
+      const btnPreview = groupCard.querySelector('.group-preview-btn');
+      if (btnPreview) {
+        btnPreview.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          printTaskOpticalForms([task]);
+          openTaskGroupPreviewModal(dateKey, groupTasks);
         });
       }
 
-      const btnPrintGroupOpt = card.querySelector('.print-group-optical-btn');
-      if (btnPrintGroupOpt) {
-        btnPrintGroupOpt.addEventListener('click', (e) => {
+      const btnPrintGroup = groupCard.querySelector('.group-print-btn');
+      if (btnPrintGroup) {
+        btnPrintGroup.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          printTaskOpticalForms(siblingTestTasks);
+          const printableTasks = groupTasks.filter(t => t && t.testResult);
+          if (printableTasks.length === 0) {
+            showToastMsg('Bu grupta henüz okunmuş/tamamlanmış öğrenci karnesi bulunmuyor.', 'warning');
+            return;
+          }
+          printTaskTestReportCards(printableTasks);
         });
       }
 
-      const btnScanSingle = card.querySelector('.scan-single-task-btn');
-      if (btnScanSingle && taskTestDesktopScanInput) {
-        btnScanSingle.addEventListener('click', (e) => {
+      const btnDeleteGroup = groupCard.querySelector('.group-delete-btn');
+      if (btnDeleteGroup) {
+        btnDeleteGroup.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
-          pendingScanTargetTaskId = task.id;
-          taskTestDesktopScanInput.value = '';
-          taskTestDesktopScanInput.click();
-        });
-      }
-
-      const btnViewReport = card.querySelector('.view-task-report-btn');
-      if (btnViewReport) {
-        btnViewReport.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openTaskTestReportModal(task.id);
-        });
-      }
-
-      const btnDelete = card.querySelector('.delete-task-btn');
-      if (btnDelete) {
-        btnDelete.addEventListener('click', async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+          const msg = `${dateParts.full} tarihli gruptaki ${groupTasks.length} öğrenciye ait tüm test görevlerini silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz ve ilgili görev puanları da silinir.`;
           const isConfirmed = window.confirmAsync
-            ? await window.confirmAsync('Bu görev kaydını silmek istediğinize emin misiniz?')
-            : confirm('Bu görev kaydını silmek istediğinize emin misiniz?');
+            ? await window.confirmAsync(msg)
+            : confirm(msg);
           if (isConfirmed) {
-            stateManager.deleteTaskAssignment(task.id);
-            showToastMsg('Görev silindi.', 'success');
+            groupTasks.forEach(t => stateManager.deleteTaskAssignment(t.id));
+            expandedTestGroupDates.delete(groupKey);
+            showToastMsg(`${dateParts.full} tarihli gruptaki ${groupTasks.length} test görevi silindi.`, 'success');
             renderTasksList();
             document.dispatchEvent(new CustomEvent('stateChanged'));
             notifyCloudMasterSync();
@@ -2053,63 +2494,15 @@
         });
       }
 
-      const btnComplete = card.querySelector('.complete-task-btn');
-      if (btnComplete) {
-        btnComplete.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (completeTaskId) completeTaskId.value = task.id;
-          if (completeTaskDate) completeTaskDate.value = window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().slice(0, 10);
+      wrapper.appendChild(groupCard);
+      wrapper.appendChild(membersGrid);
+      tasksContainer.appendChild(wrapper);
+    });
 
-          const defaultPts = task.points !== undefined ? task.points : 5;
-          if (completeTaskPoints) {
-            completeTaskPoints.dataset.originalPoints = defaultPts;
-            completeTaskPoints.value = defaultPts;
-          }
-          if (completeTaskStudentName) {
-            const branchText = student.branch ? ` [${student.branch}]` : '';
-            completeTaskStudentName.textContent = `${student.name} ${student.surname} (No: ${student.number})${branchText}`;
-          }
-          if (completeTaskDescText) {
-            completeTaskDescText.textContent = `"${task.description}"`;
-          }
-          updateCompleteTaskPointsBadge();
-
-          if (modalCompleteTask) modalCompleteTask.classList.add('active');
-          if (window.safeCreateIcons) window.safeCreateIcons();
-        });
-      }
-
-      const btnUndo = card.querySelector('.undo-task-btn');
-      if (btnUndo) {
-        btnUndo.addEventListener('click', async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const isConfirmed = window.confirmAsync
-            ? await window.confirmAsync('Bu görevin teslim edilme durumunu iptal etmek ve eklenen puanı silmek istediğinize emin misiniz?')
-            : confirm('Bu görevin teslim edilme durumunu iptal etmek ve eklenen puanı silmek istediğinize emin misiniz?');
-          if (isConfirmed) {
-            const success = stateManager.undoTaskAssignmentCompletion(task.id);
-            if (success) {
-              showToastMsg('Görev teslim işlemi iptal edildi ve puanlar geri alındı.', 'success');
-              renderTasksList();
-              document.dispatchEvent(new CustomEvent('stateChanged'));
-              if (task.taskType === 'test' && window.CloudSync && typeof window.CloudSync.pushLiveTaskTestReset === 'function') {
-                window.CloudSync.pushLiveTaskTestReset([{
-                  taskId: task.id,
-                  templateId: task.templateId || null,
-                  studentId: task.studentId,
-                  studentNo: student.number || '',
-                  studentName: `${student.name || ''} ${student.surname || ''}`.trim()
-                }], 'desktop').catch(() => {});
-              }
-              notifyCloudMasterSync();
-            }
-          }
-        });
-      }
-
-      tasksContainer.appendChild(card);
+    // Proje görevleri mevcut kart görünümünde listelenir
+    projectTasks.forEach(task => {
+      const cardEl = createStudentTaskCard(task, state, allTasks, todayStr);
+      if (cardEl) tasksContainer.appendChild(cardEl);
     });
 
     if (window.safeCreateIcons) window.safeCreateIcons();

@@ -519,10 +519,12 @@
     const btnMaterialsTextbooks = document.getElementById('tab-btn-materials-textbooks');
     const btnMaterialsZKitaps = document.getElementById('tab-btn-materials-zkitaps');
     const btnMaterialsPosters = document.getElementById('tab-btn-materials-posters');
+    const btnMaterialsTools = document.getElementById('tab-btn-materials-tools');
     const sectionMaterialsNotebooks = document.getElementById('materials-notebooks-section');
     const sectionMaterialsTextbooks = document.getElementById('materials-textbooks-section');
     const sectionMaterialsZKitaps = document.getElementById('materials-zkitaps-section');
     const sectionMaterialsPosters = document.getElementById('materials-posters-section');
+    const sectionMaterialsTools = document.getElementById('materials-tools-section');
     const topNotebooksActions = document.getElementById('materials-notebooks-top-actions');
     const topTextbooksActions = document.getElementById('materials-textbooks-top-actions');
 
@@ -532,11 +534,13 @@
         btnMaterialsTextbooks.classList.toggle('active', tabName === 'textbooks');
         if (btnMaterialsZKitaps) btnMaterialsZKitaps.classList.toggle('active', tabName === 'zkitaps');
         if (btnMaterialsPosters) btnMaterialsPosters.classList.toggle('active', tabName === 'posters');
+        if (btnMaterialsTools) btnMaterialsTools.classList.toggle('active', tabName === 'tools');
 
         if (sectionMaterialsNotebooks) sectionMaterialsNotebooks.style.display = tabName === 'notebooks' ? 'block' : 'none';
         if (sectionMaterialsTextbooks) sectionMaterialsTextbooks.style.display = tabName === 'textbooks' ? 'block' : 'none';
         if (sectionMaterialsZKitaps) sectionMaterialsZKitaps.style.display = tabName === 'zkitaps' ? 'block' : 'none';
         if (sectionMaterialsPosters) sectionMaterialsPosters.style.display = tabName === 'posters' ? 'block' : 'none';
+        if (sectionMaterialsTools) sectionMaterialsTools.style.display = tabName === 'tools' ? 'block' : 'none';
         if (topNotebooksActions) topNotebooksActions.style.display = tabName === 'notebooks' ? 'flex' : 'none';
         if (topTextbooksActions) topTextbooksActions.style.display = tabName === 'textbooks' ? 'flex' : 'none';
       };
@@ -565,6 +569,15 @@
           activateMaterialsSubTab('posters');
           if (window.LockScreensaver && typeof window.LockScreensaver.render === 'function') {
             window.LockScreensaver.render();
+          }
+        });
+      }
+
+      if (btnMaterialsTools) {
+        btnMaterialsTools.addEventListener('click', () => {
+          activateMaterialsSubTab('tools');
+          if (window.TeachingTools && typeof window.TeachingTools.render === 'function') {
+            window.TeachingTools.render();
           }
         });
       }
@@ -4513,74 +4526,10 @@
         });
         
         // Bind Kitabı Aç click
-        card.querySelector('.btn-open-pdf').addEventListener('click', async (e) => {
+        card.querySelector('.btn-open-pdf').addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          try {
-            if (window.showToast) window.showToast('Kitap açılıyor...', 'info');
-            const [data, idbPos] = await Promise.all([
-              getPDF(pdf.id),
-              getPDFPositionFromIDB(pdf.id)
-            ]);
-            if (data && data.blob) {
-              const overlay = document.getElementById('pdf-viewer-overlay');
-              const iframe = document.getElementById('pdf-viewer-iframe');
-              const title = document.getElementById('pdf-viewer-title');
-              const pageInput = document.getElementById('pdf-viewer-page-input');
-              
-              currentOpenPdfId = pdf.id;
-              currentOpenPdfName = pdf.name || data.name || '';
-              
-              if (overlay && title) {
-                const bestPos = getBestTextbookPosition(pdf.id, currentOpenPdfName, data, idbPos);
-                const lastPage = Math.max(1, bestPos.page || 1);
-                activePdfCurrentPage = lastPage;
-                activePdfScrollRatio = bestPos.scrollRatio || 0;
-
-                if (pageInput) {
-                  pageInput.value = lastPage;
-                }
-
-                title.textContent = currentOpenPdfName;
-                overlay.style.display = 'flex';
-                if (window.safeCreateIcons) window.safeCreateIcons();
-
-                // Önce PDF.js okuyucu ile aç (otomatik scroll + sayfa + zoom kalıcılığı)
-                const openedWithJs = await openTextbookWithPdfJs(pdf, data.blob, bestPos);
-
-                if (!openedWithJs && iframe) {
-                  iframe.style.display = 'block';
-                  try {
-                    saveCurrentPdfPageState(pdf.id, lastPage, {
-                      scrollRatio: 0,
-                      scale: activePdfScale,
-                      name: currentOpenPdfName,
-                      immediate: false
-                    });
-                  } catch (errState) {
-                    console.warn("saveCurrentPdfPageState error on open:", errState);
-                  }
-                  if (currentOpenPdfUrl) {
-                    try { URL.revokeObjectURL(currentOpenPdfUrl); } catch (e) {}
-                  }
-                  currentOpenPdfUrl = URL.createObjectURL(data.blob);
-                  iframe.src = currentOpenPdfUrl + '#page=' + lastPage;
-                }
-
-                // Canlı Ders Bilgisini Başlat
-                if (typeof updatePdfViewerLiveInfo === 'function') {
-                  updatePdfViewerLiveInfo();
-                  if (pdfLiveInterval) clearInterval(pdfLiveInterval);
-                  pdfLiveInterval = setInterval(updatePdfViewerLiveInfo, 30000);
-                }
-              }
-            } else {
-              if (window.showToast) window.showToast('Kitap verisi yüklenemedi!', 'danger');
-            }
-          } catch (err) {
-            console.error("Open PDF error:", err);
-            if (window.showToast) window.showToast('Kitap açılırken hata oluştu!', 'danger');
-          }
+          openTextbookDirect(pdf.id, pdf);
         });
         
         grid.appendChild(card);
@@ -4682,15 +4631,79 @@
     }
   };
 
+  async function openTextbookDirect(pdfId, pdfMetaHint = null) {
+    try {
+      if (window.showToast) window.showToast('Kitap açılıyor...', 'info');
+      const [data, idbPos] = await Promise.all([
+        getPDF(pdfId),
+        getPDFPositionFromIDB(pdfId)
+      ]);
+      if (data && data.blob) {
+        const pdfMeta = pdfMetaHint || data;
+        const overlay = document.getElementById('pdf-viewer-overlay');
+        const iframe = document.getElementById('pdf-viewer-iframe');
+        const title = document.getElementById('pdf-viewer-title');
+        const pageInput = document.getElementById('pdf-viewer-page-input');
+
+        currentOpenPdfId = pdfId;
+        currentOpenPdfName = pdfMeta.name || data.name || 'Ders Kitabı';
+
+        if (overlay && title) {
+          const bestPos = getBestTextbookPosition(pdfId, currentOpenPdfName, data, idbPos);
+          const lastPage = Math.max(1, bestPos.page || 1);
+          activePdfCurrentPage = lastPage;
+          activePdfScrollRatio = bestPos.scrollRatio || 0;
+
+          if (pageInput) {
+            pageInput.value = lastPage;
+          }
+
+          title.textContent = currentOpenPdfName;
+          overlay.style.display = 'flex';
+          if (window.safeCreateIcons) window.safeCreateIcons();
+
+          // Önce PDF.js okuyucu ile aç (otomatik scroll + sayfa + zoom kalıcılığı)
+          const openedWithJs = await openTextbookWithPdfJs(pdfMeta, data.blob, bestPos);
+
+          if (!openedWithJs && iframe) {
+            iframe.style.display = 'block';
+            try {
+              saveCurrentPdfPageState(pdfId, lastPage, {
+                scrollRatio: 0,
+                scale: activePdfScale,
+                name: currentOpenPdfName,
+                immediate: false
+              });
+            } catch (errState) {
+              console.warn("saveCurrentPdfPageState error on open:", errState);
+            }
+            if (currentOpenPdfUrl) {
+              try { URL.revokeObjectURL(currentOpenPdfUrl); } catch (e) {}
+            }
+            currentOpenPdfUrl = URL.createObjectURL(data.blob);
+            iframe.src = currentOpenPdfUrl + '#page=' + lastPage;
+          }
+
+          // Canlı Ders Bilgisini Başlat
+          if (typeof updatePdfViewerLiveInfo === 'function') {
+            updatePdfViewerLiveInfo();
+            if (pdfLiveInterval) clearInterval(pdfLiveInterval);
+            pdfLiveInterval = setInterval(updatePdfViewerLiveInfo, 30000);
+          }
+          return true;
+        }
+      } else {
+        if (window.showToast) window.showToast('Kitap verisi yüklenemedi!', 'danger');
+      }
+    } catch (err) {
+      console.error("Open PDF error:", err);
+      if (window.showToast) window.showToast('Kitap açılırken hata oluştu!', 'danger');
+    }
+    return false;
+  }
+
   window.openTextbookById = async (pdfId) => {
-    if (typeof window.switchTab === 'function') window.switchTab('notebooks');
-    const btnTb = document.getElementById('tab-btn-materials-textbooks');
-    if (btnTb) btnTb.click();
-    await renderTextbooksList();
-    setTimeout(() => {
-      const openBtn = document.querySelector(`.btn-open-pdf[data-id="${CSS.escape(String(pdfId))}"]`);
-      if (openBtn) openBtn.click();
-    }, 120);
+    return openTextbookDirect(pdfId);
   };
 
   // =========================================================================

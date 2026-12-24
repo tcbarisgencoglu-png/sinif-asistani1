@@ -5324,7 +5324,6 @@
             <div class="omr-subject-block slot-${sIdx}">
               <div class="omr-subject-header">
                 <span class="omr-subject-name" title="${subj.name}">${subj.name}</span>
-                <span class="omr-subject-badge">${count} Soru</span>
               </div>
               <div class="omr-subject-rows">
                 ${rowsHtml}

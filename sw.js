@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sinif-asistani-cache-v1.0.152';
+const CACHE_NAME = 'sinif-asistani-cache-v1.0.153';
 const ASSETS = [
   './index.html',
   './manifest.json',

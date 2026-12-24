@@ -38,9 +38,9 @@
     const state = getState();
     if (!state || !state.scheduleTimes) return null;
     const times = state.scheduleTimes;
-    const isMiddle = state.educationLevel === 'middle';
-    const maxPeriods = isMiddle ? ['p1','p2','p3','p4','p5','p6','p7'] : ['p1','p2','p3','p4','p5','p6'];
-    const periodKeys = maxPeriods.filter(k => times[k] && times[k].start && times[k].end);
+    const periodKeys = Object.keys(times)
+      .filter(k => /^p\d+$/.test(k) && times[k] && times[k].start && times[k].end)
+      .sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
     const now = new Date();
     const curMin = now.getHours() * 60 + now.getMinutes();
     const dayOfWeek = now.getDay();
@@ -49,7 +49,7 @@
       const curEnd = timeToMinutes(times[periodKeys[i]].end);
       const nxtStart = timeToMinutes(times[periodKeys[i + 1]].start);
       if (curEnd < 0 || nxtStart < 0) continue;
-      if (curMin > curEnd && curMin < nxtStart) return 'break-' + i;
+      if (curMin >= curEnd && curMin < nxtStart) return 'break-' + i;
     }
     if (times.lunch && times.lunch.start && times.lunch.end) {
       const lunchStart = timeToMinutes(times.lunch.start);
@@ -70,9 +70,9 @@
 
   function lockApp(isBreakLock, isRemoteLock) {
     if (isLocked) return;
-    isLocked = true;
     const overlay = document.getElementById('app-lock-overlay');
     if (!overlay) return;
+    isLocked = true;
     const msg = document.getElementById('lock-break-message');
     const remoteMsg = document.getElementById('lock-remote-message');
     const title = document.getElementById('lock-title');
@@ -188,11 +188,20 @@
     }
   }
 
+  function hasLockPassword(appLock) {
+    return !!(appLock && (appLock.passwordHash || (appLock.plainPassword && String(appLock.plainPassword).trim())));
+  }
+
+  function isBreakModeActive(appLock) {
+    return !!(appLock && appLock.breakModeEnabled && (appLock.enabled || hasLockPassword(appLock)));
+  }
+
   function checkBreakNow() {
     try {
+      if (document.hidden) return;
       const state = getState();
       if (!state || !state.appLock) return;
-      if (!state.appLock.enabled || !state.appLock.breakModeEnabled) return;
+      if (!isBreakModeActive(state.appLock)) return;
       if (isLocked) return;
       const currentBreak = getCurrentBreakId();
       if (!currentBreak) {
@@ -208,15 +217,26 @@
 
   function startBreakCheck() {
     if (breakCheckInterval) clearInterval(breakCheckInterval);
-    breakCheckInterval = setInterval(checkBreakNow, 30000);
-    setTimeout(checkBreakNow, 1500);
+    breakCheckInterval = setInterval(checkBreakNow, 15000);
+    setTimeout(checkBreakNow, 800);
+  }
+
+  function syncBreakCheckState() {
+    const state = getState();
+    if (!state || !state.appLock) return;
+    if (isBreakModeActive(state.appLock)) {
+      if (!breakCheckInterval) startBreakCheck();
+    } else if (breakCheckInterval) {
+      clearInterval(breakCheckInterval);
+      breakCheckInterval = null;
+    }
   }
 
   function initLock() {
     const state = getState();
     if (!state || !state.appLock) return;
     if (state.appLock.enabled && state.appLock.passwordHash) lockApp(false);
-    if (state.appLock.enabled && state.appLock.breakModeEnabled) startBreakCheck();
+    syncBreakCheckState();
   }
 
   async function savePassword(newPassword) {
@@ -251,10 +271,24 @@
     const state = getState();
     if (!state || !state.appLock) return;
     state.appLock.breakModeEnabled = enabled;
+    if (enabled) manuallyUnlockedBreakId = null;
     saveCurrentState();
-    if (enabled && state.appLock.enabled) startBreakCheck();
-    else if (breakCheckInterval) { clearInterval(breakCheckInterval); breakCheckInterval = null; }
+    syncBreakCheckState();
+    if (enabled && isBreakModeActive(state.appLock)) {
+      checkBreakNow();
+    }
   }
+
+  document.addEventListener('stateChanged', () => {
+    syncBreakCheckState();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      syncBreakCheckState();
+      checkBreakNow();
+    }
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     const unlockBtn = document.getElementById('lock-unlock-btn');

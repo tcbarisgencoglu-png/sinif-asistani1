@@ -478,7 +478,7 @@
             <ol class="manual-step-list">
               <li><code>Haftalık Plan</code> sekmesinde önce <strong>Saat Ayarları</strong> alt sekmesinden 1. ders başlangıç saatini, ders süresini ve teneffüs aralıklarını tanımlayın.</li>
               <li><strong>Dersleri Tanımla</strong> alt sekmesinden Pazartesi–Cuma ders programınızı yerleştirin (Ortaokul modunda hangi saatte hangi şubeye girdiğinizi seçebilirsiniz).</li>
-              <li>Kaydettiğinizde Gösterge Panelinde o günkü dersler, mevcut ders ve teneffüse kalan süre canlı olarak görünür.</li>
+              <li>Kaydettiğinizde Gösterge Paneli ve <strong>tüm diğer sekmelerin</strong> üst başlığında mevcut ders ve teneffüse kalan süre canlı olarak güncellenir (uyku modundan dönüşte de anında yenilenir).</li>
             </ol>
           </div>
 
@@ -606,7 +606,52 @@
     },
 
     /* =========================================================================
-       12. NOT DEFTERLERİ VE GÖREV YÖNETİCİSİ
+       12. DERS MATERYALLERİ VE ETKİLEŞİMLİ DERS ARAÇLARI
+       ========================================================================= */
+    {
+      id: 'teaching-tools-materials',
+      title: '🧪 Ders Materyalleri ve İnteraktif Ders Araçları',
+      subtitle: 'Öğrenci Defterleri, PDF Ders Kitapları, Z-Kitaplarım, Afişler ve çevrimdışı akıllı tahta eğitim araçları.',
+      icon: 'flask-conical',
+      badge: { text: 'YENİ', type: 'new' },
+      categories: ['tools', 'classroom'],
+      path: 'Ders Materyalleri → Ders Araçları / Defterler / Z-Kitap / Afişler',
+      keywords: 'ders materyalleri ders araçları kesirler atölyesi saat zaman geometrik cisimler şekiller açınım kuvvet hareket tymm bileşke dengeleyici sürat hız pizza çikolata z-kitap afiş bilgi kartı ekran koruyucu tam ekran akıllı tahta ilkokul ortaokul fen bilimleri',
+      bodyHtml: `
+        <p>Sol menüdeki <code>Ders Materyalleri</code> bölümü; sınıf içi sunum, defter, Z-Kitap, ekran koruyucu afiş ve tamamen <strong>internetsiz çalışan</strong> etkileşimli ders araçlarını tek merkezde toplar.</p>
+
+        <div class="manual-subsections">
+          <div>
+            <strong>1. Alt Sekmeler (Genel Bakış):</strong>
+            <ul>
+              <li><strong>Öğrenci Defterleri:</strong> Sınıf ve ders bazlı dijital defterlerinizi yönetin, zengin araç paletiyle akıllı tahtada kullanın.</li>
+              <li><strong>Ders Kitapları (PDF):</strong> PDF kitaplarınızı yükleyip tam ekran görüntüleyicide açın; üst çubukta canlı ders ve kalan süre bilgisi yer alır.</li>
+              <li><strong>Z-Kitaplarım:</strong> Yerel Z-Kitap uygulamalarınızı rafa ekleyin ve yüzer mini çubuk (minibar) ile kontrol edin.</li>
+              <li><strong>Afişler &amp; Bilgi Kartları:</strong> Tahta kilitlendiğinde (teneffüs veya el terminali) ekran koruyucu olarak dönen ders afişleri ve bilgi kartları oluşturun.</li>
+              <li><strong>Ders Araçları:</strong> Aşağıdaki etkileşimli eğitim simülasyonlarını içerir.</li>
+            </ul>
+          </div>
+
+          <div>
+            <strong>2. İnteraktif Ders Araçları (Akıllı Tahta &amp; Kademe Uyumlu):</strong>
+            <p>Araçlar, ayarlardaki kademenizi otomatik algılar (<strong>İlkokul</strong> veya <strong>Ortaokul</strong>); üst çubuktan dilediğiniz an geçici olarak diğer kademeye geçebilirsiniz. Tüm araçlarda <strong>Tam Ekran</strong> modu ve üstte açılan <strong>Öğrenci Seç</strong> entegrasyonu bulunur:</p>
+            <ul>
+              <li><strong>🍕 Kesirler Atölyesi:</strong> <em>Pizza, Çikolata, Geometrik Daire, Şerit ve Sayı Doğrusu</em> modelleriyle 6 mod: <em>Keşfet &amp; Modelle</em> (doğrudan dilim boyama, gizle/göster, Türkçe okunuş, ondalık/yüzde), <em>Denk Kesirler</em> (genişletme/sadeleştirme ve üst üste çakıştırma), <em>Kesir Türleri</em> (bileşik ↔ tam sayılı dönüşüm), <em>Karşılaştırma</em>, <em>Toplama/Çıkarma</em> (ortak payda ve birleşme/çıkarma animasyonu) ve <em>Hızlı Etkinlik</em>.</li>
+              <li><strong>⏰ Saat &amp; Zaman Atölyesi:</strong> Sürüklenebilir analog saat (akrep &amp; yelkovan), dijital dönüşüm, Türkçe doğal okuma (<em>buçuk, çeyrek geçe/kala</em>), gündüz/gece görünümü, 24 saatlik sistem, canlı <strong>akrep–yelkovan açısı (°)</strong>, saniye ibresi, <em>Geçen Zaman</em> çizelgesi, <em>Birim Dönüşümü</em> ve <em>Hızlı Etkinlik</em>.</li>
+              <li><strong>🧊 Geometrik Cisimler &amp; Şekiller:</strong> Fare/dokunmatikle her açıdan döndürülebilen 3B cisimler (Küp, Dikdörtgenler Prizması, Üçgen Prizma, Kare Piramit, Silindir, Koni, Küre), <strong>Yüz / Ayrıt / Köşe</strong> vurgulama, <strong>2B Şekiller</strong> (köşegenler, iç açılar), <strong>Açınımlar (Net)</strong>, ortaokulda <strong>Euler formülü</strong> (Y+K−A=2) ile canlı yüzey alanı/hacim hesabı ve <em>Hızlı Etkinlik</em>.</li>
+              <li><strong>🧲 Kuvvet &amp; Hareket Laboratuvarı (TYMM 6. Sınıf Fen Bilimleri):</strong> <em>FB.6.2.1–6.2.3</em> uyumlu 4 mod: <em>Bileşke Kuvvet</em> (en fazla 4 kuvvet, Doğu/Batı okları, sonucu gizle/göster, <strong>Dengeleyici Kuvvet</strong>), <em>Denge Deneyi</em> (canlı pist animasyonu ve deney kayıt tablosu), <em>Sürat &amp; Hız</em> (alınan yol ↔ yer değiştirme animasyonu ve formüller) ve <em>Hızlı Etkinlik</em>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="manual-callout manual-callout-tip">
+          <strong>💡 Akıllı Tahta İpucu:</strong> Tam ekran modunda sağ üstteki <strong>Öğrenci Seç</strong> butonuna bastığınızda öğrenci çağrı penceresi doğrudan aracın üstünde açılır; tam ekrandan çıkmanıza gerek kalmaz.
+        </div>
+      `
+    },
+
+    /* =========================================================================
+       13. NOT DEFTERLERİ VE GÖREV YÖNETİCİSİ
        ========================================================================= */
     {
       id: 'notebooks-tasks',
@@ -614,7 +659,7 @@
       subtitle: 'Kategorize zengin metin not defterleri (veli görüşmeleri, kurul kararları) ve öğretmen yapılacaklar listesi.',
       icon: 'notebook-pen',
       categories: ['tools'],
-      path: 'Not Defterleri · Görevler',
+      path: 'Ders Materyalleri → Öğrenci Defterleri · Görevler',
       keywords: 'not defteri rich notepad veli görüşmesi kurul kararı zümre görev yöneticisi todo aktif görevler tamamlanan görevler',
       bodyHtml: `
         <p>Sınıf ve okul işlerindeki yazılı notlarınızı dağınık kağıtlar yerine düzenli ve aranabilir dijital defterlerde saklayın.</p>
@@ -695,8 +740,8 @@
             <strong>1. Şifre Kontrolü (Uygulama Kilidi):</strong>
             <ol class="manual-step-list">
               <li><code>Asistan Konfigürasyonu → Şifre Kontrolü</code> sekmesini açıp kendinize bir <strong>Öğretmen Şifresi</strong> belirleyin.</li>
-              <li><strong>Teneffüste Otomatik Kilitle</strong> seçeneğini açarsanız ders programınızdaki teneffüs saatlerinde ekran otomatik kilitlenir; öğrenciler puan veya ayarlara erişemez.</li>
-              <li>Şifrenizi unutmanız durumunda kilit ekranındaki <strong>Şifremi Unuttum</strong> kurtarma akışını kullanabilirsiniz.</li>
+              <li><strong>Teneffüste Otomatik Kilitle</strong> seçeneğini açarsanız ders programınızdaki tüm tanımlı teneffüs ve öğle arası saatlerinde (zil dakikasında hemen başlayarak) ekran otomatik kilitlenir; öğrenciler puan veya ayarlara erişemez. Masaüstünde gecikmeli disk yüklemesi ve uyku modundan dönüş durumlarında da kilit kontrolü otomatik devreye girer.</li>
+              <li>El terminalinden PIN senkronize edilmiş veya kilit şifresi kayıtlıysa teneffüs modu ayarlarla uyumlu biçimde çalışır; şifrenizi unutmanız durumunda kilit ekranındaki <strong>Şifremi Unuttum</strong> kurtarma akışını kullanabilirsiniz.</li>
             </ol>
           </div>
 

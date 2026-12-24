@@ -641,11 +641,8 @@ function setupDashboardTab(showToast) {
     updateDashboardHeaderLessonInfo();
   }
   setInterval(() => {
-    const dashboardSection = document.getElementById('dashboard');
-    if (dashboardSection && dashboardSection.classList.contains('active')) {
-      if (typeof updateDashboardHeaderLessonInfo === 'function') {
-        updateDashboardHeaderLessonInfo();
-      }
+    if (!document.hidden && typeof updateDashboardHeaderLessonInfo === 'function') {
+      updateDashboardHeaderLessonInfo();
     }
     const flowModal = document.getElementById('modal-flow-info');
     if (flowModal && flowModal.classList.contains('active')) {
@@ -655,6 +652,12 @@ function setupDashboardTab(showToast) {
       }
     }
   }, 30000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && typeof updateDashboardHeaderLessonInfo === 'function') {
+      updateDashboardHeaderLessonInfo();
+    }
+  });
 
   document.addEventListener('stateChanged', () => {
     if (typeof updateDashboardHeaderLessonInfo === 'function') {
@@ -3707,7 +3710,7 @@ function updateFlowContent(syncWithRealTime = true) {
         const releases = await response.json();
         if (Array.isArray(releases) && releases.length > 0) {
           const latestRelease = releases[0];
-          const tagName = latestRelease.tag_name || 'v1.0.152';
+          const tagName = latestRelease.tag_name || 'v1.0.153';
           
           const badge = document.getElementById('download-app-version-badge');
           if (badge) badge.textContent = `${tagName} (En Son)`;
