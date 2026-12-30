@@ -1,8 +1,8 @@
 {
-  "version": "1.0.157",
+  "version": "1.0.158",
   "releaseDate": "2026-12-30",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.157 Yayında!",
+  "title": "Sınıf Asistanı v1.0.158 Yayında!",
   "description": "Android Sabit İmza (Keystore) Altyapısı — Gelecek Sürümlerde Uygulamayı Silmeden Üzerine Güncelleme Desteği",
   "features": [
     "Android Sabit İmza (Release Keystore): Tüm Android APK derlemeleri artık sabit imza anahtarıyla imzalanır; gelecek sürümlerde mevcut uygulamayı kaldırmadan doğrudan üzerine kurarak güncelleyebilirsiniz.",

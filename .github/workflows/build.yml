@@ -191,11 +191,20 @@ jobs:
       - name: Release Keystore Hazırla (Varsa)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.jks
-            ls -lh android/app/release.jks
-            echo "✅ Release keystore hazırlandı."
+            node -e '
+              const fs = require("fs");
+              const raw = process.env.ANDROID_KEYSTORE_BASE64 || "";
+              const clean = raw.replace(/[^A-Za-z0-9+/=]/g, "");
+              console.log("Base64 ham uzunluk:", raw.length, "temiz uzunluk:", clean.length);
+              const buf = Buffer.from(clean, "base64");
+              fs.writeFileSync("android/app/release.jks", buf);
+              console.log("Yazılan JKS boyutu (byte):", buf.length);
+            '
+            keytool -list -keystore android/app/release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null
+            echo "✅ Release keystore doğrulandı ve hazırlandı."
           else
             echo "⚠️ ANDROID_KEYSTORE_BASE64 tanımlı değil; debug keystore kullanılacak."
           fi
