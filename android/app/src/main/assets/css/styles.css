@@ -6553,13 +6553,16 @@ th:hover .hw-col-actions {
     display: grid;
     grid-template-columns: 1fr;
     grid-template-rows: repeat(2, 1fr);
-    gap: 8mm;
-    width: 190mm;
-    height: 277mm;
+    gap: 6mm;
+    width: 100%;
+    max-width: 190mm;
+    height: 260mm;
     margin: 0 auto;
+    page-break-inside: avoid;
+    break-inside: avoid;
     page-break-after: always;
     box-sizing: border-box;
-    padding: 4mm;
+    padding: 2mm;
   }
   .lq-print-page:last-child {
     page-break-after: auto;
@@ -6567,38 +6570,40 @@ th:hover .hw-col-actions {
   .lq-print-card {
     position: relative;
     border: 1.5pt dashed #94a3b8;
-    border-radius: 8mm;
+    border-radius: 6mm;
     display: flex;
     align-items: center;
     justify-content: center;
     background: #ffffff !important;
     color: #000000 !important;
     box-sizing: border-box;
+    page-break-inside: avoid;
+    break-inside: avoid;
     overflow: hidden;
   }
   .lq-edge {
     position: absolute;
-    font-size: 26pt;
+    font-size: 22pt;
     font-weight: 900;
     color: #0f172a;
     line-height: 1;
   }
-  .lq-edge-top { top: 4mm; left: 50%; transform: translateX(-50%); }
-  .lq-edge-right { right: 5mm; top: 50%; transform: translateY(-50%) rotate(90deg); }
-  .lq-edge-bottom { bottom: 4mm; left: 50%; transform: translateX(-50%) rotate(180deg); }
-  .lq-edge-left { left: 5mm; top: 50%; transform: translateY(-50%) rotate(-90deg); }
+  .lq-edge-top { top: 3mm; left: 50%; transform: translateX(-50%); }
+  .lq-edge-right { right: 4mm; top: 50%; transform: translateY(-50%) rotate(90deg); }
+  .lq-edge-bottom { bottom: 3mm; left: 50%; transform: translateX(-50%) rotate(180deg); }
+  .lq-edge-left { left: 4mm; top: 50%; transform: translateY(-50%) rotate(-90deg); }
   .lq-card-center {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2.5mm;
+    gap: 2mm;
   }
   .lq-card-svg-wrap svg {
-    width: 96mm !important;
-    height: 96mm !important;
+    width: 82mm !important;
+    height: 82mm !important;
   }
   .lq-card-id-pill {
-    font-size: 12pt;
+    font-size: 11pt;
     font-weight: 800;
     color: #334155;
   }

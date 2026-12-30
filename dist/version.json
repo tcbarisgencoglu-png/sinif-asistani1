@@ -1,8 +1,8 @@
 {
-  "version": "1.0.159",
+  "version": "1.0.160",
   "releaseDate": "2026-12-30",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.159 Yayında!",
+  "title": "Sınıf Asistanı v1.0.160 Yayında!",
   "description": "Kartlı Canlı Quiz (A5 Büyük Boy 1 A4'e 2 Kart & 1024px Uzak Tarama) ve Android Sabit Keystore İmzalı Derleme",
   "features": [
     "A5 Büyük Boy Öğrenci Quiz Kartları: 1 A4 sayfasına 2 adet A5 kart (9,6 cm matris ve büyük A/B/C/D harfleri) basılır; arka sıralardan bile rahatça okunur.",
