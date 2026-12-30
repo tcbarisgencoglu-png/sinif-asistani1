@@ -2108,6 +2108,31 @@
       return this.pushLiveEvent('board_message', payload);
     },
 
+    // 2g-2. Kartlı Canlı Quiz Oturumu (Masaüstü -> Terminal) & Tarama Sonuçları (Terminal -> Masaüstü)
+    async pushLiveQuizSession(sessionPayload) {
+      if (!this.syncCode) return;
+      const payload = {
+        ...(sessionPayload || {}),
+        type: 'live_quiz_session',
+        source: 'desktop',
+        timestamp: new Date().toISOString()
+      };
+      return this.pushLiveEvent('live_quiz_session', payload);
+    },
+
+    async pushLiveQuizScan(sessionId, questionIndex, answers) {
+      if (!this.syncCode) return;
+      const payload = {
+        type: 'live_quiz_scan',
+        source: 'terminal',
+        sessionId: sessionId || null,
+        questionIndex: typeof questionIndex === 'number' ? questionIndex : 0,
+        answers: Array.isArray(answers) ? answers : [],
+        timestamp: new Date().toISOString()
+      };
+      return this.pushLiveEvent('live_quiz_scan', payload);
+    },
+
     // 2h. Akıllı Tahta Kilit Durumu Güncellemesi Gönder (Masaüstünden)
     // Ayrı bir BOARD_LOCK_STATUS satırında tutulur ki diğer LIVE_EVENT'ler tarafından ezilmesin ve cihaz saat farkından etkilenmesin
     async pushLiveDesktopLockStatus(isLocked, meta) {
@@ -3423,6 +3448,13 @@
         }
       }
 
+      // 4b. CANLI KARTLI QUIZ TARAMASI (Terminalden -> Masaüstüne)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'live_quiz_scan') {
+        if (window.LivePaperQuiz && typeof window.LivePaperQuiz.handleRemoteScan === 'function') {
+          window.LivePaperQuiz.handleRemoteScan(payload);
+        }
+      }
+
       // 5. MASTER_STATE GÜNCELLEMESİ (Terminalden toplu fırlatılmışsa)
       else if (record.exam_id === 'MASTER_STATE' && payload && payload.source !== 'desktop') {
         let stateModified = false;
@@ -3943,6 +3975,13 @@
           }
         } catch (err) {
           console.warn('Canlı ödev terminale işlenemedi:', err);
+        }
+      }
+
+      // 8. KARTLI CANLI QUIZ OTURUMU (Masaüstünden -> Terminale)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'live_quiz_session') {
+        if (window.CompanionLiveQuiz && typeof window.CompanionLiveQuiz.handleRemoteSession === 'function') {
+          window.CompanionLiveQuiz.handleRemoteSession(payload);
         }
       }
     },

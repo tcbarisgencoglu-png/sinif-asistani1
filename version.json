@@ -1,14 +1,14 @@
 {
-  "version": "1.0.154",
+  "version": "1.0.155",
   "releaseDate": "2026-12-30",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.154 Yayında!",
-  "description": "Görevler Sekmesi Tam Gruplama (Test & Proje/Ödev Kaşe Damgaları, Toplu Optik/Karne Seçimi) ve Masaüstü Ders Cepli Ödev Verme & El Terminaline Canlı İletim",
+  "title": "Sınıf Asistanı v1.0.155 Yayında!",
+  "description": "Kartlı Canlı Quiz (Wayground Modu): 4 Yönlü Öğrenci Quiz Kartları, Telefon Kamerasıyla Çoklu Kart Tarama, Bireysel & Grup Modu, Resimli Hızlı Soru Ekleme",
   "features": [
-    "Görevler Sekmesi Tam Gruplama: Hem test hem de proje/ödev görevleri kendi grupları içinde listelenir; en alttaki uzun tekil kart listesi kaldırıldı.",
-    "Kaşe Baskı Damgaları & Grup Aksiyonları: Grup kartları TEST veya PROJE / ÖDEV kaşesi ile damgalandı; test gruplarında Yazdır butonu artık Optik Form veya Sınav Karnesi toplu yazdırma seçeneği sunar, proje/ödev gruplarında ise Sil ve genişletme oku yer alır.",
-    "Masaüstü Ders Cepli Ödev Verme: Masaüstü Ödev Ver penceresi el terminaliyle aynı hızlı ders kartları ve ders cebi yapısına kavuşturuldu.",
-    "Masaüstünden El Terminaline Canlı Ödev İletimi: Masaüstünden verilen veya güncellenen ödevler ders cepleriyle birlikte anında el terminaline aktarılır."
+    "Kartlı Canlı Quiz (Akıllı Tahta): Yalnızca 4 şıklı çoktan seçmeli (test) sorularla çalışan tam ekran canlı quiz modu eklendi.",
+    "Bireysel & Grup Yarışması: Kurulumda bireysel veya grup modu seçilebilir; her grup kartında hızlı öğrenci arama ve sürüklemeden tek tıkla üye ekleme/taşıma desteği sunulur.",
+    "Resimli Hızlı Soru Ekleme & AI Entegrasyonu: Modal içinden görselli çoktan seçmeli soru eklenebilir veya Yapay Zeka ile test paketi üretilebilir.",
+    "El Terminali Çoklu Kart Tarayıcı: Telefon kamerasıyla tek karede birden fazla öğrencinin A/B/C/D yönelimli kartını okuyup tahtaya canlı iletir."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

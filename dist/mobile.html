@@ -11,7 +11,7 @@
   <link rel="shortcut icon" href="icons/icon-128.png" type="image/png">
 
   <!-- Hafif Mobil Tasarım Sistemi -->
-  <link rel="stylesheet" href="css/companion.css?v=1.0.154">
+  <link rel="stylesheet" href="css/companion.css?v=1.0.155">
 
   <!-- Çevrim Dışı İkon Kütüphanesi -->
   <script src="js/lucide.min.js"></script>
@@ -445,7 +445,12 @@
           </div>
           <div class="c-mini-tile-title">Katkı &amp; Tedarik</div>
         </div>
-        <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
+        <div class="c-mini-tile-card" onclick="window.Companion.showView('live-quiz'); if (window.CompanionLiveQuiz) window.CompanionLiveQuiz.init();" title="Kartlı Canlı Quiz (Çoklu Tarama)">
+          <div class="c-mini-tile-icon-wrap" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(139, 92, 246, 0.14)); color: #6366f1;">
+            <i data-lucide="scan-line" style="width: 20px; height: 20px;"></i>
+          </div>
+          <div class="c-mini-tile-title">Canlı Quiz</div>
+        </div>
         <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
         <div class="c-mini-tile-card is-empty" aria-hidden="true"></div>
       </div>
@@ -460,7 +465,7 @@
           <div class="c-dash-info-teacher" id="appbar-teacher-name">Öğretmen</div>
         </div>
         <div class="c-dash-info-right">
-          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.154</span>
+          <span id="companion-version-badge" style="font-size: 10px; background: rgba(255,255,255,0.22); padding: 1.5px 7px; border-radius: 999px; font-weight: 700; color: #fff; margin-left: 6px; letter-spacing: 0.3px;">v1.0.155</span>
         </div>
       </div>
     </section>
@@ -982,6 +987,30 @@
 
       <div id="contrib-mobile-list-view"></div>
       <div id="contrib-mobile-detail-view" style="display: none;"></div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         EKRAN: KARTLI CANLI QUIZ (ÇOKLU KART TARAYICI)
+         ----------------------------------------------------------------------- -->
+    <section class="c-view" id="view-live-quiz" style="display: none;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <button type="button" class="c-icon-btn" onclick="if (window.CompanionLiveQuiz) window.CompanionLiveQuiz.exitView();">
+            <i data-lucide="arrow-left" style="width: 20px; height: 20px;"></i>
+          </button>
+          <div style="overflow: hidden;">
+            <h2 style="font-size: 18px; font-weight: 800; color: #ffffff; line-height: 1.2; margin: 0;">Kartlı Canlı Quiz</h2>
+            <span id="c-lq-subtitle" style="font-size: 11px; color: #93c5fd;">Çoklu Kart Kamera Tarayıcısı</span>
+          </div>
+        </div>
+        <button type="button" class="c-icon-btn" title="Tahtadan Eşitle" onclick="window.Companion.handleRefreshButton()">
+          <i data-lucide="rotate-cw" style="width: 17px; height: 17px;"></i>
+        </button>
+      </div>
+
+      <div id="c-lq-container">
+        <!-- companion-live-quiz.js dinamik dolduracak -->
+      </div>
     </section>
 
   </main>
@@ -2034,7 +2063,7 @@
 
         <!-- Versiyon Bilgisi -->
         <div style="text-align: center; margin-top: 14px; font-size: 11px; color: #94a3b8; font-weight: 600;">
-          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.154</span>
+          Sınıf Asistanı El Terminali • <span id="settings-modal-version" style="color: #4f46e5; font-weight: 800;">v1.0.155</span>
         </div>
 
       </div>
@@ -2918,20 +2947,22 @@
   </div>
 
   <!-- QR, Bulut & OMR Analiz Motorları -->
-  <script src="js/supabase-config.js?v=1.0.154"></script>
-  <script src="js/cloud-sync.js?v=1.0.154"></script>
+  <script src="js/supabase-config.js?v=1.0.155"></script>
+  <script src="js/cloud-sync.js?v=1.0.155"></script>
   <script src="js/qrcode.min.js"></script>
   <script src="js/jsqr.js"></script>
-  <script src="js/omr-engine.js?v=1.0.154"></script>
-  <script src="js/companion-omr.js?v=1.0.154"></script>
-  <script src="js/companion-behavior.js?v=1.0.154"></script>
-  <script src="js/companion-homework.js?v=1.0.154"></script>
-  <script src="js/companion-books.js?v=1.0.154"></script>
-  <script src="js/companion-schedule.js?v=1.0.154"></script>
-  <script src="js/companion-reports.js?v=1.0.154"></script>
-  <script src="js/companion-contributions.js?v=1.0.154"></script>
+  <script src="js/omr-engine.js?v=1.0.155"></script>
+  <script src="js/companion-omr.js?v=1.0.155"></script>
+  <script src="js/companion-behavior.js?v=1.0.155"></script>
+  <script src="js/companion-homework.js?v=1.0.155"></script>
+  <script src="js/companion-books.js?v=1.0.155"></script>
+  <script src="js/companion-schedule.js?v=1.0.155"></script>
+  <script src="js/companion-reports.js?v=1.0.155"></script>
+  <script src="js/companion-contributions.js?v=1.0.155"></script>
+  <script src="js/live-quiz-cards.js?v=1.0.155"></script>
+  <script src="js/companion-live-quiz.js?v=1.0.155"></script>
 
   <!-- Çekirdek Kontrolcü -->
-  <script src="js/companion.js?v=1.0.154"></script>
+  <script src="js/companion.js?v=1.0.155"></script>
 </body>
 </html>
