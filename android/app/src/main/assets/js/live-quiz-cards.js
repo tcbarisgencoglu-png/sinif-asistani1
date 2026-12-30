@@ -87,7 +87,7 @@
    * Öğrenci hangi harfi seçtiyse o harf EN ÜSTTE olacak şekilde kartı döndürür.
    */
   function generatePrintableQuizCardHTML(cardId, labelText = '') {
-    const svg = generateQuizMarkerSVG(cardId, 160);
+    const svg = generateQuizMarkerSVG(cardId, 400);
     const safeLabel = String(labelText || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `
       <div class="lq-print-card">

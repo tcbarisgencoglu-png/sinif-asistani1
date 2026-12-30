@@ -144,7 +144,7 @@
     if (video && video.readyState >= 2 && window.LiveQuizCards) {
       const vw = video.videoWidth || 640;
       const vh = video.videoHeight || 480;
-      const targetW = Math.min(640, vw);
+      const targetW = Math.min(1024, vw);
       const targetH = Math.round(targetW * (vh / vw));
 
       if (!runScanLoop._workCanvas) {

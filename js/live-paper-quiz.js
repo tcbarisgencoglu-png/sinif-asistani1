@@ -329,8 +329,8 @@
     if (!area) return;
 
     let html = '';
-    for (let i = 0; i < students.length; i += 4) {
-      const slice = students.slice(i, i + 4);
+    for (let i = 0; i < students.length; i += 2) {
+      const slice = students.slice(i, i + 2);
       html += `<div class="lq-print-page">`;
       slice.forEach(s => {
         html += window.LiveQuizCards.generatePrintableQuizCardHTML(s.cardId, s.name);

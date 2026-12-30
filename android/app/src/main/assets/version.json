@@ -1,12 +1,13 @@
 {
-  "version": "1.0.158",
+  "version": "1.0.159",
   "releaseDate": "2026-12-30",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.158 Yayında!",
-  "description": "Android Sabit İmza (Keystore) Altyapısı — Gelecek Sürümlerde Uygulamayı Silmeden Üzerine Güncelleme Desteği",
+  "title": "Sınıf Asistanı v1.0.159 Yayında!",
+  "description": "Kartlı Canlı Quiz (A5 Büyük Boy 1 A4'e 2 Kart & 1024px Uzak Tarama) ve Android Sabit Keystore İmzalı Derleme",
   "features": [
-    "Android Sabit İmza (Release Keystore): Tüm Android APK derlemeleri artık sabit imza anahtarıyla imzalanır; gelecek sürümlerde mevcut uygulamayı kaldırmadan doğrudan üzerine kurarak güncelleyebilirsiniz.",
-    "Kartlı Canlı Quiz (Wayground Modu): 4 yönlü öğrenci kartları, çoklu kamera tarama, bireysel/grup modu ve resimli hızlı soru ekleme desteği dahildir."
+    "A5 Büyük Boy Öğrenci Quiz Kartları: 1 A4 sayfasına 2 adet A5 kart (9,6 cm matris ve büyük A/B/C/D harfleri) basılır; arka sıralardan bile rahatça okunur.",
+    "1024px Yüksek Çözünürlüklü Çoklu Tarama: Telefon kamerası tek karede daha uzak ve küçük kartları da net şekilde yakalar.",
+    "Android Sabit İmza (Release Keystore): Bundan sonraki tüm sürümlerde uygulamayı silmeden doğrudan üzerine kurarak güncelleme yapabilirsiniz."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }
