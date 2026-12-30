@@ -1,17 +1,14 @@
 {
-  "version": "1.0.153",
-  "releaseDate": "2026-12-24",
+  "version": "1.0.154",
+  "releaseDate": "2026-12-30",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.153 Yayında!",
-  "description": "Ders Araçları Sekmesi (Kesirler, Saat & Zaman, Geometrik Cisimler, TYMM 6. Sınıf Kuvvet & Hareket), Tüm Sekmelerde Canlı Ders Süresi, Güçlendirilmiş Teneffüs Kilidi ve Güncel Kullanım Kılavuzu",
+  "title": "Sınıf Asistanı v1.0.154 Yayında!",
+  "description": "Görevler Sekmesi Tam Gruplama (Test & Proje/Ödev Kaşe Damgaları, Toplu Optik/Karne Seçimi) ve Masaüstü Ders Cepli Ödev Verme & El Terminaline Canlı İletim",
   "features": [
-    "Ders Materyalleri → Ders Araçları: Tamamen çevrimdışı çalışan, akıllı tahta Tam Ekran ve Öğrenci Seç entegrasyonlu 4 yeni etkileşimli araç eklendi (Kesirler Atölyesi, Saat & Zaman Atölyesi, Geometrik Cisimler & Şekiller, TYMM 6. Sınıf Kuvvet & Hareket Laboratuvarı).",
-    "Kesirler Atölyesi (İlkokul 3-4 / Ortaokul 5-8): Pizza, Çikolata, Daire, Şerit ve Sayı Doğrusu modelleriyle 6 etkileşimli mod ve Hızlı Etkinlik.",
-    "Saat & Zaman Atölyesi (İlkokul 1-4 / Ortaokul 5-8): Sürüklenebilir analog saat, Türkçe okuma, akrep–yelkovan açısı, saniye ibresi, geçen zaman çizelgesi ve birim dönüşümleri.",
-    "Geometrik Cisimler & Şekiller: Döndürülebilir 3B cisimler, yüz/ayrıt/köşe vurgulama, 2B şekiller, açınımlar (net), Euler formülü ve alan/hacim hesabı.",
-    "Kuvvet & Hareket Laboratuvarı (TYMM 6. Sınıf Fen Bilimleri): FB.6.2.1–6.2.3 uyumlu çoklu kuvvet bileşke ve denge deneyi, doğrusal gidiş-dönüş sürat/hız karşılaştırması ve durdur/devam et kontrollü animasyon.",
-    "Tam Ekran Öğrenci Seçme ve Canlı Ders Süresi: Tam ekranda Öğrenci Seç penceresi aracın üstünde açılır; kalan ders süresi tüm sekmelerde ve uyku dönüşünde canlı güncellenir.",
-    "Teneffüs Kilidi ve Kullanım Kılavuzu: Teneffüs kilidinin zil dakikasında tetiklenmesi, tüm ders saatlerini kapsaması ve gecikmeli yüklemede otomatik devreye girmesi sağlandı; kullanım kılavuzu güncellendi."
+    "Görevler Sekmesi Tam Gruplama: Hem test hem de proje/ödev görevleri kendi grupları içinde listelenir; en alttaki uzun tekil kart listesi kaldırıldı.",
+    "Kaşe Baskı Damgaları & Grup Aksiyonları: Grup kartları TEST veya PROJE / ÖDEV kaşesi ile damgalandı; test gruplarında Yazdır butonu artık Optik Form veya Sınav Karnesi toplu yazdırma seçeneği sunar, proje/ödev gruplarında ise Sil ve genişletme oku yer alır.",
+    "Masaüstü Ders Cepli Ödev Verme: Masaüstü Ödev Ver penceresi el terminaliyle aynı hızlı ders kartları ve ders cebi yapısına kavuşturuldu.",
+    "Masaüstünden El Terminaline Canlı Ödev İletimi: Masaüstünden verilen veya güncellenen ödevler ders cepleriyle birlikte anında el terminaline aktarılır."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

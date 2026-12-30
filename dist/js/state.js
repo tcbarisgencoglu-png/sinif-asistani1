@@ -4727,6 +4727,8 @@ class StateManager {
     const homework = {
       id: 'hw_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
       title: hwData.title,
+      definition: hwData.definition || '',
+      tasks: Array.isArray(hwData.tasks) ? hwData.tasks : [],
       description: hwData.description || '',
       dueDate: hwData.dueDate,
       branch: hwData.branch || '',
@@ -4741,9 +4743,12 @@ class StateManager {
   updateHomework(id, hwData) {
     const index = this.state.homeworks.findIndex(h => h.id === id);
     if (index !== -1) {
+      const existing = this.state.homeworks[index];
       this.state.homeworks[index] = {
-        ...this.state.homeworks[index],
+        ...existing,
         title: hwData.title,
+        definition: hwData.definition !== undefined ? hwData.definition : (existing.definition || ''),
+        tasks: hwData.tasks !== undefined ? (Array.isArray(hwData.tasks) ? hwData.tasks : []) : (existing.tasks || []),
         description: hwData.description || '',
         dueDate: hwData.dueDate
       };

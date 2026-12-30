@@ -279,7 +279,7 @@
       <div id="sidebar-demo-container"></div>
       
       <div class="sidebar-footer" style="padding: 1rem; text-align: center; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color);">
-        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.153</span>
+        <span id="app-sidebar-version-text">Sınıf Asistanı v1.0.154</span>
       </div>
     </aside>
 
@@ -8622,9 +8622,9 @@
     </div>
   </div>
 
-  <!-- MODAL: ÖDEV VER (WhatsApp Gönder) -->
+  <!-- MODAL: ÖDEV VER (Ders Cepleri + WhatsApp Gönder) -->
   <div class="modal" id="modal-hw-send">
-    <div class="modal-content" style="max-width: 520px;">
+    <div class="modal-content" style="max-width: 580px;">
       <div class="modal-header" style="background: linear-gradient(135deg, rgba(37,211,102,0.12), rgba(37,211,102,0.04)); border-bottom: 1px solid rgba(37,211,102,0.2);">
         <div style="display: flex; align-items: center; gap: 0.6rem;">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#25d366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
@@ -8633,18 +8633,47 @@
         <button class="close-btn">&times;</button>
       </div>
       <form id="form-hw-send">
-        <div class="modal-body">
+        <div class="modal-body" style="max-height: 72vh; overflow-y: auto;">
           <input type="hidden" id="hw-send-date">
           <input type="hidden" id="hw-send-dayname">
 
           <div class="form-group">
-            <label for="hw-send-title-input" style="font-weight: 600;">📝 Ödev Konusu <span style="color: var(--danger);">*</span></label>
-            <input type="text" class="form-control" id="hw-send-title-input" required placeholder="Örn: Matematik - Kesirler Çalışması">
+            <label for="hw-send-definition-input" style="font-weight: 600; display: flex; justify-content: space-between; align-items: center;">
+              <span>🔖 Ödev Tanımı / Başlığı</span>
+              <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">(Opsiyonel)</span>
+            </label>
+            <input type="text" class="form-control" id="hw-send-definition-input" placeholder="Örn: 2. Fasikül 7. Hafta / Hafta Sonu Ödevi...">
           </div>
+
           <div class="form-group">
-            <label for="hw-send-desc-input" style="font-weight: 600;">📋 Ödev Detayları</label>
-            <textarea class="form-control" id="hw-send-desc-input" rows="3" placeholder="Kitap sayfaları, çalışma kağıdı numarası vb..."></textarea>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.45rem;">
+              <label style="font-weight: 600; margin: 0;">📚 Ödev Konusu & Görevleri <span style="color: var(--danger);">*</span></label>
+              <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Ders kartına tıklayarak ekleyin</span>
+            </div>
+
+            <div id="hw-send-subject-chips" class="hw-send-subject-chips">
+              <button type="button" class="hw-send-sub-chip" data-subject="Türkçe">Türkçe</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="Matematik">Matematik</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="Fen Bilimleri">Fen Bilimleri</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="Sosyal Bilgiler">Sosyal Bilgiler</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="Hayat Bilgisi">Hayat Bilgisi</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="İngilizce">İngilizce</button>
+              <button type="button" class="hw-send-sub-chip" data-subject="Din Kültürü">Din Kültürü</button>
+            </div>
+
+            <div id="hw-send-selected-subjects-list" class="hw-send-tasks-container" style="display: none;"></div>
+
+            <textarea class="form-control" id="hw-send-title-input" rows="2" placeholder="Ders kartlarına tıklayarak görev ekleyin veya doğrudan buraya ödev konusunu yazın..."></textarea>
           </div>
+
+          <div class="form-group">
+            <label for="hw-send-desc-input" style="font-weight: 600; display: flex; justify-content: space-between; align-items: center;">
+              <span>📋 Velilere Not / Ek Açıklama</span>
+              <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">(İsteğe bağlı)</span>
+            </label>
+            <input type="text" class="form-control" id="hw-send-desc-input" placeholder="Örn: Çalışma kağıdı çantada, lütfen kontrol ediniz.">
+          </div>
+
           <div class="form-group">
             <label for="hw-send-due-input" style="font-weight: 600;">📅 Son Teslim Tarihi</label>
             <input type="text" class="form-control" id="hw-send-due-input" data-datepicker="true" placeholder="GG.AA.YYYY" required>
@@ -10909,6 +10938,42 @@
     </div>
   </div>
 
+  <!-- MODAL: TEST GÖREVİ TOPLU YAZDIRMA SEÇENEĞİ (OPTİK FORM / SINAV KARNESİ) -->
+  <div class="modal" id="modal-task-group-print-choice">
+    <div class="modal-content" style="--max-width: 460px;">
+      <div class="modal-header">
+        <h3 style="display: flex; align-items: center; gap: 0.5rem; color: var(--primary); margin: 0; font-size: 1.08rem;">
+          <i data-lucide="printer"></i> Toplu Yazdırma Seçeneği
+        </h3>
+        <button class="close-btn" id="btn-close-task-group-print-choice-x">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.85rem;">
+        <p id="task-group-print-choice-subtitle" style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;"></p>
+        <button type="button" class="task-print-choice-btn" id="btn-group-print-optical">
+          <div class="task-print-choice-icon optical">
+            <i data-lucide="scan-line" style="width: 22px; height: 22px;"></i>
+          </div>
+          <div class="task-print-choice-text">
+            <strong>Optik Formları Toplu Yazdır (A4)</strong>
+            <span>Gruptaki tüm öğrenciler için A4 görev optik formlarını hazırlar.</span>
+          </div>
+        </button>
+        <button type="button" class="task-print-choice-btn" id="btn-group-print-report-cards">
+          <div class="task-print-choice-icon report">
+            <i data-lucide="file-check-2" style="width: 22px; height: 22px;"></i>
+          </div>
+          <div class="task-print-choice-text">
+            <strong>Sınav Karnelerini Toplu Yazdır (A4)</strong>
+            <span>Okunmuş/tamamlanmış öğrencilerin sınav karnelerini yazdırır.</span>
+          </div>
+        </button>
+      </div>
+      <div class="modal-footer" style="padding: 0.85rem 1.5rem; display: flex; justify-content: flex-end; border-top: 1px solid var(--border-color);">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-task-group-print-choice">İptal</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: GÖREV TESLİM AL & PUAN DEĞERLENDİRME -->
   <div class="modal" id="modal-complete-task">
     <div class="modal-content" style="--max-width: 440px;">
@@ -11470,12 +11535,12 @@
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; background: var(--bg-secondary); border-radius: 10px; border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Mevcut:</span>
-            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.153</span>
+            <span id="update-current-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: var(--border-color); color: var(--text-secondary); padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.154</span>
           </div>
           <i data-lucide="arrow-right" style="width: 16px; height: 16px; color: #6366f1;"></i>
           <div style="display: flex; align-items: center; gap: 0.4rem;">
             <span style="font-size: 0.75rem; color: #6366f1; font-weight: 600;">Yeni Sürüm:</span>
-            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.153</span>
+            <span id="update-latest-version" class="badge" style="font-size: 0.8rem; font-weight: 700; background: #6366f1; color: white; padding: 0.2rem 0.5rem; border-radius: 6px;">v1.0.154</span>
           </div>
         </div>
 
@@ -11739,7 +11804,7 @@
           <div>
             <h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               Sınıf Asistanı Masaüstü Uygulaması
-              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.153 (En Son)</span>
+              <span id="download-app-version-badge" class="badge" style="font-size: 0.75rem; background: var(--primary); color: white; padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 600;">v1.0.154 (En Son)</span>
             </h3>
             <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">Akıllı tahta ve bilgisayarınızda internet olmadan da tam performans çalışın.</p>
           </div>
@@ -11767,7 +11832,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani_1.0.153_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
+              <a id="btn-download-deb" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani_1.0.154_amd64.deb" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #ef4444; border-color: #ef4444; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Pardus (.deb) İndir
               </a>
               <button type="button" onclick="window.openPardusInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(239, 68, 68, 0.12); border: 1px dashed rgba(239, 68, 68, 0.5); color: #f87171; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11794,7 +11859,7 @@
               </p>
             </div>
             <div>
-              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani_1.0.153_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
+              <a id="btn-download-exe" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani_1.0.154_x64-setup.exe" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #0284c7; border-color: #0284c7; font-weight: 600;">
                 <i data-lucide="download" style="width: 16px; height: 16px;"></i> Windows (.exe) İndir
               </a>
               <button type="button" onclick="window.openWinInstallHelpModal()" style="width: 100%; margin-top: 0.5rem; background: rgba(2, 132, 199, 0.12); border: 1px dashed rgba(2, 132, 199, 0.5); color: #38bdf8; border-radius: var(--radius-sm, 8px); padding: 0.45rem 0.5rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s ease;">
@@ -11822,13 +11887,13 @@
             </div>
             <div>
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani_1.0.153_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
+                <a id="btn-download-dmg" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani_1.0.154_aarch64.dmg" target="_blank" class="btn btn-primary" style="flex: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: #8b5cf6; border-color: #8b5cf6; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none;">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Apple Silicon
                   </span>
                   <span style="font-size: 0.67rem; opacity: 0.92; font-weight: 500;">(M1 / M2 / M3 / M4)</span>
                 </a>
-                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani_1.0.153_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
+                <a id="btn-download-dmg-intel" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani_1.0.154_x64.dmg" target="_blank" class="btn btn-secondary" style="flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; font-weight: 600; padding: 0.5rem 0.35rem; font-size: 0.78rem; text-align: center; text-decoration: none; border: 1px solid rgba(139, 92, 246, 0.45); color: var(--text-primary);">
                   <span style="display: flex; align-items: center; gap: 0.25rem; font-weight: 700;">
                     <i data-lucide="download" style="width: 14px; height: 14px;"></i> Intel Mac
                   </span>
@@ -11858,7 +11923,7 @@
                 Derste masaları gezerken tek dokunuşla ödev kontrolü, ders akışı ve hızlı yoklama için mobil uygulama paketi.
               </p>
             </div>
-            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
+            <a id="btn-download-apk" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani.apk" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #16a34a; border-color: #16a34a; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> Android (.apk) İndir
             </a>
           </div>
@@ -11880,7 +11945,7 @@
                 <strong>Kurulum gerektirmez!</strong> Özellikle ortaokul modunda sınıf sınıf gezen branş öğretmenleri, uygulamayı Flash diskine (USB) yükleyerek tüm sınıflardaki akıllı tahtalarda doğrudan flash bellek üzerinden tak-çalıştır şeklinde kullanabilir.
               </p>
             </div>
-            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.153/sinif-asistani_1.0.153_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
+            <a id="btn-download-appimage" href="https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/download/v1.0.154/sinif-asistani_1.0.154_amd64.AppImage" target="_blank" class="btn btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #10b981; border-color: #10b981; font-weight: 600;">
               <i data-lucide="download" style="width: 16px; height: 16px;"></i> AppImage (USB Uyumlu) İndir
             </a>
           </div>

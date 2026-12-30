@@ -22,9 +22,14 @@ const modalHwSend = document.getElementById('modal-hw-send');
 const formHwSend = document.getElementById('form-hw-send');
 const hwSendDateInput = document.getElementById('hw-send-date');
 const hwSendDaynameInput = document.getElementById('hw-send-dayname');
+const hwSendDefinitionInput = document.getElementById('hw-send-definition-input');
+const hwSendSubjectChips = document.getElementById('hw-send-subject-chips');
+const hwSendSelectedSubjectsList = document.getElementById('hw-send-selected-subjects-list');
 const hwSendTitleInput = document.getElementById('hw-send-title-input');
 const hwSendDescInput = document.getElementById('hw-send-desc-input');
 const hwSendDueInput = document.getElementById('hw-send-due-input');
+
+let selectedHwSubjectTasks = {}; // { "Türkçe": "Sayfa 42", ... }
 const modalHwSendTitle = document.getElementById('modal-hw-send-title');
 const hwSendPreview = document.getElementById('hw-send-preview');
 const hwSendPreviewText = document.getElementById('hw-send-preview-text');
@@ -94,7 +99,20 @@ function buildWhatsAppMessage(hw, dayName) {
   const dueFormatted = formatDateStr(hw.dueDate);
   let msg = `*📚 ÖDEV BİLDİRİMİ*\n\n`;
   msg += `*Gün:* ${dayName}\n`;
-  msg += `*Konu:* ${hw.title}\n`;
+  if (hw.definition && hw.definition.trim()) {
+    msg += `*Tanım:* ${hw.definition.trim()}\n`;
+  }
+  if (Array.isArray(hw.tasks) && hw.tasks.length > 0) {
+    msg += `*Görevler:*\n`;
+    hw.tasks.forEach(entry => {
+      msg += `▫️ *${entry.subject}:* ${entry.task}\n`;
+    });
+    if (hw.generalTask && hw.generalTask.trim()) {
+      msg += `▫️ *Diğer:* ${hw.generalTask.trim()}\n`;
+    }
+  } else {
+    msg += `*Konu:* ${hw.title}\n`;
+  }
   if (hw.description && hw.description.trim()) {
     msg += `*Detay:* ${hw.description.trim()}\n`;
   }
@@ -251,21 +269,166 @@ function sendToWhatsApp(hw, dayName, forceShareModal = false) {
 }
 
 // -------------------------------------------------------
-// Önizleme güncelle (Ödev Ver Modalı)
+// Ders Cepleri (Subject Pockets) Yardımcıları (Ödev Ver Modalı)
 // -------------------------------------------------------
-function updateSendPreview() {
-  const title = hwSendTitleInput ? hwSendTitleInput.value.trim() : '';
+function escapeHwHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function updateHwSendSubjectChipsState() {
+  if (!hwSendSubjectChips) return;
+  const chips = hwSendSubjectChips.querySelectorAll('.hw-send-sub-chip');
+  chips.forEach(chip => {
+    const subj = chip.getAttribute('data-subject') || chip.textContent.trim();
+    if (selectedHwSubjectTasks[subj] !== undefined) {
+      chip.classList.add('active');
+    } else {
+      chip.classList.remove('active');
+    }
+  });
+}
+
+function renderHwSendSubjectCards(focusSubject = null) {
+  if (!hwSendSelectedSubjectsList) return;
+  const keys = Object.keys(selectedHwSubjectTasks);
+
+  if (keys.length === 0) {
+    hwSendSelectedSubjectsList.innerHTML = '';
+    hwSendSelectedSubjectsList.style.display = 'none';
+    if (hwSendTitleInput) {
+      hwSendTitleInput.placeholder = 'Ders kartlarına tıklayarak görev ekleyin veya doğrudan buraya ödev konusunu yazın...';
+    }
+    return;
+  }
+
+  hwSendSelectedSubjectsList.style.display = 'flex';
+  if (hwSendTitleInput) {
+    hwSendTitleInput.placeholder = 'Ek açıklama / diğer genel ödev görevi (Opsiyonel)...';
+  }
+
+  const TAG_CLASSES = {
+    'Türkçe': 'tag-turkce',
+    'Matematik': 'tag-matematik',
+    'Fen Bilimleri': 'tag-fen',
+    'Sosyal Bilgiler': 'tag-sosyal',
+    'Hayat Bilgisi': 'tag-hayat',
+    'İngilizce': 'tag-ingilizce',
+    'Din Kültürü': 'tag-din'
+  };
+
+  hwSendSelectedSubjectsList.innerHTML = keys.map(subj => {
+    const val = escapeHwHtml(selectedHwSubjectTasks[subj] || '');
+    const tagClass = TAG_CLASSES[subj] || '';
+    const safeSubj = escapeHwHtml(subj);
+    return `
+      <div class="hw-send-subject-card" data-subject="${safeSubj}">
+        <div class="hw-send-sub-card-header">
+          <span class="hw-send-sub-tag ${tagClass}">${safeSubj}</span>
+          <button type="button" class="hw-send-sub-del-btn" data-remove-subject="${safeSubj}" title="Dersi kaldır">✕</button>
+        </div>
+        <input type="text"
+               class="hw-send-sub-task-input"
+               data-subject-input="${safeSubj}"
+               placeholder="${safeSubj} ödev konusu / sayfalar (Örn: Sayfa 42-43)..."
+               value="${val}" />
+      </div>
+    `;
+  }).join('');
+
+  hwSendSelectedSubjectsList.querySelectorAll('.hw-send-sub-del-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const subj = btn.getAttribute('data-remove-subject');
+      if (subj && selectedHwSubjectTasks[subj] !== undefined) {
+        delete selectedHwSubjectTasks[subj];
+        updateHwSendSubjectChipsState();
+        renderHwSendSubjectCards();
+        updateSendPreview();
+      }
+    });
+  });
+
+  hwSendSelectedSubjectsList.querySelectorAll('.hw-send-sub-task-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const subj = inp.getAttribute('data-subject-input');
+      if (subj) {
+        selectedHwSubjectTasks[subj] = inp.value;
+        updateSendPreview();
+      }
+    });
+  });
+
+  if (focusSubject) {
+    setTimeout(() => {
+      const targetInp = hwSendSelectedSubjectsList.querySelector(`[data-subject-input="${CSS.escape(focusSubject)}"]`);
+      if (targetInp) targetInp.focus();
+    }, 30);
+  }
+}
+
+function toggleHwSendSubject(subjName) {
+  const isAlreadySelected = selectedHwSubjectTasks[subjName] !== undefined;
+  if (isAlreadySelected) {
+    delete selectedHwSubjectTasks[subjName];
+  } else {
+    selectedHwSubjectTasks[subjName] = '';
+  }
+  updateHwSendSubjectChipsState();
+  renderHwSendSubjectCards(isAlreadySelected ? null : subjName);
+  updateSendPreview();
+}
+
+function collectHwSendData() {
+  const definition = hwSendDefinitionInput ? hwSendDefinitionInput.value.trim() : '';
+  const generalTask = hwSendTitleInput ? hwSendTitleInput.value.trim() : '';
   const desc = hwSendDescInput ? hwSendDescInput.value.trim() : '';
   const dueRaw = hwSendDueInput ? hwSendDueInput.value : '';
   const due = window.toISODate ? window.toISODate(dueRaw) : dueRaw;
+
+  const subjectEntries = [];
+  for (const [subj, taskText] of Object.entries(selectedHwSubjectTasks)) {
+    const cleanTask = String(taskText || '').trim();
+    subjectEntries.push({
+      subject: subj,
+      task: cleanTask || 'Ödev verildi'
+    });
+  }
+
+  const taskSummaryParts = subjectEntries.map(e => `${e.subject}: ${e.task}`);
+  if (generalTask) taskSummaryParts.push(generalTask);
+  const tasksSummary = taskSummaryParts.join(' • ');
+
+  let fullTitle = '';
+  if (definition && tasksSummary) fullTitle = `${definition}: ${tasksSummary}`;
+  else if (definition) fullTitle = definition;
+  else fullTitle = tasksSummary;
+
+  return { definition, generalTask, subjectEntries, fullTitle, desc, due };
+}
+
+// -------------------------------------------------------
+// Önizleme güncelle (Ödev Ver Modalı)
+// -------------------------------------------------------
+function updateSendPreview() {
+  const { definition, generalTask, subjectEntries, fullTitle, desc, due } = collectHwSendData();
   const dayName = hwSendDaynameInput ? hwSendDaynameInput.value : '';
 
-  if (!title || !due) {
+  if ((subjectEntries.length === 0 && !generalTask && !definition) || !due) {
     if (hwSendPreview) hwSendPreview.style.display = 'none';
     return;
   }
 
-  const fakeHw = { title, description: desc, dueDate: due };
+  const fakeHw = {
+    title: fullTitle,
+    definition,
+    tasks: subjectEntries,
+    generalTask,
+    description: desc,
+    dueDate: due
+  };
   const msg = buildWhatsAppMessage(fakeHw, dayName);
   if (hwSendPreviewText) hwSendPreviewText.textContent = msg;
   if (hwSendPreview) hwSendPreview.style.display = 'block';
@@ -277,26 +440,55 @@ function updateSendPreview() {
 function openSendHomeworkModal(dateStr, dayName) {
   if (!modalHwSend) return;
 
+  const state = stateManager.loadState();
+  const selectBranch = document.getElementById('homework-select-branch');
+  const branchFilter = selectBranch ? selectBranch.value : 'all';
+  const existingHw = (state.homeworks || []).find(h =>
+    h && h.dueDate === dateStr &&
+    isHomeworkMatchingBranch(h, branchFilter, state.educationLevel)
+  );
+
+  selectedHwSubjectTasks = {};
+  if (existingHw && Array.isArray(existingHw.tasks) && existingHw.tasks.length > 0) {
+    existingHw.tasks.forEach(entry => {
+      if (entry && entry.subject) {
+        selectedHwSubjectTasks[entry.subject] = entry.task === 'Ödev verildi' ? '' : (entry.task || '');
+      }
+    });
+  }
+
   if (modalHwSendTitle) modalHwSendTitle.textContent = `${dayName} — Ödev Ver`;
   if (hwSendDateInput) hwSendDateInput.value = dateStr;
   if (hwSendDaynameInput) hwSendDaynameInput.value = dayName;
-  if (hwSendTitleInput) hwSendTitleInput.value = '';
-  if (hwSendDescInput) hwSendDescInput.value = '';
+  if (hwSendDefinitionInput) hwSendDefinitionInput.value = (existingHw && existingHw.definition) ? existingHw.definition : '';
+  if (hwSendTitleInput) {
+    hwSendTitleInput.value = (existingHw && (!Array.isArray(existingHw.tasks) || existingHw.tasks.length === 0))
+      ? (existingHw.title || '')
+      : '';
+  }
+  if (hwSendDescInput) hwSendDescInput.value = (existingHw && existingHw.description) ? existingHw.description : '';
   if (hwSendDueInput) hwSendDueInput.value = dateStr;
-  if (hwSendPreview) hwSendPreview.style.display = 'none';
+
+  updateHwSendSubjectChipsState();
+  renderHwSendSubjectCards();
+  updateSendPreview();
 
   modalHwSend.classList.add('active');
 
-  // Önizleme güncelleyicileri bağla
-  if (hwSendTitleInput) {
-    hwSendTitleInput.oninput = updateSendPreview;
+  if (hwSendSubjectChips && !hwSendSubjectChips.dataset.bound) {
+    hwSendSubjectChips.dataset.bound = '1';
+    hwSendSubjectChips.querySelectorAll('.hw-send-sub-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const subj = chip.getAttribute('data-subject') || chip.textContent.trim();
+        toggleHwSendSubject(subj);
+      });
+    });
   }
-  if (hwSendDescInput) {
-    hwSendDescInput.oninput = updateSendPreview;
-  }
-  if (hwSendDueInput) {
-    hwSendDueInput.onchange = updateSendPreview;
-  }
+
+  if (hwSendDefinitionInput) hwSendDefinitionInput.oninput = updateSendPreview;
+  if (hwSendTitleInput) hwSendTitleInput.oninput = updateSendPreview;
+  if (hwSendDescInput) hwSendDescInput.oninput = updateSendPreview;
+  if (hwSendDueInput) hwSendDueInput.onchange = updateSendPreview;
 }
 
 // -------------------------------------------------------
@@ -305,13 +497,10 @@ function openSendHomeworkModal(dateStr, dayName) {
 function saveHomeworkFromSendModal(sendToWA) {
   const dateStr = hwSendDateInput ? hwSendDateInput.value : '';
   const dayName = hwSendDaynameInput ? hwSendDaynameInput.value : '';
-  const title = hwSendTitleInput ? hwSendTitleInput.value.trim() : '';
-  const desc = hwSendDescInput ? hwSendDescInput.value.trim() : '';
-  const dueRaw = hwSendDueInput ? hwSendDueInput.value : '';
-  const due = window.toISODate ? window.toISODate(dueRaw) : dueRaw;
+  const { definition, generalTask, subjectEntries, fullTitle, desc, due } = collectHwSendData();
 
-  if (!title || !due) {
-    if (toastCallback) toastCallback('Lütfen ödev konusu ve son teslim tarihini girin.', 'warning');
+  if ((subjectEntries.length === 0 && !generalTask && !definition) || !due) {
+    if (toastCallback) toastCallback('Lütfen en az bir ders seçin veya ödev konusunu ve teslim tarihini girin.', 'warning');
     return;
   }
 
@@ -327,15 +516,23 @@ function saveHomeworkFromSendModal(sendToWA) {
 
   if (hw) {
     // Güncelle
-    stateManager.updateHomework(hw.id, { title, description: desc, dueDate: due });
-    hw = { ...hw, title, description: desc, dueDate: due };
+    stateManager.updateHomework(hw.id, {
+      title: fullTitle,
+      definition,
+      tasks: subjectEntries,
+      description: desc,
+      dueDate: due
+    });
+    hw = { ...hw, title: fullTitle, definition, tasks: subjectEntries, description: desc, dueDate: due };
   } else {
     // Yeni oluştur
     hw = stateManager.addHomework({
-      title,
+      title: fullTitle,
+      definition,
+      tasks: subjectEntries,
       description: desc,
       dueDate: due,
-      branch: (state.educationLevel === 'middle') ? branchFilter : ''
+      branch: (state.educationLevel === 'middle' && branchFilter !== 'all') ? branchFilter : ''
     });
   }
 
@@ -344,11 +541,20 @@ function saveHomeworkFromSendModal(sendToWA) {
   const event = new CustomEvent('stateChanged');
   document.dispatchEvent(event);
 
+  // Masaüstünden verilen ödevi el terminaline canlı olarak ilet
+  if (window.CloudSync && typeof window.CloudSync.pushLiveHomework === 'function') {
+    window.CloudSync.pushLiveHomework(due, hw.branch || '', hw.title, hw.status || {}, {
+      description: hw.description || '',
+      definition: hw.definition || '',
+      tasks: Array.isArray(hw.tasks) ? hw.tasks : []
+    });
+  }
+
   if (sendToWA) {
     sendToWhatsApp(hw, dayName);
     if (toastCallback) toastCallback('Ödev kaydedildi! WhatsApp açılıyor...', 'success');
   } else {
-    if (toastCallback) toastCallback('Ödev başarıyla kaydedildi.', 'success');
+    if (toastCallback) toastCallback('Ödev başarıyla kaydedildi ve terminale iletildi.', 'success');
   }
 }
 

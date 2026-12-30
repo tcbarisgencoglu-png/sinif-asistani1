@@ -74,10 +74,19 @@
   const btnCloseTaskGroupPreviewX = document.getElementById('btn-close-task-group-preview-x');
   const btnPrintTaskGroupPreview = document.getElementById('btn-print-task-group-preview');
 
+  // Task Test Group Print Choice Modal
+  const modalTaskGroupPrintChoice = document.getElementById('modal-task-group-print-choice');
+  const taskGroupPrintChoiceSubtitle = document.getElementById('task-group-print-choice-subtitle');
+  const btnCloseTaskGroupPrintChoice = document.getElementById('btn-close-task-group-print-choice');
+  const btnCloseTaskGroupPrintChoiceX = document.getElementById('btn-close-task-group-print-choice-x');
+  const btnGroupPrintOptical = document.getElementById('btn-group-print-optical');
+  const btnGroupPrintReportCards = document.getElementById('btn-group-print-report-cards');
+
   let toastCallback = null;
   let activeTasksTab = 'active'; // 'active', 'completed', 'passive'
   const expandedTestGroupDates = new Set();
   let activePreviewGroupTasks = [];
+  let activePrintChoiceGroupTasks = [];
 
   // Assign Modal Internal State
   let currentAssignTaskType = 'project'; // 'project' | 'test'
@@ -1627,6 +1636,39 @@
       });
     }
 
+    const closeGroupPrintChoiceModal = () => {
+      if (modalTaskGroupPrintChoice) modalTaskGroupPrintChoice.classList.remove('active');
+    };
+    if (btnCloseTaskGroupPrintChoice) btnCloseTaskGroupPrintChoice.addEventListener('click', closeGroupPrintChoiceModal);
+    if (btnCloseTaskGroupPrintChoiceX) btnCloseTaskGroupPrintChoiceX.addEventListener('click', closeGroupPrintChoiceModal);
+    if (modalTaskGroupPrintChoice) {
+      modalTaskGroupPrintChoice.addEventListener('click', (e) => {
+        if (e.target === modalTaskGroupPrintChoice) closeGroupPrintChoiceModal();
+      });
+    }
+    if (btnGroupPrintOptical) {
+      btnGroupPrintOptical.addEventListener('click', () => {
+        const list = activePrintChoiceGroupTasks.filter(t => t && t.taskType === 'test');
+        closeGroupPrintChoiceModal();
+        if (list.length === 0) {
+          showToastMsg('Yazdırılacak test görevi bulunamadı.', 'warning');
+          return;
+        }
+        printTaskOpticalForms(list);
+      });
+    }
+    if (btnGroupPrintReportCards) {
+      btnGroupPrintReportCards.addEventListener('click', () => {
+        const printableTasks = activePrintChoiceGroupTasks.filter(t => t && t.testResult);
+        if (printableTasks.length === 0) {
+          showToastMsg('Bu grupta henüz okunmuş/tamamlanmış öğrenci karnesi bulunmuyor.', 'warning');
+          return;
+        }
+        closeGroupPrintChoiceModal();
+        printTaskTestReportCards(printableTasks);
+      });
+    }
+
     // Görev Teslim Tarihi Uyarısı Modal Dinleyicileri
     const modalTaskDueAlert = document.getElementById('modal-task-due-alert');
     const btnCloseTaskDueAlert = document.getElementById('btn-close-task-due-alert');
@@ -1843,6 +1885,23 @@
   // ==========================================================================
   // 7. GÖREV KARTLARI LİSTESİ RENDER
   // ==========================================================================
+  function openTaskGroupPrintChoiceModal(groupTasks, groupTitle) {
+    const list = Array.isArray(groupTasks) ? groupTasks : [];
+    activePrintChoiceGroupTasks = list;
+    if (!modalTaskGroupPrintChoice) {
+      const printableTasks = list.filter(t => t && t.testResult);
+      if (printableTasks.length > 0) printTaskTestReportCards(printableTasks);
+      else printTaskOpticalForms(list);
+      return;
+    }
+    const scoredCount = list.filter(t => t && t.testResult).length;
+    if (taskGroupPrintChoiceSubtitle) {
+      taskGroupPrintChoiceSubtitle.textContent = `${groupTitle || 'Test Görevi'} • ${list.length} Öğrenci (${scoredCount} Okunmuş Karne). Ne yazdırmak istiyorsunuz?`;
+    }
+    modalTaskGroupPrintChoice.classList.add('active');
+    if (window.safeCreateIcons) window.safeCreateIcons();
+  }
+
   function openTaskGroupPreviewModal(dateKey, groupTasks) {
     if (!modalTaskGroupPreview || !taskGroupPreviewBody) return;
     const state = stateManager.loadState();
@@ -2332,39 +2391,52 @@
     if (tasksEmptyState) tasksEmptyState.style.display = 'none';
     tasksContainer.style.display = 'grid';
 
-    const testTasks = filteredList.filter(t => t.taskType === 'test');
-    const projectTasks = filteredList.filter(t => t.taskType !== 'test');
-
-    // Test görevlerini verildiği tarihe göre grupla
-    const testGroupsMap = new Map();
-    testTasks.forEach(task => {
-      const tpl = stateManager.getTaskTestTemplate(task.templateId);
+    // Tüm görevleri (test ve proje/ödev) grup anahtarına göre grupla; kartlar yalnızca kendi grubu içinde listelenir
+    const groupsMap = new Map();
+    filteredList.forEach(task => {
+      const isTest = task.taskType === 'test';
+      const typeKey = isTest ? 'test' : 'project';
+      const tpl = isTest ? stateManager.getTaskTestTemplate(task.templateId) : null;
       const assignedDate = getTaskAssignedDate(task, tpl);
-      if (!testGroupsMap.has(assignedDate)) {
-        testGroupsMap.set(assignedDate, []);
+      const normalizedDesc = String(task.description || '').trim().toLocaleLowerCase('tr-TR');
+      const rawGroupKey = task.groupId
+        ? `${typeKey}::gid::${task.groupId}`
+        : `${typeKey}::${assignedDate}::${normalizedDesc}`;
+
+      if (!groupsMap.has(rawGroupKey)) {
+        groupsMap.set(rawGroupKey, {
+          key: rawGroupKey,
+          taskType: typeKey,
+          dateKey: assignedDate,
+          tasks: []
+        });
       }
-      testGroupsMap.get(assignedDate).push(task);
+      groupsMap.get(rawGroupKey).tasks.push(task);
     });
 
-    const sortedGroupDates = Array.from(testGroupsMap.keys()).sort((a, b) => {
-      if (a === 'tarihsiz') return 1;
-      if (b === 'tarihsiz') return -1;
-      return String(b).localeCompare(String(a));
+    const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => {
+      if (a.dateKey === 'tarihsiz' && b.dateKey !== 'tarihsiz') return 1;
+      if (b.dateKey === 'tarihsiz' && a.dateKey !== 'tarihsiz') return -1;
+      if (a.dateKey !== b.dateKey) return String(b.dateKey).localeCompare(String(a.dateKey));
+      return String(a.key).localeCompare(String(b.key));
     });
 
-    sortedGroupDates.forEach(dateKey => {
-      const groupTasks = testGroupsMap.get(dateKey) || [];
-      const groupKey = `${activeTasksTab}_${dateKey}`;
+    sortedGroups.forEach(group => {
+      const groupTasks = group.tasks;
+      const isTestGroup = group.taskType === 'test';
+      const dateKey = group.dateKey;
+      const groupKey = `${activeTasksTab}_${group.key}`;
       const isExpanded = expandedTestGroupDates.has(groupKey);
       const dateParts = getDateBadgePartsTR(dateKey);
 
       const titleSet = new Set(groupTasks.map(t => String(t.description || '').trim()).filter(Boolean));
+      const fallbackTitle = isTestGroup ? 'Test Görevi' : 'Proje / Ödev Görevi';
       const groupTitle = titleSet.size === 1
         ? Array.from(titleSet)[0]
-        : (titleSet.size > 1 ? `${titleSet.size} Farklı Test Görevi` : 'Test Görevi');
+        : (titleSet.size > 1 ? `${titleSet.size} Farklı ${fallbackTitle}` : fallbackTitle);
 
       const completedCount = groupTasks.filter(t => t.status === 'completed').length;
-      const scoredTasks = groupTasks.filter(t => t.testResult);
+      const scoredTasks = isTestGroup ? groupTasks.filter(t => t.testResult) : [];
       const avgPct = scoredTasks.length > 0
         ? (scoredTasks.reduce((sum, t) => sum + (parseFloat(t.testResult.successPercent) || 0), 0) / scoredTasks.length).toFixed(1)
         : null;
@@ -2372,11 +2444,39 @@
       const uniqueDueDates = Array.from(new Set(groupTasks.map(t => t.dueDate).filter(Boolean)));
       const dueHint = uniqueDueDates.length === 1 ? `Son Teslim: ${formatDateTR(uniqueDueDates[0])}` : '';
 
+      const stampHtml = isTestGroup
+        ? `<span class="task-group-stamp stamp-test">TEST</span>`
+        : `<span class="task-group-stamp stamp-project">PROJE / ÖDEV</span>`;
+
+      const actionsHtml = isTestGroup
+        ? `
+          <button type="button" class="btn btn-secondary btn-sm group-preview-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Öğrencileri Doğru, Yanlış, Boş, Net ve Puan olarak önizle">
+            <i data-lucide="eye" style="width: 14px; height: 14px; color: var(--primary);"></i> Önizleme
+          </button>
+          <button type="button" class="btn btn-primary btn-sm group-print-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Optik form veya sınav karnesi toplu yazdır">
+            <i data-lucide="printer" style="width: 14px; height: 14px;"></i> Yazdır
+          </button>
+          <button type="button" class="btn btn-danger btn-sm group-delete-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm görevleri sil">
+            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Sil
+          </button>
+          <span class="task-test-group-chevron" title="${isExpanded ? 'Öğrenci kartlarını gizle' : 'Öğrenci kartlarını göster'}">
+            <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
+          </span>
+        `
+        : `
+          <button type="button" class="btn btn-danger btn-sm group-delete-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm görevleri sil">
+            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Sil
+          </button>
+          <span class="task-test-group-chevron" title="${isExpanded ? 'Öğrenci kartlarını gizle' : 'Öğrenci kartlarını göster'}">
+            <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
+          </span>
+        `;
+
       const wrapper = document.createElement('div');
       wrapper.className = 'task-test-group-wrapper';
 
       const groupCard = document.createElement('div');
-      groupCard.className = `glass-card task-test-group-card ${isExpanded ? 'expanded' : ''}`;
+      groupCard.className = `glass-card task-test-group-card ${isTestGroup ? 'is-test' : 'is-project'} ${isExpanded ? 'expanded' : ''}`;
       groupCard.innerHTML = `
         <div class="task-test-group-header">
           <div class="task-test-group-info">
@@ -2387,33 +2487,20 @@
             <div class="task-test-group-meta">
               <h4 class="task-test-group-title">
                 <span>${escapeHtml(groupTitle)}</span>
-                <span class="task-test-group-pill success">
-                  <i data-lucide="scan-line" style="width: 12px; height: 12px;"></i> OPTİK TEST GRUBU
-                </span>
+                ${stampHtml}
               </h4>
               <div class="task-test-group-subtitle">
                 <span class="task-test-group-pill">
                   <i data-lucide="users" style="width: 12px; height: 12px;"></i> ${groupTasks.length} Öğrenci
                 </span>
-                ${completedCount > 0 ? `<span class="task-test-group-pill success">✓ ${completedCount} Okundu / Teslim</span>` : ''}
-                ${avgPct !== null ? `<span class="task-test-group-pill">Ort. Başarı: %${avgPct}</span>` : ''}
+                ${completedCount > 0 ? `<span class="task-test-group-pill success">✓ ${completedCount} ${isTestGroup ? 'Okundu / Teslim' : 'Teslim Edildi'}</span>` : ''}
+                ${isTestGroup && avgPct !== null ? `<span class="task-test-group-pill">Ort. Başarı: %${avgPct}</span>` : ''}
                 <span>Verilme Tarihi: ${escapeHtml(dateParts.full)}${dueHint ? ' • ' + escapeHtml(dueHint) : ''}</span>
               </div>
             </div>
           </div>
           <div class="task-test-group-actions">
-            <button type="button" class="btn btn-secondary btn-sm group-preview-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Öğrencileri Doğru, Yanlış, Boş, Net ve Puan olarak önizle">
-              <i data-lucide="eye" style="width: 14px; height: 14px; color: var(--primary);"></i> Önizleme
-            </button>
-            <button type="button" class="btn btn-primary btn-sm group-print-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm öğrenci karnelerini tek seferde yazdır">
-              <i data-lucide="printer" style="width: 14px; height: 14px;"></i> Yazdır
-            </button>
-            <button type="button" class="btn btn-danger btn-sm group-delete-btn" style="display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Bu gruptaki tüm görevleri sil">
-              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Sil
-            </button>
-            <span class="task-test-group-chevron" title="${isExpanded ? 'Öğrenci kartlarını gizle' : 'Öğrenci kartlarını göster'}">
-              <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
-            </span>
+            ${actionsHtml}
           </div>
         </div>
       `;
@@ -2465,12 +2552,7 @@
         btnPrintGroup.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const printableTasks = groupTasks.filter(t => t && t.testResult);
-          if (printableTasks.length === 0) {
-            showToastMsg('Bu grupta henüz okunmuş/tamamlanmış öğrenci karnesi bulunmuyor.', 'warning');
-            return;
-          }
-          printTaskTestReportCards(printableTasks);
+          openTaskGroupPrintChoiceModal(groupTasks, groupTitle);
         });
       }
 
@@ -2479,14 +2561,15 @@
         btnDeleteGroup.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const msg = `${dateParts.full} tarihli gruptaki ${groupTasks.length} öğrenciye ait tüm test görevlerini silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz ve ilgili görev puanları da silinir.`;
+          const typeLabel = isTestGroup ? 'test' : 'proje/ödev';
+          const msg = `${dateParts.full} tarihli gruptaki ${groupTasks.length} öğrenciye ait tüm ${typeLabel} görevlerini silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz ve ilgili görev puanları da silinir.`;
           const isConfirmed = window.confirmAsync
             ? await window.confirmAsync(msg)
             : confirm(msg);
           if (isConfirmed) {
             groupTasks.forEach(t => stateManager.deleteTaskAssignment(t.id));
             expandedTestGroupDates.delete(groupKey);
-            showToastMsg(`${dateParts.full} tarihli gruptaki ${groupTasks.length} test görevi silindi.`, 'success');
+            showToastMsg(`${dateParts.full} tarihli gruptaki ${groupTasks.length} ${typeLabel} görevi silindi.`, 'success');
             renderTasksList();
             document.dispatchEvent(new CustomEvent('stateChanged'));
             notifyCloudMasterSync();
@@ -2497,12 +2580,6 @@
       wrapper.appendChild(groupCard);
       wrapper.appendChild(membersGrid);
       tasksContainer.appendChild(wrapper);
-    });
-
-    // Proje görevleri mevcut kart görünümünde listelenir
-    projectTasks.forEach(task => {
-      const cardEl = createStudentTaskCard(task, state, allTasks, todayStr);
-      if (cardEl) tasksContainer.appendChild(cardEl);
     });
 
     if (window.safeCreateIcons) window.safeCreateIcons();

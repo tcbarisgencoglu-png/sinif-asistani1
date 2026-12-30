@@ -1842,16 +1842,17 @@
       this.scheduleDebouncedMasterPush();
     },
 
-    // 1d. Telefondan Anlık Canlı Günlük Ödev Kontrolü Gönder
-    async pushLiveHomework(date, branch, title, statusMap, extra = {}) {
+    // 1d. Anlık Canlı Günlük Ödev Kontrolü / Ödev Gönder (Terminal <-> Masaüstü)
+    async pushLiveHomework(date, branch, title, statusMap, extra = {}, source = (window.stateManager && !window.Companion && !window.CompanionOmr ? 'desktop' : 'terminal')) {
       if (!this.syncCode) return;
 
       const payload = {
         type: 'homework',
-        source: 'terminal',
+        source: source,
         date: date || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]),
         branch: branch || '',
         title: title || `${date} Ödevi`,
+        definition: extra && typeof extra.definition === 'string' ? extra.definition : undefined,
         description: extra && typeof extra.description === 'string' ? extra.description : undefined,
         tasks: extra && Array.isArray(extra.tasks) ? extra.tasks : undefined,
         statusMap: statusMap || {},
@@ -3884,6 +3885,64 @@
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'contribution_sync') {
         if (window.CompanionContributions && typeof window.CompanionContributions.handleRemoteContributionSync === 'function') {
           window.CompanionContributions.handleRemoteContributionSync(payload);
+        }
+      }
+
+      // 7. CANLI ÖDEV GÖNDERİMİ (Masaüstünden -> Terminale)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'homework') {
+        try {
+          const raw = localStorage.getItem('sinif_asistani_data');
+          const data = raw ? JSON.parse(raw) : {};
+          if (!Array.isArray(data.homeworks)) data.homeworks = [];
+
+          const dateStr = String(payload.date || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0])).slice(0, 10);
+          const branch = payload.branch || '';
+          const normBr = (val) => String(val || '').replace(/[\/\-\s]/g, '').toUpperCase();
+          const targetNormBr = normBr(branch);
+          const isPrimary = data.educationLevel === 'primary';
+
+          let hw = data.homeworks.find(h => {
+            if (!h) return false;
+            const matchDate = String(h.dueDate || '').slice(0, 10) === dateStr;
+            const hNormBr = normBr(h.branch);
+            const matchBranch = isPrimary || !targetNormBr || !hNormBr || hNormBr === targetNormBr || hNormBr === 'ALL';
+            return matchDate && matchBranch;
+          });
+
+          if (!hw) {
+            hw = {
+              id: 'hw_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+              title: payload.title || `${dateStr} Ödevi`,
+              definition: payload.definition || '',
+              tasks: Array.isArray(payload.tasks) ? payload.tasks : [],
+              description: payload.description || '',
+              dueDate: dateStr,
+              branch: branch,
+              status: payload.statusMap && typeof payload.statusMap === 'object' ? { ...payload.statusMap } : {},
+              createdAt: new Date().toISOString()
+            };
+            data.homeworks.push(hw);
+          } else {
+            if (payload.title) hw.title = payload.title;
+            if (payload.definition !== undefined) hw.definition = payload.definition;
+            if (Array.isArray(payload.tasks)) hw.tasks = payload.tasks;
+            if (payload.description !== undefined) hw.description = payload.description;
+            if (payload.statusMap && typeof payload.statusMap === 'object') {
+              hw.status = { ...(hw.status || {}), ...payload.statusMap };
+            }
+          }
+
+          data.homework = data.homeworks;
+          localStorage.setItem('sinif_asistani_data', JSON.stringify(data));
+
+          if (window.CompanionHomework && typeof window.CompanionHomework.loadHomeworkForDate === 'function') {
+            window.CompanionHomework.loadHomeworkForDate(window.CompanionHomework.currentDate || dateStr);
+          }
+          if (window.Companion && typeof window.Companion.showToast === 'function') {
+            window.Companion.showToast(`💻 Masaüstünden Ödev: ${hw.title}`);
+          }
+        } catch (err) {
+          console.warn('Canlı ödev terminale işlenemedi:', err);
         }
       }
     },
