@@ -188,7 +188,23 @@ jobs:
       - name: Gradle kur ve yapılandır
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Release Keystore Hazırla (Varsa)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+            echo "✅ Release keystore hazırlandı."
+          else
+            echo "⚠️ ANDROID_KEYSTORE_BASE64 tanımlı değil; debug keystore kullanılacak."
+          fi
+
       - name: Android APK Derle
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.jks' || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x ./gradlew
