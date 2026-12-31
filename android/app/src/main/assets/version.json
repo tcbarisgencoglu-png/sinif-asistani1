@@ -1,15 +1,12 @@
 {
-  "version": "1.0.161",
+  "version": "1.0.162",
   "releaseDate": "2026-12-31",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.161 Yayında!",
-  "description": "Kartlı Canlı Quiz Tam Sayfa (4 Sekmeli) Yapısı, 9,5 cm Uzaktan Okunabilir A5 Kartlar, Resimli Soru & Şık Editörü, Hızlı AI Soru Üretimi ve Ayrı Kazanım Ayrıştırıcı",
+  "title": "Sınıf Asistanı v1.0.162 Yayında!",
+  "description": "Soru Havuzu Sınırsız Masaüstü Disk Depolama (5 MB Kota Hatası Düzeltmesi) & Şık Görselleri JSON Aktarım Desteği",
   "features": [
-    "Kartlı Canlı Quiz Tam Sayfa Görünümü: Bilgi Yarışması ile aynı düzende Yarışma Alanı, Soru Havuzu, Yarışma Ayarları ve Skor Tablosu sekmelerine kavuştu.",
-    "Büyütülmüş 9,5 cm A5 Quiz Kartları & 1280px Tarama: Öğrenci ismi dikey kenara alınarak siyah-beyaz matris ~9,5 cm'ye büyütüldü; telefon kamerası 1280px çözünürlükle arka sıraları da net okur.",
-    "Gelişmiş Soru Havuzu: Resimli soru ve metinsiz resimli şık ekleme, soru düzenleme, paket adı değiştirme ve yalnızca çoktan seçmeli AI üretimi.",
-    "Esnek Puanlama Ayarları: Grup yarışmasında kazanan grubun her üyesine ayrı puan, bireysel yarışmada ilk N öğrenciye kaçar puan verileceği ayarlanabilir.",
-    "Hızlı Gemini AI & Ayrı Kazanımlar: Birleşik kazanım kodları ayrı onay kutularına bölündü; Gemini API model önbelleği, thinkingBudget=0 ve 25s zaman aşımı ile soru üretimi hızlandırıldı."
+    "Soru Havuzu Kota Hatası Çözüldü: Pardus ve masaüstü uygulamasında büyük/görselli soru havuzu dosyalarını içe aktarırken oluşan 'The quota has been exceeded' (5 MB localStorage sınırı) hatası giderildi; sorular artık sınırsız yerel diske ve IndexedDB'ye kaydediliyor.",
+    "Şık Görselleri (optionImages) JSON Aktarımı: Mac'ten dışa aktarılan görselli çoktan seçmeli soru paketleri diğer cihazlara eksiksiz aktarılır."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

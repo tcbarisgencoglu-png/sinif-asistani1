@@ -122,12 +122,29 @@
   }
 
   function loadAllStoredQuestions() {
+    if (typeof window.loadQuizQuestionsPool === 'function') {
+      return window.loadQuizQuestionsPool();
+    }
     try {
       const raw = localStorage.getItem('tf_questions');
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) {
       return [];
+    }
+  }
+
+  function persistAllStoredQuestions(list) {
+    if (typeof window.saveQuizQuestionsPool === 'function') {
+      window.saveQuizQuestionsPool(list);
+    } else {
+      localStorage.setItem('tf_questions', JSON.stringify(list));
+    }
+    if (typeof window.reloadQuizQuestions === 'function') {
+      window.reloadQuizQuestions();
+    }
+    if (typeof window.refreshQuizQuestions === 'function') {
+      window.refreshQuizQuestions();
     }
   }
 
@@ -167,18 +184,12 @@
       explanation: '',
       image: image || ''
     });
-    localStorage.setItem('tf_questions', JSON.stringify(list));
-    if (typeof window.reloadQuizQuestions === 'function') {
-      window.reloadQuizQuestions();
-    }
+    persistAllStoredQuestions(list);
   }
 
   function deleteQuestionById(qId) {
     const list = loadAllStoredQuestions().filter(q => String(q.id) !== String(qId));
-    localStorage.setItem('tf_questions', JSON.stringify(list));
-    if (typeof window.reloadQuizQuestions === 'function') {
-      window.reloadQuizQuestions();
-    }
+    persistAllStoredQuestions(list);
   }
 
   function updateMcQuestion(qId, { category, text, options, optionImages, answerIdx, image }) {
@@ -195,10 +206,7 @@
       answer: parseInt(answerIdx, 10) || 0,
       image: image || ''
     };
-    localStorage.setItem('tf_questions', JSON.stringify(list));
-    if (typeof window.reloadQuizQuestions === 'function') {
-      window.reloadQuizQuestions();
-    }
+    persistAllStoredQuestions(list);
     return true;
   }
 
@@ -215,10 +223,7 @@
       }
     });
     if (changed) {
-      localStorage.setItem('tf_questions', JSON.stringify(list));
-      if (typeof window.reloadQuizQuestions === 'function') {
-        window.reloadQuizQuestions();
-      }
+      persistAllStoredQuestions(list);
     }
     return changed;
   }

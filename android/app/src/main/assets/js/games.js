@@ -407,12 +407,15 @@
     }
   }
 
-  // Load data from LocalStorage
+  // Load data from Disk/StateManager (fallback LocalStorage)
   function loadData() {
     // Questions
+    const poolQuestions = typeof window.loadQuizQuestionsPool === 'function' ? window.loadQuizQuestionsPool() : null;
     const storedQuestions = localStorage.getItem("tf_questions");
-    if (storedQuestions) {
-      questions = JSON.parse(storedQuestions);
+    if ((Array.isArray(poolQuestions) && poolQuestions.length > 0) || storedQuestions) {
+      questions = (Array.isArray(poolQuestions) && poolQuestions.length > 0)
+        ? poolQuestions
+        : JSON.parse(storedQuestions);
       
       // Auto-migrate new fib questions if they don't exist yet
       const hasFib = questions.some(q => q.type === "fib");
@@ -525,7 +528,11 @@
   }
 
   function saveQuestions() {
-    localStorage.setItem("tf_questions", JSON.stringify(questions));
+    if (typeof window.saveQuizQuestionsPool === 'function') {
+      window.saveQuizQuestionsPool(questions);
+    } else {
+      localStorage.setItem("tf_questions", JSON.stringify(questions));
+    }
   }
 
   function saveStudentScores() {
@@ -1454,9 +1461,11 @@
   // Global bridge: AI soru üretici modülünün yeni soruları kaydetmesinin ardından
   // questions dizisini localStorage'dan yeniden yükler ve dropdown'ları günceller.
   window.refreshQuizQuestions = function() {
-    const stored = localStorage.getItem("tf_questions");
-    if (stored) {
-      questions = JSON.parse(stored);
+    if (typeof window.loadQuizQuestionsPool === 'function') {
+      questions = window.loadQuizQuestionsPool();
+    } else {
+      const stored = localStorage.getItem("tf_questions");
+      if (stored) questions = JSON.parse(stored);
     }
     populateCategorySelectors();
     renderQuestionLibrary();
@@ -2743,6 +2752,7 @@
           text: item.text.trim(),
           answer: ans,
           options: options,
+          optionImages: Array.isArray(item.optionImages) ? item.optionImages : undefined,
           explanation: item.explanation ? item.explanation.trim() : "",
           image: item.image ? item.image.trim() : ""
         });

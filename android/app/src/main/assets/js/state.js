@@ -6896,9 +6896,43 @@ class StateManager {
     }
     return false;
   }
+
+  getQuizQuestionsPool() {
+    if (this.state && Array.isArray(this.state.quizQuestions) && this.state.quizQuestions.length > 0) {
+      return this.state.quizQuestions;
+    }
+    try {
+      const raw = localStorage.getItem('tf_questions');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          if (this.state) this.state.quizQuestions = parsed;
+          return parsed;
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return (this.state && Array.isArray(this.state.quizQuestions)) ? this.state.quizQuestions : [];
+  }
+
+  saveQuizQuestionsPool(questionsList) {
+    const list = Array.isArray(questionsList) ? questionsList : [];
+    if (this.state) {
+      this.state.quizQuestions = list;
+      this.saveState('Soru havuzu güncellendi', false);
+    }
+    try {
+      localStorage.setItem('tf_questions', JSON.stringify(list));
+    } catch (e) {
+      // 5 MB localStorage kotası aşılırsa Tauri disk/IndexedDB kaydı yeterlidir; eski sıkışık localStorage anahtarını temizle
+      try { localStorage.removeItem('tf_questions'); } catch (_) {}
+    }
+    return true;
+  }
 }
 
 window.stateManager = new StateManager();
 window.AppState = window.stateManager;
+window.loadQuizQuestionsPool = () => window.stateManager.getQuizQuestionsPool();
+window.saveQuizQuestionsPool = (list) => window.stateManager.saveQuizQuestionsPool(list);
 })();
 

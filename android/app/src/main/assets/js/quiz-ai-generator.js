@@ -1075,9 +1075,15 @@ Açık Uçlu (open):
       return;
     }
 
-    const existing = JSON.parse(localStorage.getItem("tf_questions") || "[]");
+    const existing = (typeof window.loadQuizQuestionsPool === "function")
+      ? window.loadQuizQuestionsPool()
+      : JSON.parse(localStorage.getItem("tf_questions") || "[]");
     const combined = [...existing, ..._pendingQuestions];
-    localStorage.setItem("tf_questions", JSON.stringify(combined));
+    if (typeof window.saveQuizQuestionsPool === "function") {
+      window.saveQuizQuestionsPool(combined);
+    } else {
+      localStorage.setItem("tf_questions", JSON.stringify(combined));
+    }
 
     const category = _pendingQuestions[0]?.category || "";
     const count = _pendingQuestions.length;

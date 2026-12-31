@@ -392,9 +392,13 @@
     return [...students];
   }
 
-  // Load questions list from localStorage
+  // Load questions list from Disk/StateManager (fallback localStorage)
   function loadQuestions() {
     try {
+      if (typeof window.loadQuizQuestionsPool === 'function') {
+        questions = window.loadQuizQuestionsPool();
+        return;
+      }
       const stored = localStorage.getItem("tf_questions");
       if (stored) {
         questions = JSON.parse(stored);
@@ -476,10 +480,14 @@
     }
   }
 
-  // Save questions list to localStorage
+  // Save questions list to Disk/StateManager (fallback localStorage)
   function saveQuestions() {
     try {
-      localStorage.setItem("tf_questions", JSON.stringify(questions));
+      if (typeof window.saveQuizQuestionsPool === 'function') {
+        window.saveQuizQuestionsPool(questions);
+      } else {
+        localStorage.setItem("tf_questions", JSON.stringify(questions));
+      }
     } catch (e) {
       console.error(e);
       if (toastCallback) toastCallback("Sorular kaydedilirken bir hata oluştu.", "danger");
