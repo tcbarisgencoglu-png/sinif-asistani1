@@ -3089,6 +3089,7 @@
       text: q.text || "",
       answer: q.answer,
       options: q.options || undefined,
+      optionImages: Array.isArray(q.optionImages) ? q.optionImages : undefined,
       explanation: q.explanation || "",
       image: q.image || ""
     }));
@@ -3111,6 +3112,7 @@
       text: q.text || "",
       answer: q.answer,
       options: q.options || undefined,
+      optionImages: Array.isArray(q.optionImages) ? q.optionImages : undefined,
       explanation: q.explanation || "",
       image: q.image || ""
     }));

@@ -1863,13 +1863,13 @@
       this.scheduleDebouncedMasterPush();
     },
 
-    // 1e. Telefondan Anlık Canlı Kitap Ödünç / İade İşlemi Gönder
-    async pushLiveBookTransaction(action, studentId, bookId, transactionId, extra = {}) {
+    // 1e. Anlık Canlı Kitap Ödünç / İade İşlemi Gönder (Terminal <-> Masaüstü)
+    async pushLiveBookTransaction(action, studentId, bookId, transactionId, extra = {}, source = (window.stateManager && !window.Companion && !window.CompanionOmr ? 'desktop' : 'terminal')) {
       if (!this.syncCode) return;
 
       const payload = {
         type: 'book_transaction',
-        source: 'terminal',
+        source: source,
         action: action, // 'borrow' veya 'return'
         studentId: String(studentId),
         bookId: String(bookId),
@@ -3044,7 +3044,11 @@
         const bookTitle = (targetBook && targetBook.title) ? targetBook.title : (payload.bookTitle || 'Kitap');
 
         if (payload.action === 'borrow') {
-          window.stateManager.borrowBook(targetStudentId, payload.bookId, payload.borrowDate);
+          window.stateManager.borrowBook(targetStudentId, payload.bookId, payload.borrowDate, {
+            fromCloud: true,
+            transactionId: payload.transactionId || null,
+            force: true
+          });
           this.playDesktopLiveChime();
           if (window.showToast) {
             window.showToast(`📖 El Terminalinden: ${studentName} '${bookTitle}' kitabını ödünç aldı.`, 'info');
@@ -3064,7 +3068,7 @@
 
           let pointResult = null;
           if (tx) {
-            window.stateManager.returnBook(tx.id, payload.returnDate);
+            window.stateManager.returnBook(tx.id, payload.returnDate, { fromCloud: true });
             if (typeof window.stateManager.awardBookReturnPoints === 'function') {
               pointResult = window.stateManager.awardBookReturnPoints(tx.id, payload.returnDate, {
                 bookTitle,
@@ -3072,13 +3076,21 @@
               });
             }
           } else {
+            const effReturn = payload.returnDate || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]);
+            // Aynı kitapta açık kalmış tüm reading kayıtlarını kapat
+            txList.forEach(t => {
+              if (t && String(t.bookId) === String(payload.bookId) && t.status === 'reading') {
+                t.status = 'returned';
+                if (!t.returnDate) t.returnDate = effReturn;
+              }
+            });
             const newTxId = payload.transactionId || ('tx_' + Date.now());
             const newTx = {
               id: newTxId,
               studentId: targetStudentId,
               bookId: payload.bookId,
-              borrowDate: payload.borrowDate || payload.returnDate || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]),
-              returnDate: payload.returnDate || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]),
+              borrowDate: payload.borrowDate || effReturn,
+              returnDate: effReturn,
               status: 'returned'
             };
             txList.push(newTx);
@@ -3982,6 +3994,69 @@
       else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'live_quiz_session') {
         if (window.CompanionLiveQuiz && typeof window.CompanionLiveQuiz.handleRemoteSession === 'function') {
           window.CompanionLiveQuiz.handleRemoteSession(payload);
+        }
+      }
+
+      // 9. CANLI KİTAP ÖDÜNÇ / İADE İŞLEMİ (Masaüstünden -> Terminale)
+      else if (record.exam_id === 'LIVE_EVENT' && payload.type === 'book_transaction') {
+        try {
+          const raw = localStorage.getItem('sinif_asistani_data');
+          const data = raw ? JSON.parse(raw) : {};
+          if (!data.books) data.books = { library: [], transactions: [] };
+          if (!Array.isArray(data.books.transactions)) data.books.transactions = [];
+
+          const txList = data.books.transactions;
+          const effDate = (payload.action === 'return' ? payload.returnDate : payload.borrowDate)
+            || (window.formatLocalDate ? window.formatLocalDate() : new Date().toISOString().split('T')[0]);
+
+          if (payload.action === 'borrow') {
+            txList.forEach(t => {
+              if (t && String(t.bookId) === String(payload.bookId) && t.status === 'reading') {
+                t.status = 'returned';
+                if (!t.returnDate) t.returnDate = effDate;
+              }
+            });
+            const exists = payload.transactionId && txList.find(t => t && String(t.id) === String(payload.transactionId));
+            if (!exists) {
+              txList.push({
+                id: payload.transactionId || ('tx_' + Date.now()),
+                studentId: String(payload.studentId),
+                bookId: String(payload.bookId),
+                borrowDate: effDate,
+                returnDate: null,
+                status: 'reading'
+              });
+            }
+          } else if (payload.action === 'return') {
+            let matchedAny = false;
+            txList.forEach(t => {
+              if (!t) return;
+              const matchId = payload.transactionId && String(t.id) === String(payload.transactionId);
+              const matchOpen = String(t.bookId) === String(payload.bookId) && t.status === 'reading';
+              if (matchId || matchOpen) {
+                t.status = 'returned';
+                t.returnDate = effDate;
+                matchedAny = true;
+              }
+            });
+            if (!matchedAny && payload.transactionId) {
+              txList.push({
+                id: payload.transactionId,
+                studentId: String(payload.studentId),
+                bookId: String(payload.bookId),
+                borrowDate: payload.borrowDate || effDate,
+                returnDate: effDate,
+                status: 'returned'
+              });
+            }
+          }
+
+          localStorage.setItem('sinif_asistani_data', JSON.stringify(data));
+          if (window.CompanionBooks && typeof window.CompanionBooks.render === 'function') {
+            window.CompanionBooks.render();
+          }
+        } catch (err) {
+          console.warn('Masaüstü kitap işlemi terminale işlenemedi:', err);
         }
       }
     },

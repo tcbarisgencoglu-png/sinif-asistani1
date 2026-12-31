@@ -5062,35 +5062,81 @@ class StateManager {
     return { success: false, message: 'Kitap bulunamadı.' };
   }
 
-  borrowBook(studentId, bookId, borrowDate) {
-    // Önce bu kitabın şu an birinde olup olmadığını kontrol edelim
-    const isAlreadyBorrowed = this.state.books.transactions.some(
-      t => t.bookId === bookId && t.status === 'reading'
-    );
-    if (isAlreadyBorrowed) {
-      return { success: false, message: 'Bu kitap şu anda başka bir öğrencide.' };
+  borrowBook(studentId, bookId, borrowDate, options = {}) {
+    if (!this.state.books) this.state.books = { library: [], transactions: [] };
+    if (!Array.isArray(this.state.books.transactions)) this.state.books.transactions = [];
+
+    const effBorrowDate = borrowDate || formatLocalDate();
+
+    // Aynı transactionId zaten varsa tekrar oluşturma
+    if (options.transactionId) {
+      const existingById = this.state.books.transactions.find(t => t && String(t.id) === String(options.transactionId));
+      if (existingById) {
+        return { success: true, transaction: existingById };
+      }
     }
 
-    // Öğrencinin teslim etmediği başka kitap var mı? (Bilgi amaçlı, engel değil ama kontrol edilebilir)
+    // Önce bu kitabın şu an birinde olup olmadığını kontrol edelim
+    const openTxs = this.state.books.transactions.filter(
+      t => t && String(t.bookId) === String(bookId) && t.status === 'reading'
+    );
+    if (openTxs.length > 0) {
+      if (options.force) {
+        // Buluttan gelen yeni ödünç işleminde eski açık kalmış reading kayıtlarını kapat
+        openTxs.forEach(t => {
+          t.status = 'returned';
+          if (!t.returnDate) t.returnDate = effBorrowDate;
+        });
+      } else {
+        return { success: false, message: 'Bu kitap şu anda başka bir öğrencide.' };
+      }
+    }
+
     const transaction = {
-      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+      id: options.transactionId || ('tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)),
       studentId,
       bookId,
-      borrowDate: borrowDate || formatLocalDate(),
+      borrowDate: effBorrowDate,
       returnDate: null,
       status: 'reading' // 'reading' (okuyor), 'returned' (teslim etti)
     };
     this.state.books.transactions.push(transaction);
     this.saveState();
+
+    if (!options.fromCloud && typeof window !== 'undefined' && window.CloudSync && typeof window.CloudSync.pushLiveBookTransaction === 'function') {
+      window.CloudSync.pushLiveBookTransaction('borrow', studentId, bookId, transaction.id, {
+        borrowDate: transaction.borrowDate
+      });
+    }
+
     return { success: true, transaction };
   }
 
-  returnBook(transactionId, returnDate) {
-    const tx = this.state.books.transactions.find(t => t.id === transactionId);
+  returnBook(transactionId, returnDate, options = {}) {
+    if (!this.state.books || !Array.isArray(this.state.books.transactions)) return false;
+    const tx = this.state.books.transactions.find(t => t && String(t.id) === String(transactionId));
     if (tx) {
-      tx.returnDate = returnDate || formatLocalDate();
+      const effReturnDate = returnDate || formatLocalDate();
+      tx.returnDate = effReturnDate;
       tx.status = 'returned';
+
+      // Aynı kitap için önceden açık kalmış mükerrer reading kayıtları varsa onları da kapat
+      this.state.books.transactions.forEach(other => {
+        if (other && String(other.bookId) === String(tx.bookId) && other.status === 'reading') {
+          other.status = 'returned';
+          if (!other.returnDate) other.returnDate = effReturnDate;
+        }
+      });
+
       this.saveState();
+
+      if (!options.fromCloud && typeof window !== 'undefined' && window.CloudSync && typeof window.CloudSync.pushLiveBookTransaction === 'function') {
+        window.CloudSync.pushLiveBookTransaction('return', tx.studentId, tx.bookId, tx.id, {
+          returnDate: tx.returnDate,
+          borrowDate: tx.borrowDate
+        });
+      }
+
       return true;
     }
     return false;

@@ -1,12 +1,13 @@
 {
-  "version": "1.0.163",
+  "version": "1.0.164",
   "releaseDate": "2026-12-31",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.163 Yayında!",
-  "description": "Kartlı Canlı Quiz Doğrudan JSON/CSV Dosya Aktarımı & Sınırsız Masaüstü Havuz Depolama",
+  "title": "Sınıf Asistanı v1.0.164 Yayında!",
+  "description": "Kitap Asistanı Çift Yönlü Senkronizasyon & Tüm Sınıf Seçimi + Kartlı Canlı Quiz Akordeon Paketler & Şık Görseli JSON Dışa Aktarma",
   "features": [
-    "Kartlı Canlı Quiz Doğrudan Dosyadan Yükleme: JSON / CSV Aktar butonu artık Bilgi Yarışması'na yönlendirmeden doğrudan Kartlı Canlı Quiz içinde çalışır; yalnızca 4 şıklı çoktan seçmeli soruları görselleriyle birlikte aktarır.",
-    "Sınırsız Masaüstü Disk Depolama: Büyük/görselli soru havuzu dosyalarını içe aktarırken oluşan 5 MB localStorage kota hatası giderildi."
+    "Kitap Asistanı Çift Yönlü Canlı Eşitleme: Terminal ile masaüstü arasında aynı transactionId kullanımı, mükerrer reading kayıtlarının otomatik kapatılması ve masaüstünden yapılan ödünç/iade işlemlerinin anında terminale iletilmesi sağlandı.",
+    "Kitap Barkod Okutmada Tüm Sınıf Seçimi: El terminalinde boşta kitap okutulduğunda önerilenler en üstte olacak şekilde tüm sınıf aranabilir liste halinde sunulur.",
+    "Kartlı Canlı Quiz Kapalı Paket Görünümü: Soru Havuzu paketleri varsayılan olarak kapalı listelenir; tıklandığında soruları açılır ve her paket doğrudan ⬇️ İndir (JSON) ile şık görselleriyle birlikte dışa aktarılabilir."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

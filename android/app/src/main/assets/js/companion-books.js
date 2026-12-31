@@ -1539,22 +1539,34 @@
               </div>
             </div>
 
-            <!-- Bu Kitabı Okuyabilecek Uygun Öğrenciler Listesi -->
+            <!-- Bu Kitabı Okuyabilecek Uygun Öğrenciler Listesi (Tüm Sınıf) -->
             <div class="c-smart-recommend-block">
-              <div class="c-smart-recommend-title">
-                <i data-lucide="sparkles" style="width: 15px; height: 15px; color: #f59e0b;"></i>
-                <span>Bu Kitap İçin Önerilen Öğrenciler</span>
+              <div class="c-smart-recommend-title" style="justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                  <i data-lucide="sparkles" style="width: 15px; height: 15px; color: #f59e0b;"></i>
+                  <span>Öğrenci Seç (${candidateStudents.length} Öğrenci)</span>
+                </span>
               </div>
 
-              <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div style="margin-bottom: 8px;">
+                <input type="text" id="c-smart-student-search" class="c-input" placeholder="🔍 Öğrenci adı veya numarasıyla ara..." oninput="window.CompanionBooks.filterSmartStudentRows(this.value)" style="width: 100%; height: 36px; font-size: 13px; border-radius: 10px; border: 1.5px solid #cbd5e1; padding: 0 10px;" />
+              </div>
+
+              <div id="c-smart-student-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 44vh; overflow-y: auto;">
                 ${candidateStudents.length > 0 ? candidateStudents.map(cs => {
                   const s = cs.student;
                   const avatarHtml = s.photo
                     ? `<img src="${s.photo}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid #e0e7ff;" />`
                     : `<div style="width: 38px; height: 38px; border-radius: 50%; background: #4f46e5; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;">${(s.name ? s.name[0] : '?').toUpperCase()}</div>`;
+                  const statusNote = cs.isCurrentlyReading
+                    ? `<span style="color: #d97706; font-weight: 700;">• Elinde kitap var</span>`
+                    : (cs.alreadyReadThis
+                      ? `<span style="color: #64748b; font-weight: 700;">• Daha önce okudu</span>`
+                      : `<span style="color: #059669; font-weight: 700;">• Önerilen</span>`);
+                  const searchKey = escapeHTML(`${s.name || ''} ${s.surname || ''} ${s.number || ''}`.toLocaleLowerCase('tr-TR'));
 
                   return `
-                    <div class="c-smart-item-row">
+                    <div class="c-smart-item-row" data-student-search="${searchKey}">
                       <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
                         ${avatarHtml}
                         <div class="c-smart-item-info">
@@ -1562,7 +1574,8 @@
                           <div class="c-smart-item-sub">
                             <span>No: #${s.number || '-'}</span>
                             <span>•</span>
-                            <span style="color: #059669; font-weight: 700;">${cs.readBooksCount} kitap okudu</span>
+                            <span style="color: #059669; font-weight: 700;">${cs.readBooksCount} kitap</span>
+                            ${statusNote}
                           </div>
                         </div>
                       </div>
@@ -1574,7 +1587,7 @@
                   `;
                 }).join('') : `
                   <div style="text-align: center; padding: 20px; color: #94a3b8; font-size: 12px; font-weight: 600;">
-                    Şu an bu kitabı okuyabilecek boşta öğrenci bulunamadı veya tüm sınıf bu kitabı okumuş.
+                    Sınıfta kayıtlı öğrenci bulunamadı.
                   </div>
                 `}
               </div>
@@ -1769,47 +1782,50 @@
       }
     },
 
-    // Belirli bir kitap için sınıftaki en uygun öğrencileri öner (Pedagojik Algoritma)
+    filterSmartStudentRows(query) {
+      const listEl = document.getElementById('c-smart-student-list');
+      if (!listEl) return;
+      const q = String(query || '').toLocaleLowerCase('tr-TR').trim();
+      listEl.querySelectorAll('.c-smart-item-row').forEach(row => {
+        const key = row.getAttribute('data-student-search') || '';
+        row.style.display = (!q || key.includes(q)) ? '' : 'none';
+      });
+    },
+
+    // Belirli bir kitap için tüm sınıfı öncelik sırasıyla döndür (Önerilenler en üstte)
     getRecommendedStudentsForBook(book) {
       const data = this.getData();
       const txList = Array.isArray(data.books && data.books.transactions) ? data.books.transactions : [];
 
-      // Halihazırda elinde kitap olan öğrenciler kümesi
       const currentlyReadingStudentIds = new Set(
         txList.filter(t => t.status === 'reading').map(t => String(t.studentId))
       );
 
-      // Bu kitabı geçmişte okumuş olan öğrenciler kümesi
       const pastReadersOfBook = new Set(
         txList.filter(t => String(t.bookId) === String(book.id)).map(t => String(t.studentId))
       );
 
-      // Aktif şubedeki öğrencilerden elinde kitap olmayan ve bu kitabı okumamış adaylar
-      const candidates = this.students.filter(s => {
-        if (currentlyReadingStudentIds.has(String(s.id))) return false;
-        if (pastReadersOfBook.has(String(s.id))) return false;
-        return true;
-      });
-
-      // Her aday öğrencinin toplam okuduğu kitap sayısını hesapla
-      const scoredCandidates = candidates.map(s => {
+      const scoredCandidates = this.students.map(s => {
+        const isCurrentlyReading = currentlyReadingStudentIds.has(String(s.id));
+        const alreadyReadThis = pastReadersOfBook.has(String(s.id));
         const readCount = txList.filter(t => String(t.studentId) === String(s.id) && t.status === 'returned').length;
+        const priority = (!isCurrentlyReading && !alreadyReadThis) ? 0 : (!isCurrentlyReading ? 1 : 2);
         return {
           student: s,
-          readBooksCount: readCount
+          readBooksCount: readCount,
+          isCurrentlyReading,
+          alreadyReadThis,
+          priority
         };
       });
 
-      // Az kitap okumuş öğrencilere öncelik ver (Kitap okuma alışkanlığını teşvik et)
-      // veya yüksek okuyucuları dengele
       scoredCandidates.sort((a, b) => {
-        if (a.readBooksCount !== b.readBooksCount) {
-          return a.readBooksCount - b.readBooksCount;
-        }
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (a.readBooksCount !== b.readBooksCount) return a.readBooksCount - b.readBooksCount;
         return (parseInt(a.student.number, 10) || 0) - (parseInt(b.student.number, 10) || 0);
       });
 
-      return scoredCandidates.slice(0, 5);
+      return scoredCandidates;
     },
 
     // Akıllı Modaldan Kitap İade Al

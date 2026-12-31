@@ -104,7 +104,8 @@
     quickAddOptionImages: ['', '', '', ''],
     quickAddDraft: { text: '', options: ['', '', '', ''], answer: '0' },
     editingQuestionId: null,
-    renamingPack: false,
+    renamingPackName: null,
+    expandedPoolPacks: new Set(),
     scoresByStudent: {},
     currentAnswers: {},
     pointsAwarded: false
@@ -315,6 +316,7 @@
     const firstCat = added[0].category || 'Genel';
     session.poolFilterCategory = firstCat;
     session.category = firstCat;
+    session.expandedPoolPacks.add(firstCat);
     session.showImportPanel = false;
     const skipNote = skippedNonMc > 0 ? ` (${skippedNonMc} adet çoktan seçmeli olmayan soru atlandı)` : '';
     showToast(`${added.length} adet çoktan seçmeli soru Kartlı Canlı Quiz havuzuna aktarıldı!${skipNote}`, 'success');
@@ -1027,63 +1029,95 @@
 
       <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-          <h4 style="margin: 0;">📚 Çoktan Seçmeli Sorular (${filteredQuestions.length})</h4>
-          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
-            <select id="lq-pool-filter-cat" class="form-control" style="width: auto; min-width: 220px;">
-              <option value="all" ${session.poolFilterCategory === 'all' ? 'selected' : ''}>Tüm Paketler (${getMcQuestions('all').length})</option>
-              ${existingCats.map(c => `<option value="${esc(c)}" ${session.poolFilterCategory === c ? 'selected' : ''}>${esc(c)} (${getMcQuestions(c).length})</option>`).join('')}
-            </select>
-            ${session.poolFilterCategory !== 'all' ? `
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-rename-pack" title="Seçili soru paketinin adını değiştir">✏️ Paket Adını Değiştir</button>
-            ` : ''}
-          </div>
+          <h4 style="margin: 0;">📚 Soru Paketleri (${existingCats.length} Paket • ${getMcQuestions('all').length} Soru)</h4>
+          <select id="lq-pool-filter-cat" class="form-control" style="width: auto; min-width: 220px;">
+            <option value="all" ${session.poolFilterCategory === 'all' ? 'selected' : ''}>Tüm Paketler (${existingCats.length})</option>
+            ${existingCats.map(c => `<option value="${esc(c)}" ${session.poolFilterCategory === c ? 'selected' : ''}>${esc(c)} (${getMcQuestions(c).length} soru)</option>`).join('')}
+          </select>
         </div>
-        ${session.renamingPack && session.poolFilterCategory !== 'all' ? `
-          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--primary);">
-            <input type="text" id="lq-rename-pack-input" class="form-control" value="${esc(session.poolFilterCategory)}" placeholder="Yeni paket adı..." style="flex: 1; min-width: 200px;">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-lq-rename-pack-save">✅ Kaydet</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-rename-pack-cancel">İptal</button>
-          </div>
-        ` : ''}
 
-        ${filteredQuestions.length === 0 ? `
-          <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
-            Bu pakette henüz 4 şıklı çoktan seçmeli soru yok. Yukarıdan Yapay Zeka veya Manuel Soru Ekle ile oluşturabilirsiniz.
-          </div>
-        ` : `
-          <div style="display: flex; flex-direction: column; gap: 0.55rem; max-height: 460px; overflow-y: auto;">
-            ${filteredQuestions.map((q, idx) => `
-              <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0.9rem; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
-                <div style="flex: 1; min-width: 0;">
-                  <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.3rem;">
-                    <span class="badge badge-primary" style="font-size: 0.7rem;">#${idx + 1}</span>
-                    <span class="badge" style="font-size: 0.7rem;">${esc(q.category || 'Genel')}</span>
-                    ${q.image ? `<span class="badge" style="font-size: 0.7rem; background: rgba(16,185,129,0.14); color: #059669;">🖼️ Görselli</span>` : ''}
-                  </div>
-                  <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 0.35rem;">${esc(q.question)}</div>
-                  <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.78rem;">
-                    ${q.options.map((opt, oi) => {
-                      const optImg = Array.isArray(q.optionImages) ? q.optionImages[oi] : '';
-                      return `
-                        <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; ${oi === q.correctIndex ? 'background: rgba(16,185,129,0.16); color: #059669; font-weight: 800; border: 1px solid rgba(16,185,129,0.4);' : 'background: var(--bg-card, var(--bg-primary)); color: var(--text-secondary);'}">
-                          ${letters[oi]}) ${optImg ? `<img src="${esc(optImg)}" style="height: 22px; border-radius: 3px; object-fit: cover;">` : ''}${esc(opt)}
-                        </span>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-                <div style="display: flex; gap: 0.35rem; flex-shrink: 0;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-lq-edit-q="${esc(q.id)}" title="Soruyu Düzenle">
-                    <i data-lucide="pencil" style="width: 14px; height: 14px;"></i>
-                  </button>
-                  <button type="button" class="btn btn-danger btn-sm" data-lq-del-q="${esc(q.id)}" title="Soruyu Sil">
-                    <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
-                  </button>
-                </div>
+        ${(() => {
+          const catsToShow = session.poolFilterCategory === 'all'
+            ? existingCats
+            : existingCats.filter(c => c === session.poolFilterCategory);
+          if (catsToShow.length === 0) {
+            return `
+              <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                Henüz 4 şıklı çoktan seçmeli soru paketi yok. Yukarıdan Yapay Zeka, Manuel Soru Ekle veya JSON/CSV Aktar ile oluşturabilirsiniz.
               </div>
-            `).join('')}
-          </div>
-        `}
+            `;
+          }
+          return `
+            <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+              ${catsToShow.map(catName => {
+                const packQs = getMcQuestions(catName);
+                const isExpanded = session.expandedPoolPacks.has(catName);
+                const isRenamingThis = session.renamingPackName === catName;
+                return `
+                  <div style="border: 1.5px solid ${isExpanded ? 'var(--primary)' : 'var(--border-color)'}; border-radius: 12px; background: var(--bg-secondary); overflow: hidden;">
+                    <div data-lq-toggle-pack="${esc(catName)}" style="display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.85rem 1rem; cursor: pointer; flex-wrap: wrap;">
+                      <div style="display: flex; align-items: center; gap: 0.6rem; min-width: 0; flex: 1;">
+                        <span style="font-size: 1.15rem;">📁</span>
+                        <strong style="font-size: 0.96rem; color: var(--text-primary);">${esc(catName)}</strong>
+                        <span class="badge badge-primary" style="font-size: 0.72rem; font-weight: 800;">${packQs.length} Soru</span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0;">
+                        <button type="button" class="btn btn-secondary btn-sm" data-lq-add-to-pack="${esc(catName)}" title="Bu pakete soru ekle">➕ Soru Ekle</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-lq-export-pack="${esc(catName)}" title="Bu paketi JSON olarak indir">⬇️ İndir</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-lq-rename-pack-btn="${esc(catName)}" title="Paket adını değiştir">✏️ Adını Değiştir</button>
+                        <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--bg-card, var(--bg-primary)); border: 1px solid var(--border-color); transform: rotate(${isExpanded ? '180deg' : '0deg'}); transition: transform 0.15s ease;">
+                          <i data-lucide="chevron-down" style="width: 15px; height: 15px;"></i>
+                        </span>
+                      </div>
+                    </div>
+
+                    ${isRenamingThis ? `
+                      <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.65rem 1rem; border-top: 1px solid var(--border-color); background: var(--bg-card, var(--bg-primary));">
+                        <input type="text" id="lq-rename-pack-input" class="form-control" value="${esc(catName)}" placeholder="Yeni paket adı..." style="flex: 1; min-width: 200px;">
+                        <button type="button" class="btn btn-primary btn-sm" data-lq-rename-pack-save="${esc(catName)}">✅ Kaydet</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-rename-pack-cancel">İptal</button>
+                      </div>
+                    ` : ''}
+
+                    ${isExpanded ? `
+                      <div style="display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--border-color); background: var(--bg-card, var(--bg-primary)); max-height: 420px; overflow-y: auto;">
+                        ${packQs.map((q, idx) => `
+                          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0.85rem; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                            <div style="flex: 1; min-width: 0;">
+                              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.25rem;">
+                                <span class="badge badge-primary" style="font-size: 0.7rem;">#${idx + 1}</span>
+                                ${q.image ? `<span class="badge" style="font-size: 0.7rem; background: rgba(16,185,129,0.14); color: #059669;">🖼️ Görselli</span>` : ''}
+                              </div>
+                              <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 0.35rem;">${esc(q.question)}</div>
+                              <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.78rem;">
+                                ${q.options.map((opt, oi) => {
+                                  const optImg = Array.isArray(q.optionImages) ? q.optionImages[oi] : '';
+                                  return `
+                                    <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; ${oi === q.correctIndex ? 'background: rgba(16,185,129,0.16); color: #059669; font-weight: 800; border: 1px solid rgba(16,185,129,0.4);' : 'background: var(--bg-card, var(--bg-primary)); color: var(--text-secondary);'}">
+                                      ${letters[oi]}) ${optImg ? `<img src="${esc(optImg)}" style="height: 22px; border-radius: 3px; object-fit: cover;">` : ''}${esc(opt)}
+                                    </span>
+                                  `;
+                                }).join('')}
+                              </div>
+                            </div>
+                            <div style="display: flex; gap: 0.35rem; flex-shrink: 0;">
+                              <button type="button" class="btn btn-secondary btn-sm" data-lq-edit-q="${esc(q.id)}" title="Soruyu Düzenle">
+                                <i data-lucide="pencil" style="width: 14px; height: 14px;"></i>
+                              </button>
+                              <button type="button" class="btn btn-danger btn-sm" data-lq-del-q="${esc(q.id)}" title="Soruyu Sil">
+                                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                              </button>
+                            </div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        })()}
       </div>
     `;
 
@@ -1273,6 +1307,7 @@
       }
       session.category = cat;
       session.poolFilterCategory = cat;
+      session.expandedPoolPacks.add(cat);
       session.editingQuestionId = null;
       session.showQuickAddQuestion = Boolean(keepOpen);
       session.quickAddImageData = '';
@@ -1286,34 +1321,108 @@
 
     panel.querySelector('#lq-pool-filter-cat')?.addEventListener('change', (e) => {
       session.poolFilterCategory = e.target.value;
-      session.renamingPack = false;
+      session.renamingPackName = null;
+      if (e.target.value !== 'all') {
+        session.expandedPoolPacks.add(e.target.value);
+      }
       render();
     });
 
-    panel.querySelector('#btn-lq-rename-pack')?.addEventListener('click', () => {
-      session.renamingPack = !session.renamingPack;
-      render();
-      setTimeout(() => panel.querySelector('#lq-rename-pack-input')?.focus(), 30);
+    panel.querySelectorAll('[data-lq-toggle-pack]').forEach(hdr => {
+      hdr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const catName = hdr.getAttribute('data-lq-toggle-pack');
+        if (session.expandedPoolPacks.has(catName)) {
+          session.expandedPoolPacks.delete(catName);
+        } else {
+          session.expandedPoolPacks.add(catName);
+        }
+        render();
+      });
     });
+
+    panel.querySelectorAll('[data-lq-add-to-pack]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const catName = btn.getAttribute('data-lq-add-to-pack');
+        session.poolFilterCategory = catName;
+        session.editingQuestionId = null;
+        session.quickAddImageData = '';
+        session.quickAddOptionImages = ['', '', '', ''];
+        session.quickAddDraft = { category: catName, text: '', options: ['', '', '', ''], answer: '0' };
+        session.showQuickAddQuestion = true;
+        session.showImportPanel = false;
+        render();
+        setTimeout(() => document.getElementById('lq-quick-add-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 40);
+      });
+    });
+
+    panel.querySelectorAll('[data-lq-export-pack]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const catName = btn.getAttribute('data-lq-export-pack');
+        const packQs = getMcQuestions(catName);
+        if (packQs.length === 0) return;
+        const exportData = packQs.map(q => ({
+          type: 'mc',
+          category: q.category || catName,
+          text: q.question || q.text || '',
+          answer: q.correctIndex !== undefined ? q.correctIndex : (q.answer || 0),
+          options: q.options || ['', '', '', ''],
+          optionImages: Array.isArray(q.optionImages) ? q.optionImages : undefined,
+          explanation: q.explanation || '',
+          image: q.image || ''
+        }));
+        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const slug = catName.toLowerCase().replace(/[^a-z0-9ğüşıöç]+/gi, '_').replace(/^_+|_+$/g, '') || 'paket';
+        a.href = url;
+        a.download = `canli_quiz_${slug}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`"${catName}" paketi (${exportData.length} soru) indirildi.`, 'success');
+      });
+    });
+
+    panel.querySelectorAll('[data-lq-rename-pack-btn]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const catName = btn.getAttribute('data-lq-rename-pack-btn');
+        session.renamingPackName = (session.renamingPackName === catName) ? null : catName;
+        render();
+        setTimeout(() => panel.querySelector('#lq-rename-pack-input')?.focus(), 30);
+      });
+    });
+
     panel.querySelector('#btn-lq-rename-pack-cancel')?.addEventListener('click', () => {
-      session.renamingPack = false;
+      session.renamingPackName = null;
       render();
     });
-    panel.querySelector('#btn-lq-rename-pack-save')?.addEventListener('click', () => {
-      const oldName = session.poolFilterCategory;
-      const newName = panel.querySelector('#lq-rename-pack-input')?.value.trim() || '';
-      if (!newName) {
-        showToast('Lütfen geçerli bir paket adı girin.', 'warning');
-        return;
-      }
-      if (newName !== oldName) {
-        renameQuestionPack(oldName, newName);
-        if (session.category === oldName) session.category = newName;
-        session.poolFilterCategory = newName;
-        showToast(`Paket adı "${newName}" olarak güncellendi.`, 'success');
-      }
-      session.renamingPack = false;
-      render();
+
+    panel.querySelectorAll('[data-lq-rename-pack-save]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const oldName = btn.getAttribute('data-lq-rename-pack-save');
+        const newName = panel.querySelector('#lq-rename-pack-input')?.value.trim() || '';
+        if (!newName) {
+          showToast('Lütfen geçerli bir paket adı girin.', 'warning');
+          return;
+        }
+        if (newName !== oldName) {
+          renameQuestionPack(oldName, newName);
+          if (session.category === oldName) session.category = newName;
+          if (session.poolFilterCategory === oldName) session.poolFilterCategory = newName;
+          if (session.expandedPoolPacks.has(oldName)) {
+            session.expandedPoolPacks.delete(oldName);
+            session.expandedPoolPacks.add(newName);
+          }
+          showToast(`Paket adı "${newName}" olarak güncellendi.`, 'success');
+        }
+        session.renamingPackName = null;
+        render();
+      });
     });
 
     panel.querySelectorAll('[data-lq-edit-q]').forEach(btn => {
