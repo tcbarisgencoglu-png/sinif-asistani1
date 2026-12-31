@@ -3429,6 +3429,35 @@ class StateManager {
             flagChanged = true;
           }
 
+          // Soru havuzunu (quizQuestions) tüm aday kaynaklar ve legacy localStorage ile koru
+          if (!Array.isArray(this.state.quizQuestions) || this.state.quizQuestions.length === 0) {
+            const candidateWithQuiz = usableCandidates.find(c => c.data && Array.isArray(c.data.quizQuestions) && c.data.quizQuestions.length > 0);
+            if (candidateWithQuiz) {
+              this.state.quizQuestions = candidateWithQuiz.data.quizQuestions;
+              flagChanged = true;
+            } else {
+              try {
+                const legacyRaw = localStorage.getItem('tf_questions');
+                if (legacyRaw) {
+                  const legacyParsed = JSON.parse(legacyRaw);
+                  if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
+                    this.state.quizQuestions = legacyParsed;
+                    flagChanged = true;
+                  }
+                }
+              } catch (e) { /* ignore */ }
+            }
+          }
+
+          // Bozuk NaN performans kayıtlarını temizle
+          if (Array.isArray(this.state.performance)) {
+            const cleanPerf = this.state.performance.filter(p => p && Number.isFinite(Number(p.point)));
+            if (cleanPerf.length !== this.state.performance.length) {
+              this.state.performance = cleanPerf;
+              flagChanged = true;
+            }
+          }
+
           this._isHydrated = true;
           if (hwReconciled || flagChanged || afterScore !== beforeScore || afterTime > beforeTime || usableCandidates[0].name !== 'localStorage') {
             console.log(`[Veri Senkronizasyonu] Birincil kaynak: ${usableCandidates[0].name} ile tüm yerel depolar birleştirildi.`);
@@ -3436,6 +3465,9 @@ class StateManager {
             if (typeof document !== 'undefined') {
               document.dispatchEvent(new CustomEvent('stateChanged'));
             }
+          }
+          if (typeof window !== 'undefined' && typeof window.refreshQuizQuestions === 'function') {
+            window.refreshQuizQuestions();
           }
         }
       }
@@ -4558,12 +4590,13 @@ class StateManager {
 
   // PERFORMANS İŞLEMLERİ
   addPerformance(studentId, type, point, reason, weekId, extraData = {}) {
+    const safePoint = parseInt(point, 10);
     const record = {
       id: 'perf_' + Date.now() + Math.random().toString(36).substr(2, 5),
       studentId,
-      type, // 'positive' veya 'development'
-      point: parseInt(point),
-      reason,
+      type: type || (safePoint < 0 ? 'development' : 'positive'), // 'positive' veya 'development'
+      point: Number.isFinite(safePoint) ? safePoint : 0,
+      reason: reason || 'Değerlendirme',
       date: new Date().toISOString(),
       weekId: weekId || (this.getSelectedWeek ? this.getSelectedWeek() : (window.getISOWeek ? window.getISOWeek() : 'week_1')),
       ...extraData

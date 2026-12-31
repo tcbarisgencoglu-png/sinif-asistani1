@@ -1,12 +1,13 @@
 {
-  "version": "1.0.165",
+  "version": "1.0.166",
   "releaseDate": "2026-12-31",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.165 Yayında!",
-  "description": "Canlı Quiz 5–6 Metreden Okunabilir Büyük Tahta Yazıları & El Terminali Eski Oturum Temizliği",
+  "title": "Sınıf Asistanı v1.0.166 Yayında!",
+  "description": "Canlı Quiz NaN Puan Hatası Düzeltmesi, Toplu Soru Paketi Silme & Güncellemelerde Soru Havuzu Koruması",
   "features": [
-    "Canlı Quiz Büyük Tahta Yazıları & Görselleri: Soru metni, A/B/C/D şık yazıları ve soru/şık görselleri sınıfın arka sıralarından (5–6 m) rahatça okunacak şekilde büyütüldü.",
-    "El Terminali Oturum Senkronizasyonu: Masaüstünde aktif quiz yokken terminalin eski quiz ekranında takılı kalması MASTER_STATE liveQuizActive kontrolü, masaüstü kapanış bildirimi ve terminaldeki ✕ Kapat butonuyla çözüldü."
+    "Canlı Quiz Puan İşleme Düzeltmesi: Kazanan grup üyelerine ve bireysel dereceye girenlere puan işlerken oluşan NaN / undefined hatası giderildi; mevcut bozuk NaN kayıtları açılışta otomatik temizlenir.",
+    "Toplu Soru Paketi Silme: Soru Havuzu sekmesinde paketleri tek tek veya seçim kutucuklarıyla toplu silme özelliği eklendi.",
+    "Güncellemelerde Havuz Koruması: Eski sürümlerdeki localStorage soru paketleri açılışta otomatik olarak kalıcı disk deposuna taşınır ve güncellemelerde silinmez."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

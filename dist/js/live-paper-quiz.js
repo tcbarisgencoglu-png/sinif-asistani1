@@ -106,6 +106,7 @@
     editingQuestionId: null,
     renamingPackName: null,
     expandedPoolPacks: new Set(),
+    selectedPoolPacks: new Set(),
     scoresByStudent: {},
     currentAnswers: {},
     pointsAwarded: false
@@ -228,6 +229,22 @@
       persistAllStoredQuestions(list);
     }
     return changed;
+  }
+
+  function deleteQuestionPacks(packNames) {
+    const targetSet = new Set((Array.isArray(packNames) ? packNames : [packNames]).map(n => String(n || '').trim()));
+    if (targetSet.size === 0) return 0;
+    const list = loadAllStoredQuestions();
+    const filtered = list.filter(q => {
+      if (!q) return false;
+      const cat = String(q.category || 'Genel').trim() || 'Genel';
+      return !targetSet.has(cat);
+    });
+    const removedCount = list.length - filtered.length;
+    if (removedCount > 0) {
+      persistAllStoredQuestions(filtered);
+    }
+    return removedCount;
   }
 
   function importMcQuestionsFromText(fileName, rawText) {
@@ -749,7 +766,7 @@
         .slice(0, topN);
 
       ranked.forEach((s, idx) => {
-        window.stateManager.addPerformance(s.id, ptsAmt, `${reason} — ${idx + 1}. Sıra`);
+        window.stateManager.addPerformance(s.id, 'positive', ptsAmt, `${reason} — ${idx + 1}. Sıra`);
       });
       showToast(`İlk ${ranked.length} öğrenciye +${ptsAmt} quiz puanı işlendi!`, 'success');
     } else {
@@ -759,7 +776,7 @@
       const topGroup = sorted[0];
       if (topGroup && topGroup.score > 0) {
         topGroup.memberIds.forEach(sid => {
-          window.stateManager.addPerformance(sid, ptsAmt, `${reason} — Kazanan: ${topGroup.name}`);
+          window.stateManager.addPerformance(sid, 'positive', ptsAmt, `${reason} — Kazanan: ${topGroup.name}`);
         });
         showToast(`Kazanan "${topGroup.name}" grubundaki ${topGroup.memberIds.length} üyeye ayrı ayrı +${ptsAmt} puan eklendi!`, 'success');
       }
@@ -1030,10 +1047,22 @@
       <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
           <h4 style="margin: 0;">📚 Soru Paketleri (${existingCats.length} Paket • ${getMcQuestions('all').length} Soru)</h4>
-          <select id="lq-pool-filter-cat" class="form-control" style="width: auto; min-width: 220px;">
-            <option value="all" ${session.poolFilterCategory === 'all' ? 'selected' : ''}>Tüm Paketler (${existingCats.length})</option>
-            ${existingCats.map(c => `<option value="${esc(c)}" ${session.poolFilterCategory === c ? 'selected' : ''}>${esc(c)} (${getMcQuestions(c).length} soru)</option>`).join('')}
-          </select>
+          <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+            ${existingCats.length > 0 ? `
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-select-all-packs">
+                ${session.selectedPoolPacks.size === existingCats.length ? '☐ Seçimi Temizle' : '☑️ Tümünü Seç'}
+              </button>
+              ${session.selectedPoolPacks.size > 0 ? `
+                <button type="button" class="btn btn-danger btn-sm" id="btn-lq-delete-selected-packs">
+                  🗑️ Seçilileri Sil (${session.selectedPoolPacks.size})
+                </button>
+              ` : ''}
+            ` : ''}
+            <select id="lq-pool-filter-cat" class="form-control" style="width: auto; min-width: 200px;">
+              <option value="all" ${session.poolFilterCategory === 'all' ? 'selected' : ''}>Tüm Paketler (${existingCats.length})</option>
+              ${existingCats.map(c => `<option value="${esc(c)}" ${session.poolFilterCategory === c ? 'selected' : ''}>${esc(c)} (${getMcQuestions(c).length} soru)</option>`).join('')}
+            </select>
+          </div>
         </div>
 
         ${(() => {
@@ -1053,10 +1082,12 @@
                 const packQs = getMcQuestions(catName);
                 const isExpanded = session.expandedPoolPacks.has(catName);
                 const isRenamingThis = session.renamingPackName === catName;
+                const isPackChecked = session.selectedPoolPacks.has(catName);
                 return `
                   <div style="border: 1.5px solid ${isExpanded ? 'var(--primary)' : 'var(--border-color)'}; border-radius: 12px; background: var(--bg-secondary); overflow: hidden;">
                     <div data-lq-toggle-pack="${esc(catName)}" style="display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.85rem 1rem; cursor: pointer; flex-wrap: wrap;">
                       <div style="display: flex; align-items: center; gap: 0.6rem; min-width: 0; flex: 1;">
+                        <input type="checkbox" data-lq-select-pack="${esc(catName)}" ${isPackChecked ? 'checked' : ''} style="width: 17px; height: 17px; cursor: pointer; flex-shrink: 0;" title="Toplu silme için seç">
                         <span style="font-size: 1.15rem;">📁</span>
                         <strong style="font-size: 0.96rem; color: var(--text-primary);">${esc(catName)}</strong>
                         <span class="badge badge-primary" style="font-size: 0.72rem; font-weight: 800;">${packQs.length} Soru</span>
@@ -1065,6 +1096,7 @@
                         <button type="button" class="btn btn-secondary btn-sm" data-lq-add-to-pack="${esc(catName)}" title="Bu pakete soru ekle">➕ Soru Ekle</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-lq-export-pack="${esc(catName)}" title="Bu paketi JSON olarak indir">⬇️ İndir</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-lq-rename-pack-btn="${esc(catName)}" title="Paket adını değiştir">✏️ Adını Değiştir</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-lq-delete-pack="${esc(catName)}" title="Bu paketi sil">🗑️</button>
                         <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--bg-card, var(--bg-primary)); border: 1px solid var(--border-color); transform: rotate(${isExpanded ? '180deg' : '0deg'}); transition: transform 0.15s ease;">
                           <i data-lucide="chevron-down" style="width: 15px; height: 15px;"></i>
                         </span>
@@ -1330,7 +1362,7 @@
 
     panel.querySelectorAll('[data-lq-toggle-pack]').forEach(hdr => {
       hdr.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button, input')) return;
         const catName = hdr.getAttribute('data-lq-toggle-pack');
         if (session.expandedPoolPacks.has(catName)) {
           session.expandedPoolPacks.delete(catName);
@@ -1338,6 +1370,57 @@
           session.expandedPoolPacks.add(catName);
         }
         render();
+      });
+    });
+
+    panel.querySelectorAll('[data-lq-select-pack]').forEach(chk => {
+      chk.addEventListener('click', (e) => e.stopPropagation());
+      chk.addEventListener('change', () => {
+        const catName = chk.getAttribute('data-lq-select-pack');
+        if (chk.checked) session.selectedPoolPacks.add(catName);
+        else session.selectedPoolPacks.delete(catName);
+        render();
+      });
+    });
+
+    panel.querySelector('#btn-lq-select-all-packs')?.addEventListener('click', () => {
+      if (session.selectedPoolPacks.size === existingCats.length) {
+        session.selectedPoolPacks.clear();
+      } else {
+        existingCats.forEach(c => session.selectedPoolPacks.add(c));
+      }
+      render();
+    });
+
+    panel.querySelector('#btn-lq-delete-selected-packs')?.addEventListener('click', () => {
+      const selected = Array.from(session.selectedPoolPacks);
+      if (selected.length === 0) return;
+      if (confirm(`Seçili ${selected.length} soru paketini ve içindeki tüm soruları silmek istediğinize emin misiniz?`)) {
+        const removed = deleteQuestionPacks(selected);
+        selected.forEach(c => {
+          session.selectedPoolPacks.delete(c);
+          session.expandedPoolPacks.delete(c);
+          if (session.category === c) session.category = 'all';
+          if (session.poolFilterCategory === c) session.poolFilterCategory = 'all';
+        });
+        showToast(`${selected.length} paket (${removed} soru) silindi.`, 'info');
+        render();
+      }
+    });
+
+    panel.querySelectorAll('[data-lq-delete-pack]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const catName = btn.getAttribute('data-lq-delete-pack');
+        if (confirm(`"${catName}" paketindeki tüm soruları silmek istediğinize emin misiniz?`)) {
+          const removed = deleteQuestionPacks([catName]);
+          session.selectedPoolPacks.delete(catName);
+          session.expandedPoolPacks.delete(catName);
+          if (session.category === catName) session.category = 'all';
+          if (session.poolFilterCategory === catName) session.poolFilterCategory = 'all';
+          showToast(`"${catName}" paketi (${removed} soru) silindi.`, 'info');
+          render();
+        }
       });
     });
 
