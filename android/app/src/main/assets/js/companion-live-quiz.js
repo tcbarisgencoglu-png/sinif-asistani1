@@ -96,8 +96,8 @@
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
         },
         audio: false
       });
@@ -144,7 +144,7 @@
     if (video && video.readyState >= 2 && window.LiveQuizCards) {
       const vw = video.videoWidth || 640;
       const vh = video.videoHeight || 480;
-      const targetW = Math.min(1024, vw);
+      const targetW = Math.min(1280, vw);
       const targetH = Math.round(targetW * (vh / vw));
 
       if (!runScanLoop._workCanvas) {

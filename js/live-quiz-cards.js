@@ -67,7 +67,7 @@
   function generateQuizMarkerSVG(cardId, size = 140) {
     const grid = buildCardMatrix(cardId);
     const cell = 10;
-    const pad = 10;
+    const pad = 3;
     const total = 6 * cell + pad * 2;
     let rects = `<rect x="0" y="0" width="${total}" height="${total}" fill="#ffffff"/>`;
 
@@ -87,7 +87,7 @@
    * Öğrenci hangi harfi seçtiyse o harf EN ÜSTTE olacak şekilde kartı döndürür.
    */
   function generatePrintableQuizCardHTML(cardId, labelText = '') {
-    const svg = generateQuizMarkerSVG(cardId, 400);
+    const svg = generateQuizMarkerSVG(cardId, 420);
     const safeLabel = String(labelText || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `
       <div class="lq-print-card">
@@ -95,8 +95,8 @@
         <div class="lq-edge lq-edge-right">B</div>
         <div class="lq-edge lq-edge-bottom">C</div>
         <div class="lq-edge lq-edge-left">D</div>
+        <div class="lq-card-id-vertical">#${cardId}${safeLabel ? ' • ' + safeLabel : ''}</div>
         <div class="lq-card-center">
-          <div class="lq-card-id-pill">#${cardId}${safeLabel ? ' • ' + safeLabel : ''}</div>
           <div class="lq-card-svg-wrap">${svg}</div>
         </div>
       </div>

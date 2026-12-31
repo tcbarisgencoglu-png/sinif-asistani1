@@ -1,33 +1,111 @@
 /**
- * Sınıf Asistanı — Kartlı Canlı Quiz (Wayground Modu) Akıllı Tahta Modülü
- * Yalnızca 4 şıklı çoktan seçmeli (test) soruları destekler.
- * Bireysel ve Grup halinde oynama + Telefon kamerasından canlı çoklu kart okuma.
+ * Sınıf Asistanı — Kartlı Canlı Quiz (Wayground Modu) Tam Sayfa Modülü
+ * Bilgi Yarışması düzeniyle uyumlu 4 sekme:
+ *   1. Yarışma Alanı (Bireysel/Grup & Paket Seçimi + Canlı Tahta Ekranı)
+ *   2. Soru Havuzu (Bilgi Yarışması çoktan seçmeli havuzu + AI + Hızlı Soru Ekle)
+ *   3. Yarışma Ayarları (Soru Başına Süre + Grup Kurulumu & Hızlı Üye Arama)
+ *   4. Skor Tablosu (Bireysel ve Grup Puan Sıralaması)
  */
 (function (window) {
   'use strict';
 
   const GROUP_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
   const SAVED_GROUPS_KEY = 'live_quiz_saved_groups';
+  const SETTINGS_KEY = 'live_quiz_settings';
+  const LEADERBOARD_KEY = 'live_quiz_leaderboard';
+
+  function loadStoredSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        durationSec: parsed.durationSec !== undefined ? parseInt(parsed.durationSec, 10) : 30,
+        groupRule: parsed.groupRule === 'all' ? 'all' : 'captain',
+        awardWinnerPoints: parsed.awardWinnerPoints !== undefined ? Boolean(parsed.awardWinnerPoints) : true,
+        winnerPointsAmount: parsed.winnerPointsAmount !== undefined ? Math.max(1, Math.min(100, parseInt(parsed.winnerPointsAmount, 10) || 5)) : 5,
+        awardIndividualPoints: parsed.awardIndividualPoints !== undefined ? Boolean(parsed.awardIndividualPoints) : true,
+        individualTopCount: parsed.individualTopCount !== undefined ? Math.max(1, Math.min(30, parseInt(parsed.individualTopCount, 10) || 3)) : 3,
+        individualPointsAmount: parsed.individualPointsAmount !== undefined ? Math.max(1, Math.min(100, parseInt(parsed.individualPointsAmount, 10) || 5)) : 5
+      };
+    } catch (e) {
+      return {
+        durationSec: 30,
+        groupRule: 'captain',
+        awardWinnerPoints: true,
+        winnerPointsAmount: 5,
+        awardIndividualPoints: true,
+        individualTopCount: 3,
+        individualPointsAmount: 5
+      };
+    }
+  }
+
+  function persistSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        durationSec: session.durationSec,
+        groupRule: session.groupRule,
+        awardWinnerPoints: session.awardWinnerPoints,
+        winnerPointsAmount: session.winnerPointsAmount,
+        awardIndividualPoints: session.awardIndividualPoints,
+        individualTopCount: session.individualTopCount,
+        individualPointsAmount: session.individualPointsAmount
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadLeaderboard() {
+    try {
+      const raw = localStorage.getItem(LEADERBOARD_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') {
+        return {
+          students: parsed.students || {},
+          groups: parsed.groups || {}
+        };
+      }
+    } catch (e) { /* ignore */ }
+    return { students: {}, groups: {} };
+  }
+
+  function saveLeaderboard(lb) {
+    try {
+      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(lb));
+    } catch (e) { /* ignore */ }
+  }
+
+  const initSettings = loadStoredSettings();
 
   let session = {
     id: null,
     active: false,
+    activeSubTab: 'play', // 'play' | 'pool' | 'settings' | 'leaderboard'
     phase: 'setup', // 'setup' | 'question' | 'revealed' | 'summary'
     mode: 'individual', // 'individual' | 'group'
-    groupRule: 'captain', // 'captain' | 'all'
+    groupRule: initSettings.groupRule,
+    awardWinnerPoints: initSettings.awardWinnerPoints,
+    winnerPointsAmount: initSettings.winnerPointsAmount,
+    awardIndividualPoints: initSettings.awardIndividualPoints,
+    individualTopCount: initSettings.individualTopCount,
+    individualPointsAmount: initSettings.individualPointsAmount,
     category: 'all',
-    durationSec: 30,
-    timeLeft: 30,
+    poolFilterCategory: 'all',
+    durationSec: initSettings.durationSec,
+    timeLeft: initSettings.durationSec,
     timerInterval: null,
     questions: [],
     currentIndex: 0,
-    students: [], // [{ id, name, cardId }]
-    groups: [], // [{ id, name, color, memberIds: [], captainId, score }]
+    students: [],
+    groups: [],
     activeGroupId: null,
     showQuickAddQuestion: false,
     quickAddImageData: '',
-    scoresByStudent: {}, // { studentId: number }
-    currentAnswers: {}, // { cardId: 'A'|'B'|'C'|'D' }
+    quickAddOptionImages: ['', '', '', ''],
+    quickAddDraft: { text: '', options: ['', '', '', ''], answer: '0' },
+    editingQuestionId: null,
+    renamingPack: false,
+    scoresByStudent: {},
+    currentAnswers: {},
     pointsAwarded: false
   };
 
@@ -69,7 +147,13 @@
       }));
   }
 
-  function saveQuickMcQuestion({ category, text, options, answerIdx, image }) {
+  function getMcCategories() {
+    const all = getMcQuestions('all');
+    const set = new Set(all.map(q => q.category || 'Genel'));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'tr'));
+  }
+
+  function saveQuickMcQuestion({ category, text, options, answerIdx, image, optionImages }) {
     const list = loadAllStoredQuestions();
     const nextId = list.length > 0 ? Math.max(...list.map(q => parseInt(q.id, 10) || 0)) + 1 : 1;
     list.push({
@@ -78,6 +162,7 @@
       category: (category || 'Genel').trim() || 'Genel',
       text: text.trim(),
       options: options.map(o => o.trim()),
+      optionImages: Array.isArray(optionImages) ? optionImages : ['', '', '', ''],
       answer: parseInt(answerIdx, 10) || 0,
       explanation: '',
       image: image || ''
@@ -86,6 +171,56 @@
     if (typeof window.reloadQuizQuestions === 'function') {
       window.reloadQuizQuestions();
     }
+  }
+
+  function deleteQuestionById(qId) {
+    const list = loadAllStoredQuestions().filter(q => String(q.id) !== String(qId));
+    localStorage.setItem('tf_questions', JSON.stringify(list));
+    if (typeof window.reloadQuizQuestions === 'function') {
+      window.reloadQuizQuestions();
+    }
+  }
+
+  function updateMcQuestion(qId, { category, text, options, optionImages, answerIdx, image }) {
+    const list = loadAllStoredQuestions();
+    const idx = list.findIndex(q => q && String(q.id) === String(qId));
+    if (idx === -1) return false;
+    list[idx] = {
+      ...list[idx],
+      type: 'mc',
+      category: (category || 'Genel').trim() || 'Genel',
+      text: text.trim(),
+      options: options.map(o => o.trim()),
+      optionImages: Array.isArray(optionImages) ? optionImages : ['', '', '', ''],
+      answer: parseInt(answerIdx, 10) || 0,
+      image: image || ''
+    };
+    localStorage.setItem('tf_questions', JSON.stringify(list));
+    if (typeof window.reloadQuizQuestions === 'function') {
+      window.reloadQuizQuestions();
+    }
+    return true;
+  }
+
+  function renameQuestionPack(oldName, newName) {
+    const cleanOld = String(oldName || '').trim();
+    const cleanNew = String(newName || '').trim();
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return false;
+    const list = loadAllStoredQuestions();
+    let changed = false;
+    list.forEach(q => {
+      if (q && (q.category || 'Genel') === cleanOld) {
+        q.category = cleanNew;
+        changed = true;
+      }
+    });
+    if (changed) {
+      localStorage.setItem('tf_questions', JSON.stringify(list));
+      if (typeof window.reloadQuizQuestions === 'function') {
+        window.reloadQuizQuestions();
+      }
+    }
+    return changed;
   }
 
   function compressQuizImageFile(file) {
@@ -120,19 +255,12 @@
     });
   }
 
-  function getMcCategories() {
-    const all = getMcQuestions('all');
-    const set = new Set(all.map(q => q.category || 'Genel'));
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'tr'));
-  }
-
   function loadClassStudents() {
     const state = window.stateManager ? window.stateManager.loadState() : {};
     const raw = Array.isArray(state.students) ? state.students : [];
     const sorted = [...raw].sort((a, b) =>
       `${a.name || ''} ${a.surname || ''}`.localeCompare(`${b.name || ''} ${b.surname || ''}`, 'tr')
     );
-    // Her öğrenciye 1..N arası deterministik kart ID'si ver (1..255)
     return sorted.map((s, idx) => ({
       id: String(s.id),
       name: `${s.name || ''} ${s.surname || ''}`.trim() || `Öğrenci ${idx + 1}`,
@@ -190,17 +318,17 @@
     }
   }
 
-  function loadSavedGroupsConfig() {
+  function loadSavedGroupsConfig(silent = false) {
     try {
       const raw = localStorage.getItem(SAVED_GROUPS_KEY) || localStorage.getItem('treasure_saved_groups');
       if (!raw) {
-        showToast('Kayıtlı grup düzeni bulunamadı.', 'warning');
-        return;
+        if (!silent) showToast('Kayıtlı grup düzeni bulunamadı.', 'warning');
+        return false;
       }
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed) || parsed.length < 2) {
-        showToast('Geçerli kayıtlı grup düzeni yok.', 'warning');
-        return;
+        if (!silent) showToast('Geçerli kayıtlı grup düzeni yok.', 'warning');
+        return false;
       }
       const validIds = new Set(session.students.map(s => s.id));
       session.groups = parsed.map((g, i) => {
@@ -216,10 +344,15 @@
           score: 0
         };
       });
-      render();
-      showToast('Kayıtlı gruplar yüklendi.', 'success');
+      session.activeGroupId = session.groups[0] ? session.groups[0].id : null;
+      if (!silent) {
+        render();
+        showToast('Kayıtlı gruplar yüklendi.', 'success');
+      }
+      return true;
     } catch (e) {
-      showToast('Grup yükleme hatası.', 'danger');
+      if (!silent) showToast('Grup yükleme hatası.', 'danger');
+      return false;
     }
   }
 
@@ -272,29 +405,69 @@
     });
   }
 
-  function openModal() {
-    const modal = document.getElementById('modal-live-paper-quiz');
-    if (!modal) return;
+  function openView() {
+    const landing = document.getElementById('games-landing-view');
+    const view = document.getElementById('games-live-quiz-view');
+    if (!view) return;
+
     session.students = loadClassStudents();
     if (session.groups.length === 0 && session.students.length > 0) {
-      buildBalancedGroups(4);
+      if (!loadSavedGroupsConfig(true)) {
+        buildBalancedGroups(4);
+      }
     }
     session.phase = 'setup';
     session.active = false;
     stopTimer();
-    modal.classList.add('active');
-    render();
+
+    if (landing) landing.style.display = 'none';
+    view.style.display = 'block';
+    switchSubTab('play');
   }
 
-  function closeModal() {
+  function closeView() {
+    if (session.active) {
+      if (!confirm('Devam eden bir canlı quiz var. Çıkmak istediğinize emin misiniz?')) return;
+    }
     stopTimer();
     if (session.active) {
       session.active = false;
       session.phase = 'setup';
       syncSessionToTerminal();
     }
-    const modal = document.getElementById('modal-live-paper-quiz');
-    if (modal) modal.classList.remove('active');
+    const landing = document.getElementById('games-landing-view');
+    const view = document.getElementById('games-live-quiz-view');
+    if (view) {
+      view.classList.remove('lq-fullscreen');
+      view.style.display = 'none';
+    }
+    if (landing) landing.style.display = 'block';
+    if (window.safeCreateIcons) window.safeCreateIcons();
+  }
+
+  function switchSubTab(tabKey) {
+    session.activeSubTab = tabKey;
+    const navMap = {
+      play: document.getElementById('lq-nav-play'),
+      pool: document.getElementById('lq-nav-pool'),
+      settings: document.getElementById('lq-nav-settings'),
+      leaderboard: document.getElementById('lq-nav-leaderboard')
+    };
+    const panelMap = {
+      play: document.getElementById('lq-tab-play'),
+      pool: document.getElementById('lq-tab-pool'),
+      settings: document.getElementById('lq-tab-settings'),
+      leaderboard: document.getElementById('lq-tab-leaderboard')
+    };
+
+    Object.entries(navMap).forEach(([k, btn]) => {
+      if (btn) btn.classList.toggle('active', k === tabKey);
+    });
+    Object.entries(panelMap).forEach(([k, panel]) => {
+      if (panel) panel.style.display = k === tabKey ? 'flex' : 'none';
+    });
+
+    render();
   }
 
   function stopTimer() {
@@ -350,11 +523,16 @@
   function startQuiz() {
     const qs = getMcQuestions(session.category);
     if (qs.length === 0) {
-      showToast('Seçilen kategoride 4 şıklı çoktan seçmeli (test) soru bulunamadı.', 'warning');
+      showToast('Seçilen pakette 4 şıklı çoktan seçmeli soru bulunamadı. Soru Havuzu sekmesinden soru ekleyebilirsiniz.', 'warning');
       return;
     }
     if (session.students.length === 0) {
       showToast('Sınıfta kayıtlı öğrenci bulunamadı.', 'warning');
+      return;
+    }
+    if (session.mode === 'group' && session.groups.every(g => g.memberIds.length === 0)) {
+      showToast('Grup modunda başlatmak için Yarışma Ayarları sekmesinden gruplara üye atayın.', 'warning');
+      switchSubTab('settings');
       return;
     }
 
@@ -372,6 +550,30 @@
     startTimer();
     syncSessionToTerminal();
     render();
+  }
+
+  function recordScoresToLeaderboard() {
+    const lb = loadLeaderboard();
+    if (session.mode === 'individual') {
+      session.students.forEach(s => {
+        const pts = session.scoresByStudent[s.id] || 0;
+        if (pts > 0) {
+          if (!lb.students[s.id]) lb.students[s.id] = { name: s.name, score: 0, games: 0 };
+          lb.students[s.id].name = s.name;
+          lb.students[s.id].score += pts;
+          lb.students[s.id].games += 1;
+        }
+      });
+    } else {
+      session.groups.forEach(g => {
+        if (g.score > 0) {
+          if (!lb.groups[g.name]) lb.groups[g.name] = { name: g.name, color: g.color, score: 0, games: 0 };
+          lb.groups[g.name].score += g.score;
+          lb.groups[g.name].games += 1;
+        }
+      });
+    }
+    saveLeaderboard(lb);
   }
 
   function revealAnswer() {
@@ -426,6 +628,7 @@
       session.phase = 'summary';
       session.active = false;
       stopTimer();
+      recordScoresToLeaderboard();
       syncSessionToTerminal();
       render();
     }
@@ -436,23 +639,29 @@
     const reason = `Kartlı Canlı Quiz (${session.category === 'all' ? 'Karma Test' : session.category})`;
 
     if (session.mode === 'individual') {
-      let count = 0;
-      session.students.forEach(s => {
-        const pts = session.scoresByStudent[s.id] || 0;
-        if (pts > 0) {
-          window.stateManager.addPerformance(s.id, Math.min(20, Math.round(pts / 2)), reason);
-          count++;
-        }
+      if (!session.awardIndividualPoints) return;
+      const topN = Math.max(1, parseInt(session.individualTopCount, 10) || 3);
+      const ptsAmt = Math.max(1, parseInt(session.individualPointsAmount, 10) || 5);
+      const ranked = [...session.students]
+        .map(s => ({ ...s, score: session.scoresByStudent[s.id] || 0 }))
+        .filter(s => s.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, topN);
+
+      ranked.forEach((s, idx) => {
+        window.stateManager.addPerformance(s.id, ptsAmt, `${reason} — ${idx + 1}. Sıra`);
       });
-      showToast(`${count} öğrenciye quiz puanı işlendi!`, 'success');
+      showToast(`İlk ${ranked.length} öğrenciye +${ptsAmt} quiz puanı işlendi!`, 'success');
     } else {
+      if (!session.awardWinnerPoints) return;
+      const ptsAmt = Math.max(1, parseInt(session.winnerPointsAmount, 10) || 5);
       const sorted = [...session.groups].sort((a, b) => b.score - a.score);
       const topGroup = sorted[0];
       if (topGroup && topGroup.score > 0) {
         topGroup.memberIds.forEach(sid => {
-          window.stateManager.addPerformance(sid, 5, `${reason} — Kazanan: ${topGroup.name}`);
+          window.stateManager.addPerformance(sid, ptsAmt, `${reason} — Kazanan: ${topGroup.name}`);
         });
-        showToast(`Kazanan "${topGroup.name}" üyelerine +5 puan eklendi!`, 'success');
+        showToast(`Kazanan "${topGroup.name}" grubundaki ${topGroup.memberIds.length} üyeye ayrı ayrı +${ptsAmt} puan eklendi!`, 'success');
       }
     }
     session.pointsAwarded = true;
@@ -478,130 +687,158 @@
       }
     });
 
-    if (updated) render();
+    if (updated && session.activeSubTab === 'play') render();
   }
 
   function render() {
-    const body = document.getElementById('lq-modal-body');
-    if (!body) return;
-
-    if (session.phase === 'setup') {
-      renderSetup(body);
-    } else if (session.phase === 'question' || session.phase === 'revealed') {
-      renderBoard(body);
-    } else if (session.phase === 'summary') {
-      renderSummary(body);
-    }
+    if (session.activeSubTab === 'play') renderPlayTab();
+    else if (session.activeSubTab === 'pool') renderPoolTab();
+    else if (session.activeSubTab === 'settings') renderSettingsTab();
+    else if (session.activeSubTab === 'leaderboard') renderLeaderboardTab();
 
     if (window.safeCreateIcons) window.safeCreateIcons();
   }
 
-  function renderSetup(body) {
+  // -------------------------------------------------------------------------
+  // SEKME 1: YARIŞMA ALANI
+  // -------------------------------------------------------------------------
+  function renderPlayTab() {
+    const panel = document.getElementById('lq-tab-play');
+    if (!panel) return;
+
+    if (session.phase === 'question' || session.phase === 'revealed') {
+      renderBoard(panel);
+      return;
+    }
+    if (session.phase === 'summary') {
+      renderSummary(panel);
+      return;
+    }
+
     const categories = getMcCategories();
     const mcCount = getMcQuestions(session.category).length;
+    const assignedCount = new Set(session.groups.flatMap(g => g.memberIds)).size;
 
-    let groupHtml = '';
-    if (session.mode === 'group') {
-      const assignedIds = new Set();
-      session.groups.forEach(g => g.memberIds.forEach(id => assignedIds.add(id)));
-      const unassignedStudents = session.students.filter(s => !assignedIds.has(s.id));
-      if (!session.activeGroupId && session.groups[0]) session.activeGroupId = session.groups[0].id;
+    panel.innerHTML = `
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+        <div>
+          <h3 style="margin: 0 0 0.25rem 0; color: var(--primary);">Yarışma Alanı</h3>
+          <p style="margin: 0; font-size: 0.86rem; color: var(--text-secondary);">Oyun modunu ve çoktan seçmeli soru paketini seçip yarışmayı başlatın. Süre ve grup düzenlemelerini <strong>Yarışma Ayarları</strong> sekmesinden yapabilirsiniz.</p>
+        </div>
 
-      groupHtml = `
-        <div class="glass-card" style="padding: 1rem; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 0.75rem;">
-          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-            <strong style="font-size: 0.92rem;">👥 Grup Kurulumu &amp; Üye Dağıtımı</strong>
-            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
-              <select id="lq-group-count" class="form-control" style="width: auto; padding: 0.3rem 0.5rem; font-size: 0.82rem;">
-                ${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${session.groups.length === n ? 'selected' : ''}>${n} Grup</option>`).join('')}
-              </select>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-auto-groups">🎲 Dengeli Dağıt</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-clear-groups">🧹 Temizle</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-load-groups">📂 Yükle</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-save-groups">💾 Kaydet</button>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.82rem;">
-            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
-              <input type="radio" name="lq-group-rule" value="captain" ${session.groupRule === 'captain' ? 'checked' : ''}>
-              <span><strong>Grup Kaptanı Tek Kart:</strong> Her grup kaptanının (⭐) kartı okunur (en hızlı tarama)</span>
-            </label>
-            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
-              <input type="radio" name="lq-group-rule" value="all" ${session.groupRule === 'all' ? 'checked' : ''}>
-              <span><strong>Tüm Üyeler Kart Kaldırır:</strong> Her doğru üye gruba +10 puan kazandırır</span>
-            </label>
-          </div>
-
-          <div style="font-size: 0.75rem; color: var(--text-muted);">
-            İpucu: Bir grubu hedef seçmek için kartına tıklayın; üyenin yanındaki <strong>×</strong> ile gruptan çıkarıp aşağıdaki <strong>Atanmamış Öğrenciler</strong> havuzundan istediğiniz gruba tıklayarak ekleyebilirsiniz.
-          </div>
-
-          <div class="lq-groups-grid">
-            ${session.groups.map(g => {
-              const isTarget = session.activeGroupId === g.id;
-              return `
-              <div class="lq-group-box ${isTarget ? 'is-target' : ''}" data-lq-select-group="${esc(g.id)}" style="border-top: 3px solid ${g.color}; ${isTarget ? 'box-shadow: 0 0 0 2px var(--primary);' : ''}">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
-                  <input type="text" class="lq-group-name-input" data-lq-rename-group="${esc(g.id)}" value="${esc(g.name)}" style="font-size: 0.85rem; font-weight: 800; color: ${g.color}; background: transparent; border: none; border-bottom: 1px dashed transparent; width: 120px; padding: 1px 2px;" />
-                  <span style="font-size: 0.72rem; color: var(--text-muted);">${g.memberIds.length} Kişi ${isTarget ? '• Hedef' : ''}</span>
-                </div>
-                <div style="position: relative;">
-                  <input type="text" class="form-control lq-group-quick-search" data-lq-search-group="${esc(g.id)}" placeholder="🔍 İsim veya no ile öğrenci ekle..." style="font-size: 0.76rem; padding: 0.28rem 0.5rem; height: auto;" autocomplete="off" />
-                  <div class="lq-group-search-results" data-lq-search-results="${esc(g.id)}" style="display: none;"></div>
-                </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 4px;">
-                  ${g.memberIds.length === 0 ? `<span style="font-size: 0.74rem; color: var(--text-muted); font-style: italic;">Üye yok (eklemek için grubu seçip öğrenciye tıklayın)</span>` : ''}
-                  ${g.memberIds.map(sid => {
-                    const stu = session.students.find(s => s.id === sid);
-                    if (!stu) return '';
-                    const isCap = g.captainId === sid;
-                    return `
-                      <span class="lq-group-member-pill ${isCap ? 'captain' : ''}">
-                        <span data-lq-cap="${esc(g.id)}:${esc(sid)}" title="Kaptan yap">${isCap ? '⭐ ' : ''}#${stu.cardId} ${esc(stu.name)}</span>
-                        <button type="button" data-lq-remove="${esc(g.id)}:${esc(sid)}" title="Gruptan çıkar" style="border: none; background: transparent; color: var(--danger); font-weight: 800; cursor: pointer; padding: 0 2px; line-height: 1;">×</button>
-                      </span>
-                    `;
-                  }).join('')}
-                </div>
+        <div>
+          <label style="font-weight: 700; font-size: 0.88rem; display: block; margin-bottom: 0.5rem;">1. Oyun Modunu Seçin</label>
+          <div class="lq-mode-grid">
+            <button type="button" class="lq-mode-card ${session.mode === 'individual' ? 'active' : ''}" id="btn-lq-mode-ind">
+              <span style="font-size: 1.5rem;">👤</span>
+              <div>
+                <strong style="display: block; font-size: 0.95rem;">Bireysel Yarışma</strong>
+                <span style="font-size: 0.78rem; color: var(--text-muted);">Her öğrenci kendi kartını kaldırır; bireysel skor tutulur.</span>
               </div>
-            `;
-            }).join('')}
+            </button>
+            <button type="button" class="lq-mode-card ${session.mode === 'group' ? 'active' : ''}" id="btn-lq-mode-grp">
+              <span style="font-size: 1.5rem;">👥</span>
+              <div>
+                <strong style="display: block; font-size: 0.95rem;">Grup Yarışması</strong>
+                <span style="font-size: 0.78rem; color: var(--text-muted);">${session.groups.length} grup (${assignedCount} öğrenci atanmış) • ${session.groupRule === 'captain' ? 'Kaptan Tek Kart' : 'Tüm Üyeler Kart'}</span>
+              </div>
+            </button>
           </div>
-
-          ${unassignedStudents.length > 0 ? `
-            <div style="padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px dashed var(--border-color); background: var(--bg-card, var(--bg-primary));">
-              <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.4rem;">
-                Atanmamış Öğrenciler (${unassignedStudents.length}) — Seçili gruba eklemek için öğrenciye tıklayın:
-              </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 5px;">
-                ${unassignedStudents.map(s => `
-                  <button type="button" class="lq-group-member-pill" data-lq-assign="${esc(s.id)}" style="cursor: pointer;">
-                    + #${s.cardId} ${esc(s.name)}
-                  </button>
-                `).join('')}
-              </div>
+          ${session.mode === 'group' ? `
+            <div style="margin-top: 0.6rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.6rem 0.85rem; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+              <span style="font-size: 0.82rem; color: var(--text-secondary);">
+                <strong>Aktif Gruplar:</strong> ${session.groups.map(g => `${esc(g.name)} (${g.memberIds.length})`).join(' • ')}
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-goto-settings">⚙️ Grupları Düzenle</button>
             </div>
           ` : ''}
         </div>
-      `;
-    }
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; align-items: end; padding-top: 0.5rem; border-top: 1px solid var(--border-color);">
+          <div>
+            <label style="font-weight: 700; font-size: 0.86rem; display: block; margin-bottom: 0.35rem;">2. Soru Paketi Seçin (Yalnızca Çoktan Seçmeli)</label>
+            <select id="lq-category-select" class="form-control">
+              <option value="all" ${session.category === 'all' ? 'selected' : ''}>Tüm Çoktan Seçmeli Sorular (${getMcQuestions('all').length} soru)</option>
+              ${categories.map(cat => `<option value="${esc(cat)}" ${session.category === cat ? 'selected' : ''}>${esc(cat)} (${getMcQuestions(cat).length} soru)</option>`).join('')}
+            </select>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <span class="badge" style="padding: 0.5rem 0.75rem; font-size: 0.82rem;">⏱️ Süre: ${session.durationSec === 0 ? 'Süresiz' : session.durationSec + ' sn'}</span>
+            ${mcCount === 0 ? `<button type="button" class="btn btn-secondary" id="btn-lq-goto-pool">➕ Soru Havuzundan Ekle</button>` : ''}
+            <button type="button" class="btn btn-primary" id="btn-lq-start-session" ${mcCount === 0 ? 'disabled' : ''} style="flex: 1; font-weight: 800; min-height: 42px;">
+              🚀 Yarışmayı Başlat (${mcCount} Soru)
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    panel.querySelector('#btn-lq-mode-ind')?.addEventListener('click', () => { session.mode = 'individual'; render(); });
+    panel.querySelector('#btn-lq-mode-grp')?.addEventListener('click', () => { session.mode = 'group'; render(); });
+    panel.querySelector('#btn-lq-goto-settings')?.addEventListener('click', () => switchSubTab('settings'));
+    panel.querySelector('#btn-lq-goto-pool')?.addEventListener('click', () => switchSubTab('pool'));
+    panel.querySelector('#lq-category-select')?.addEventListener('change', (e) => {
+      session.category = e.target.value;
+      render();
+    });
+    panel.querySelector('#btn-lq-start-session')?.addEventListener('click', startQuiz);
+  }
+
+  // -------------------------------------------------------------------------
+  // SEKME 2: SORU HAVUZU (Bilgi Yarışması ile aynı yapı, yalnızca Ç.S.)
+  // -------------------------------------------------------------------------
+  function renderPoolTab() {
+    const panel = document.getElementById('lq-tab-pool');
+    if (!panel) return;
+
+    const existingCats = getMcCategories();
+    const editCat = session.editingQuestionId && session.quickAddDraft.category ? session.quickAddDraft.category : '';
+    const defaultCat = editCat || ((session.poolFilterCategory && session.poolFilterCategory !== 'all') ? session.poolFilterCategory : '');
+    const isNewCat = !defaultCat || !existingCats.includes(defaultCat);
+    const filteredQuestions = getMcQuestions(session.poolFilterCategory);
+    const letters = ['A', 'B', 'C', 'D'];
+    const isEditingQ = Boolean(session.editingQuestionId);
 
     const quickAddHtml = session.showQuickAddQuestion ? `
-      <div class="glass-card" style="padding: 0.9rem 1rem; border: 1.5px solid var(--primary); display: flex; flex-direction: column; gap: 0.6rem;">
+      <div id="lq-quick-add-box" class="glass-card" style="padding: 1rem 1.2rem; border: 1.5px solid var(--primary); display: flex; flex-direction: column; gap: 0.65rem;">
         <div style="display: flex; align-items: center; justify-content: space-between;">
-          <strong style="font-size: 0.88rem; color: var(--primary);">✍️ Hızlı Çoktan Seçmeli Soru Ekle</strong>
+          <strong style="font-size: 0.92rem; color: var(--primary);">${isEditingQ ? '✏️ Soruyu Düzenle' : '✍️ Hızlı Çoktan Seçmeli Soru Ekle'}</strong>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-close-quick-add">Kapat</button>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 0.6rem;">
-          <input type="text" id="lq-qa-cat" class="form-control" placeholder="Kategori / Konu (Örn: Matematik)" value="${esc(session.category !== 'all' ? session.category : 'Genel')}">
-          <input type="text" id="lq-qa-text" class="form-control" placeholder="Soru metnini yazın...">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem;">
+          <select id="lq-qa-cat-select" class="form-control">
+            <option value="__new__" ${isNewCat ? 'selected' : ''}>➕ Yeni Soru Paketi Oluştur...</option>
+            ${existingCats.map(c => `<option value="${esc(c)}" ${defaultCat === c ? 'selected' : ''}>📁 ${esc(c)}</option>`).join('')}
+          </select>
+          <input type="text" id="lq-qa-cat" class="form-control" placeholder="Yeni paket adı (Örn: Kesirler Testi)" value="${esc(defaultCat || '')}" style="${isNewCat ? '' : 'display:none;'}">
         </div>
-        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;">
-          <input type="text" id="lq-qa-opt-0" class="form-control" placeholder="A) Seçeneği">
-          <input type="text" id="lq-qa-opt-1" class="form-control" placeholder="B) Seçeneği">
-          <input type="text" id="lq-qa-opt-2" class="form-control" placeholder="C) Seçeneği">
-          <input type="text" id="lq-qa-opt-3" class="form-control" placeholder="D) Seçeneği">
+        <input type="text" id="lq-qa-text" class="form-control" placeholder="Soru metnini yazın..." value="${esc(session.quickAddDraft.text || '')}">
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.55rem;">
+          ${[0, 1, 2, 3].map(oi => {
+            const optImg = session.quickAddOptionImages[oi] || '';
+            const optTxt = (session.quickAddDraft.options && session.quickAddDraft.options[oi]) || '';
+            return `
+              <div style="display: flex; flex-direction: column; gap: 4px; padding: 0.45rem; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                ${optImg ? `
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <strong style="font-size: 0.85rem;">${letters[oi]})</strong>
+                      <img src="${optImg}" alt="${letters[oi]} görseli" style="height: 48px; max-width: 140px; border-radius: 6px; border: 1px solid var(--border-color); object-fit: contain; background: #fff;">
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" data-lq-opt-clear="${oi}" style="padding: 3px 8px; font-size: 0.72rem;">✕ Kaldır</button>
+                  </div>
+                ` : `
+                  <div style="display: flex; align-items: center; gap: 4px;">
+                    <input type="text" id="lq-qa-opt-${oi}" class="form-control" placeholder="${letters[oi]}) Metin veya sağdan 🖼️ görsel..." value="${esc(optTxt)}" style="flex: 1;">
+                    <label class="btn btn-secondary btn-sm" title="${letters[oi]} şıkkına görsel ekle (metin yerine geçer)" style="cursor: pointer; padding: 0.35rem 0.5rem; margin: 0; flex-shrink: 0;">
+                      🖼️
+                      <input type="file" data-lq-opt-img="${oi}" accept="image/*" style="display: none;">
+                    </label>
+                  </div>
+                `}
+              </div>
+            `;
+          }).join('')}
         </div>
         <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
           <label class="btn btn-secondary btn-sm" style="cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin: 0;">
@@ -610,7 +847,7 @@
           </label>
           ${session.quickAddImageData ? `
             <div style="display: inline-flex; align-items: center; gap: 6px;">
-              <img src="${session.quickAddImageData}" alt="Soru görseli" style="height: 42px; border-radius: 6px; border: 1px solid var(--border-color); object-fit: cover;">
+              <img src="${session.quickAddImageData}" alt="Soru görseli" style="height: 44px; border-radius: 6px; border: 1px solid var(--border-color); object-fit: cover;">
               <button type="button" class="btn btn-danger btn-sm" id="btn-lq-qa-clear-img" style="padding: 2px 7px; font-size: 0.72rem;">✕ Kaldır</button>
             </div>
           ` : `<span style="font-size: 0.75rem; color: var(--text-muted);">Soruda görsel göstermek için resim seçebilirsiniz.</span>`}
@@ -619,98 +856,531 @@
           <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.84rem;">
             <strong>Doğru Cevap:</strong>
             <select id="lq-qa-answer" class="form-control" style="width: auto; padding: 0.25rem 0.6rem;">
-              <option value="0">A</option>
-              <option value="1">B</option>
-              <option value="2">C</option>
-              <option value="3">D</option>
+              <option value="0" ${session.quickAddDraft.answer === '0' ? 'selected' : ''}>A</option>
+              <option value="1" ${session.quickAddDraft.answer === '1' ? 'selected' : ''}>B</option>
+              <option value="2" ${session.quickAddDraft.answer === '2' ? 'selected' : ''}>C</option>
+              <option value="3" ${session.quickAddDraft.answer === '3' ? 'selected' : ''}>D</option>
             </select>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-lq-save-quick-add">➕ Soruyu Havuza Ekle</button>
+          <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+            ${!isEditingQ ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-lq-save-quick-add-next">➕ Ekle &amp; Yeni Soru</button>` : ''}
+            <button type="button" class="btn btn-primary btn-sm" id="btn-lq-save-quick-add">${isEditingQ ? '✅ Değişiklikleri Kaydet' : '✅ Havuza Ekle'}</button>
+          </div>
         </div>
       </div>
     ` : '';
 
-    body.innerHTML = `
-      <div>
-        <label style="font-weight: 700; font-size: 0.88rem; display: block; margin-bottom: 0.5rem;">1. Oyun Modunu Seçin</label>
-        <div class="lq-mode-grid">
-          <button type="button" class="lq-mode-card ${session.mode === 'individual' ? 'active' : ''}" id="btn-lq-mode-ind">
-            <span style="font-size: 1.5rem;">👤</span>
-            <div>
-              <strong style="display: block; font-size: 0.95rem;">Bireysel Yarışma</strong>
-              <span style="font-size: 0.78rem; color: var(--text-muted);">Her öğrenci kendi kartını kaldırır; bireysel skor tutulur.</span>
+    panel.innerHTML = `
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+        <div>
+          <h3 style="margin: 0 0 0.25rem 0; color: var(--primary);">➕ Soru Hazırlama Yöntemi</h3>
+          <p style="margin: 0; font-size: 0.86rem; color: var(--text-secondary);">Kartlı Canlı Quiz yalnızca 4 şıklı çoktan seçmeli soruları kullanır; sorular Bilgi Yarışması havuzu ile ortaktır.</p>
+        </div>
+
+        <div class="quiz-methods-grid">
+          <div class="quiz-method-hero-card quiz-hero-ai" id="btn-lq-pool-ai" style="cursor: pointer;">
+            <div class="quiz-hero-badge">TAVSİYE EDİLEN</div>
+            <div class="quiz-hero-icon-box" style="background: linear-gradient(135deg, #8b5cf6, #06b6d4);">
+              <i data-lucide="sparkles" style="width: 28px; height: 28px; color: white;"></i>
             </div>
-          </button>
-          <button type="button" class="lq-mode-card ${session.mode === 'group' ? 'active' : ''}" id="btn-lq-mode-grp">
-            <span style="font-size: 1.5rem;">👥</span>
-            <div>
-              <strong style="display: block; font-size: 0.95rem;">Grup Yarışması</strong>
-              <span style="font-size: 0.78rem; color: var(--text-muted);">Öğrenciler gruplara ayrılır; takım puanı üzerinden yarışılır.</span>
+            <h4 class="quiz-hero-title">✨ Yapay Zeka ile Üret</h4>
+            <p class="quiz-hero-desc">Sınıf seviyesi, ders ve konunuza göre yalnızca 4 şıklı çoktan seçmeli test paketi üretin.</p>
+            <button type="button" class="btn btn-ai-glow" style="width: 100%; justify-content: center; margin-top: auto;">Yapay Zeka ile Başla</button>
+          </div>
+
+          <div class="quiz-method-hero-card quiz-hero-manual" id="btn-lq-pool-quick" style="cursor: pointer;">
+            <div class="quiz-hero-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">RESİMLİ &amp; HIZLI</div>
+            <div class="quiz-hero-icon-box" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">
+              <i data-lucide="edit-3" style="width: 28px; height: 28px;"></i>
             </div>
-          </button>
+            <h4 class="quiz-hero-title">✍️ Manuel Soru Ekle</h4>
+            <p class="quiz-hero-desc">Yeni veya mevcut bir pakete görselli çoktan seçmeli soruları hızlıca ekleyin.</p>
+            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin-top: auto;">Soru Formunu Aç</button>
+          </div>
+
+          <div class="quiz-method-hero-card quiz-hero-import" id="btn-lq-pool-open-main" style="cursor: pointer;">
+            <div class="quiz-hero-badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">ORTAK HAVUZ</div>
+            <div class="quiz-hero-icon-box" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">
+              <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
+            </div>
+            <h4 class="quiz-hero-title">📁 JSON / CSV Aktar</h4>
+            <p class="quiz-hero-desc">Toplu JSON/CSV yüklemek için Bilgi Yarışması soru havuzunu açın.</p>
+            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin-top: auto;">Ortak Havuza Git</button>
+          </div>
         </div>
       </div>
 
-      ${groupHtml}
+      ${quickAddHtml}
 
-      <div class="glass-card" style="padding: 1rem; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 0.8rem;">
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-          <strong style="font-size: 0.9rem;">2. Çoktan Seçmeli Test Havuzu</strong>
-          <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-toggle-quick-add">✍️ Hızlı Soru Ekle</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-open-ai-gen" style="background: linear-gradient(135deg, rgba(139,92,246,0.16), rgba(6,182,212,0.16)); border-color: rgba(139,92,246,0.4);">✨ Yapay Zeka ile Üret</button>
+          <h4 style="margin: 0;">📚 Çoktan Seçmeli Sorular (${filteredQuestions.length})</h4>
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+            <select id="lq-pool-filter-cat" class="form-control" style="width: auto; min-width: 220px;">
+              <option value="all" ${session.poolFilterCategory === 'all' ? 'selected' : ''}>Tüm Paketler (${getMcQuestions('all').length})</option>
+              ${existingCats.map(c => `<option value="${esc(c)}" ${session.poolFilterCategory === c ? 'selected' : ''}>${esc(c)} (${getMcQuestions(c).length})</option>`).join('')}
+            </select>
+            ${session.poolFilterCategory !== 'all' ? `
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-rename-pack" title="Seçili soru paketinin adını değiştir">✏️ Paket Adını Değiştir</button>
+            ` : ''}
           </div>
         </div>
+        ${session.renamingPack && session.poolFilterCategory !== 'all' ? `
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.6rem 0.75rem; border-radius: 8px; background: var(--bg-secondary); border: 1px solid var(--primary);">
+            <input type="text" id="lq-rename-pack-input" class="form-control" value="${esc(session.poolFilterCategory)}" placeholder="Yeni paket adı..." style="flex: 1; min-width: 200px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-lq-rename-pack-save">✅ Kaydet</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-rename-pack-cancel">İptal</button>
+          </div>
+        ` : ''}
 
-        ${quickAddHtml}
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; align-items: end;">
-          <div>
-            <label style="font-weight: 700; font-size: 0.82rem; display: block; margin-bottom: 0.3rem;">Test Paketi</label>
-            <select id="lq-category-select" class="form-control">
-              <option value="all" ${session.category === 'all' ? 'selected' : ''}>Tüm Çoktan Seçmeli Sorular (${getMcQuestions('all').length} soru)</option>
-              ${categories.map(cat => `<option value="${esc(cat)}" ${session.category === cat ? 'selected' : ''}>${esc(cat)} (${getMcQuestions(cat).length} soru)</option>`).join('')}
-            </select>
+        ${filteredQuestions.length === 0 ? `
+          <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            Bu pakette henüz 4 şıklı çoktan seçmeli soru yok. Yukarıdan Yapay Zeka veya Manuel Soru Ekle ile oluşturabilirsiniz.
           </div>
-          <div>
-            <label style="font-weight: 700; font-size: 0.82rem; display: block; margin-bottom: 0.3rem;">Soru Süresi</label>
-            <select id="lq-duration-select" class="form-control">
-              ${[15, 20, 30, 45, 60, 0].map(sec => `<option value="${sec}" ${session.durationSec === sec ? 'selected' : ''}>${sec === 0 ? 'Süresiz' : sec + ' saniye'}</option>`).join('')}
-            </select>
+        ` : `
+          <div style="display: flex; flex-direction: column; gap: 0.55rem; max-height: 460px; overflow-y: auto;">
+            ${filteredQuestions.map((q, idx) => `
+              <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0.9rem; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                <div style="flex: 1; min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.3rem;">
+                    <span class="badge badge-primary" style="font-size: 0.7rem;">#${idx + 1}</span>
+                    <span class="badge" style="font-size: 0.7rem;">${esc(q.category || 'Genel')}</span>
+                    ${q.image ? `<span class="badge" style="font-size: 0.7rem; background: rgba(16,185,129,0.14); color: #059669;">🖼️ Görselli</span>` : ''}
+                  </div>
+                  <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 0.35rem;">${esc(q.question)}</div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.78rem;">
+                    ${q.options.map((opt, oi) => {
+                      const optImg = Array.isArray(q.optionImages) ? q.optionImages[oi] : '';
+                      return `
+                        <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; ${oi === q.correctIndex ? 'background: rgba(16,185,129,0.16); color: #059669; font-weight: 800; border: 1px solid rgba(16,185,129,0.4);' : 'background: var(--bg-card, var(--bg-primary)); color: var(--text-secondary);'}">
+                          ${letters[oi]}) ${optImg ? `<img src="${esc(optImg)}" style="height: 22px; border-radius: 3px; object-fit: cover;">` : ''}${esc(opt)}
+                        </span>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div style="display: flex; gap: 0.35rem; flex-shrink: 0;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-lq-edit-q="${esc(q.id)}" title="Soruyu Düzenle">
+                    <i data-lucide="pencil" style="width: 14px; height: 14px;"></i>
+                  </button>
+                  <button type="button" class="btn btn-danger btn-sm" data-lq-del-q="${esc(q.id)}" title="Soruyu Sil">
+                    <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                  </button>
+                </div>
+              </div>
+            `).join('')}
           </div>
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary" id="btn-lq-print-cards" title="Öğrenci başına 4 yönlü A/B/C/D kartlarını A4'e yazdır">
-              🖨️ Kartları Yazdır (${session.students.length})
-            </button>
-            <button type="button" class="btn btn-primary" id="btn-lq-start-session" ${mcCount === 0 ? 'disabled' : ''} style="flex: 1; font-weight: 800;">
-              🚀 Quizi Başlat (${mcCount} Soru)
-            </button>
-          </div>
-        </div>
+        `}
       </div>
     `;
 
-    body.querySelector('#btn-lq-mode-ind')?.addEventListener('click', () => { session.mode = 'individual'; render(); });
-    body.querySelector('#btn-lq-mode-grp')?.addEventListener('click', () => { session.mode = 'group'; render(); });
+    panel.querySelector('#btn-lq-pool-ai')?.addEventListener('click', () => {
+      if (typeof window.openQuizAIGeneratorModal === 'function') {
+        window.openQuizAIGeneratorModal({ onlyMc: true });
+        const aiModal = document.getElementById('modal-quiz-ai-generator');
+        if (aiModal && !aiModal.dataset.lqRefreshBound) {
+          aiModal.dataset.lqRefreshBound = '1';
+          const observer = new MutationObserver(() => {
+            if (!aiModal.classList.contains('active')) {
+              const lqView = document.getElementById('games-live-quiz-view');
+              if (lqView && lqView.style.display !== 'none') render();
+            }
+          });
+          observer.observe(aiModal, { attributes: true, attributeFilter: ['class'] });
+        }
+      }
+    });
 
-    body.querySelector('#lq-group-count')?.addEventListener('change', (e) => {
+    panel.querySelector('#btn-lq-pool-quick')?.addEventListener('click', () => {
+      session.editingQuestionId = null;
+      session.quickAddImageData = '';
+      session.quickAddOptionImages = ['', '', '', ''];
+      session.quickAddDraft = { text: '', options: ['', '', '', ''], answer: '0' };
+      session.showQuickAddQuestion = true;
+      render();
+    });
+
+    panel.querySelector('#btn-lq-pool-open-main')?.addEventListener('click', () => {
+      document.getElementById('games-live-quiz-view').style.display = 'none';
+      document.getElementById('games-quiz-view').style.display = 'block';
+      document.getElementById('game-quiz-nav-pool')?.click();
+    });
+
+    panel.querySelector('#btn-lq-close-quick-add')?.addEventListener('click', () => {
+      session.showQuickAddQuestion = false;
+      session.editingQuestionId = null;
+      session.quickAddImageData = '';
+      session.quickAddOptionImages = ['', '', '', ''];
+      session.quickAddDraft = { text: '', options: ['', '', '', ''], answer: '0' };
+      render();
+    });
+
+    const syncQuickDraftFromDom = () => {
+      session.quickAddDraft.text = panel.querySelector('#lq-qa-text')?.value || '';
+      session.quickAddDraft.options = [0, 1, 2, 3].map(i => {
+        const inp = panel.querySelector(`#lq-qa-opt-${i}`);
+        return inp ? inp.value : (session.quickAddDraft.options[i] || '');
+      });
+      session.quickAddDraft.answer = panel.querySelector('#lq-qa-answer')?.value || '0';
+    };
+
+    panel.querySelector('#lq-qa-text')?.addEventListener('input', syncQuickDraftFromDom);
+    panel.querySelector('#lq-qa-answer')?.addEventListener('change', syncQuickDraftFromDom);
+    [0, 1, 2, 3].forEach(i => {
+      panel.querySelector(`#lq-qa-opt-${i}`)?.addEventListener('input', syncQuickDraftFromDom);
+    });
+
+    panel.querySelector('#lq-qa-cat-select')?.addEventListener('change', (e) => {
+      const catInput = panel.querySelector('#lq-qa-cat');
+      if (!catInput) return;
+      if (e.target.value === '__new__') {
+        catInput.style.display = '';
+        catInput.value = '';
+        catInput.focus();
+      } else {
+        catInput.style.display = 'none';
+        catInput.value = e.target.value;
+      }
+    });
+
+    panel.querySelector('#lq-qa-image-file')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      syncQuickDraftFromDom();
+      session.quickAddImageData = await compressQuizImageFile(file);
+      render();
+    });
+    panel.querySelector('#btn-lq-qa-clear-img')?.addEventListener('click', () => {
+      syncQuickDraftFromDom();
+      session.quickAddImageData = '';
+      render();
+    });
+
+    panel.querySelectorAll('[data-lq-opt-img]').forEach(inp => {
+      inp.addEventListener('change', async (e) => {
+        const idx = parseInt(inp.getAttribute('data-lq-opt-img'), 10);
+        const file = e.target.files && e.target.files[0];
+        if (!file || isNaN(idx)) return;
+        syncQuickDraftFromDom();
+        session.quickAddOptionImages[idx] = await compressQuizImageFile(file);
+        render();
+      });
+    });
+
+    panel.querySelectorAll('[data-lq-opt-clear]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-lq-opt-clear'), 10);
+        if (isNaN(idx)) return;
+        syncQuickDraftFromDom();
+        session.quickAddOptionImages[idx] = '';
+        render();
+      });
+    });
+
+    const handleQuickSave = (keepOpen) => {
+      const catSelect = panel.querySelector('#lq-qa-cat-select');
+      const catInput = panel.querySelector('#lq-qa-cat');
+      const rawCat = (catSelect && catSelect.value !== '__new__')
+        ? catSelect.value
+        : (catInput ? catInput.value.trim() : '');
+      const cat = rawCat || 'Genel';
+      const txt = panel.querySelector('#lq-qa-text')?.value.trim() || '';
+      const optImgs = session.quickAddOptionImages.slice(0, 4);
+      const opts = [0, 1, 2, 3].map(i => {
+        if (optImgs[i]) return '';
+        return panel.querySelector(`#lq-qa-opt-${i}`)?.value.trim() || '';
+      });
+      const ans = panel.querySelector('#lq-qa-answer')?.value || '0';
+      const hasInvalidOpt = opts.some((o, i) => !o && !optImgs[i]);
+      if (!txt || hasInvalidOpt) {
+        showToast('Lütfen soru metnini girin ve 4 şıkkın her biri için metin yazın veya görsel ekleyin.', 'warning');
+        return;
+      }
+      if (session.editingQuestionId) {
+        updateMcQuestion(session.editingQuestionId, {
+          category: cat,
+          text: txt,
+          options: opts,
+          optionImages: optImgs,
+          answerIdx: ans,
+          image: session.quickAddImageData || ''
+        });
+        showToast('Soru güncellendi!', 'success');
+      } else {
+        saveQuickMcQuestion({
+          category: cat,
+          text: txt,
+          options: opts,
+          optionImages: optImgs,
+          answerIdx: ans,
+          image: session.quickAddImageData || ''
+        });
+        showToast(`"${cat}" paketine soru eklendi!`, 'success');
+      }
+      session.category = cat;
+      session.poolFilterCategory = cat;
+      session.editingQuestionId = null;
+      session.showQuickAddQuestion = Boolean(keepOpen);
+      session.quickAddImageData = '';
+      session.quickAddOptionImages = ['', '', '', ''];
+      session.quickAddDraft = { text: '', options: ['', '', '', ''], answer: '0' };
+      render();
+    };
+
+    panel.querySelector('#btn-lq-save-quick-add')?.addEventListener('click', () => handleQuickSave(false));
+    panel.querySelector('#btn-lq-save-quick-add-next')?.addEventListener('click', () => handleQuickSave(true));
+
+    panel.querySelector('#lq-pool-filter-cat')?.addEventListener('change', (e) => {
+      session.poolFilterCategory = e.target.value;
+      session.renamingPack = false;
+      render();
+    });
+
+    panel.querySelector('#btn-lq-rename-pack')?.addEventListener('click', () => {
+      session.renamingPack = !session.renamingPack;
+      render();
+      setTimeout(() => panel.querySelector('#lq-rename-pack-input')?.focus(), 30);
+    });
+    panel.querySelector('#btn-lq-rename-pack-cancel')?.addEventListener('click', () => {
+      session.renamingPack = false;
+      render();
+    });
+    panel.querySelector('#btn-lq-rename-pack-save')?.addEventListener('click', () => {
+      const oldName = session.poolFilterCategory;
+      const newName = panel.querySelector('#lq-rename-pack-input')?.value.trim() || '';
+      if (!newName) {
+        showToast('Lütfen geçerli bir paket adı girin.', 'warning');
+        return;
+      }
+      if (newName !== oldName) {
+        renameQuestionPack(oldName, newName);
+        if (session.category === oldName) session.category = newName;
+        session.poolFilterCategory = newName;
+        showToast(`Paket adı "${newName}" olarak güncellendi.`, 'success');
+      }
+      session.renamingPack = false;
+      render();
+    });
+
+    panel.querySelectorAll('[data-lq-edit-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const qId = btn.getAttribute('data-lq-edit-q');
+        const targetQ = filteredQuestions.find(item => String(item.id) === String(qId));
+        if (!targetQ) return;
+        session.editingQuestionId = targetQ.id;
+        session.showQuickAddQuestion = true;
+        session.quickAddImageData = targetQ.image || '';
+        session.quickAddOptionImages = Array.isArray(targetQ.optionImages)
+          ? [0, 1, 2, 3].map(i => targetQ.optionImages[i] || '')
+          : ['', '', '', ''];
+        session.quickAddDraft = {
+          category: targetQ.category || 'Genel',
+          text: targetQ.question || '',
+          options: [0, 1, 2, 3].map(i => (targetQ.options && targetQ.options[i]) || ''),
+          answer: String(targetQ.correctIndex || 0)
+        };
+        render();
+        setTimeout(() => {
+          document.getElementById('lq-quick-add-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 40);
+      });
+    });
+
+    panel.querySelectorAll('[data-lq-del-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const qId = btn.getAttribute('data-lq-del-q');
+        if (confirm('Bu soruyu soru havuzundan silmek istediğinize emin misiniz?')) {
+          deleteQuestionById(qId);
+          showToast('Soru silindi.', 'info');
+          render();
+        }
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // SEKME 3: YARIŞMA AYARLARI (Soru Süresi + Grup Kurulumu)
+  // -------------------------------------------------------------------------
+  function renderSettingsTab() {
+    const panel = document.getElementById('lq-tab-settings');
+    if (!panel) return;
+
+    const assignedIds = new Set();
+    session.groups.forEach(g => g.memberIds.forEach(id => assignedIds.add(id)));
+    const unassignedStudents = session.students.filter(s => !assignedIds.has(s.id));
+    if (!session.activeGroupId && session.groups[0]) session.activeGroupId = session.groups[0].id;
+
+    panel.innerHTML = `
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
+        <h3 style="margin: 0; color: var(--primary);">⏱️ Süre &amp; Genel Yarışma Ayarları</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; align-items: end;">
+          <div>
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Soru Başına Süre</label>
+            <select id="lq-settings-duration" class="form-control">
+              ${[15, 20, 30, 45, 60, 0].map(sec => `<option value="${sec}" ${session.durationSec === sec ? 'selected' : ''}>${sec === 0 ? 'Süresiz' : sec + ' saniye'}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Grup Cevaplama Kuralı</label>
+            <select id="lq-settings-group-rule" class="form-control">
+              <option value="captain" ${session.groupRule === 'captain' ? 'selected' : ''}>Grup Kaptanı Tek Kart (En Hızlı Tarama)</option>
+              <option value="all" ${session.groupRule === 'all' ? 'selected' : ''}>Tüm Üyeler Kart Kaldırır (Üye Başına +10 Puan)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Grup Yarışmasında Kazanan Gruba Puan Verilsin mi?</label>
+            <select id="lq-settings-award-enabled" class="form-control">
+              <option value="yes" ${session.awardWinnerPoints ? 'selected' : ''}>Evet, Tüm Üyelere Ayrı Ayrı Puan Verilsin</option>
+              <option value="no" ${!session.awardWinnerPoints ? 'selected' : ''}>Hayır, Puan Verilmesin</option>
+            </select>
+          </div>
+          <div id="lq-settings-points-wrap" style="${session.awardWinnerPoints ? '' : 'display: none;'}">
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Kazanan Grup Üyelerine Verilecek Puan</label>
+            <input type="number" id="lq-settings-award-amount" class="form-control" min="1" max="100" value="${session.winnerPointsAmount}">
+          </div>
+          <div>
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Bireysel Yarışmada Puan Verilsin mi?</label>
+            <select id="lq-settings-ind-award-enabled" class="form-control">
+              <option value="yes" ${session.awardIndividualPoints ? 'selected' : ''}>Evet, Dereceye Girenlere Puan Verilsin</option>
+              <option value="no" ${!session.awardIndividualPoints ? 'selected' : ''}>Hayır, Puan Verilmesin</option>
+            </select>
+          </div>
+          <div id="lq-settings-ind-top-wrap" style="${session.awardIndividualPoints ? '' : 'display: none;'}">
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Bireyselde İlk Kaç Öğrenciye Puan Verilsin?</label>
+            <input type="number" id="lq-settings-ind-top" class="form-control" min="1" max="30" value="${session.individualTopCount}">
+          </div>
+          <div id="lq-settings-ind-amt-wrap" style="${session.awardIndividualPoints ? '' : 'display: none;'}">
+            <label style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Bireyselde Kaçar Puan Verilsin?</label>
+            <input type="number" id="lq-settings-ind-amount" class="form-control" min="1" max="100" value="${session.individualPointsAmount}">
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+          <h3 style="margin: 0; color: var(--primary);">👥 Grup Kurulumu &amp; Üye Dağıtımı</h3>
+          <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+            <select id="lq-group-count" class="form-control" style="width: auto; padding: 0.3rem 0.5rem; font-size: 0.82rem;">
+              ${[2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${session.groups.length === n ? 'selected' : ''}>${n} Grup</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-auto-groups">🎲 Dengeli Dağıt</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-clear-groups">🧹 Temizle</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-load-groups">📂 Kayıtlı Yükle</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-save-groups">💾 Kaydet</button>
+          </div>
+        </div>
+
+        <p style="margin: 0; font-size: 0.78rem; color: var(--text-muted);">
+          Her grubun arama kutusuna öğrencinin isminden birkaç harf yazıp tıklayarak doğrudan ekleyebilirsiniz. Üye etiketindeki <strong>⭐</strong> kaptanı belirler, <strong>×</strong> gruptan çıkarır.
+        </p>
+
+        <div class="lq-groups-grid">
+          ${session.groups.map(g => {
+            const isTarget = session.activeGroupId === g.id;
+            return `
+            <div class="lq-group-box ${isTarget ? 'is-target' : ''}" data-lq-select-group="${esc(g.id)}" style="border-top: 3px solid ${g.color}; ${isTarget ? 'box-shadow: 0 0 0 2px var(--primary);' : ''}">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                <input type="text" class="lq-group-name-input" data-lq-rename-group="${esc(g.id)}" value="${esc(g.name)}" style="font-size: 0.88rem; font-weight: 800; color: ${g.color}; background: transparent; border: none; border-bottom: 1px dashed transparent; width: 130px; padding: 1px 2px;" />
+                <span style="font-size: 0.72rem; color: var(--text-muted);">${g.memberIds.length} Kişi ${isTarget ? '• Hedef' : ''}</span>
+              </div>
+              <div style="position: relative;">
+                <input type="text" class="form-control lq-group-quick-search" data-lq-search-group="${esc(g.id)}" placeholder="🔍 İsim veya no ile öğrenci ekle..." style="font-size: 0.76rem; padding: 0.28rem 0.5rem; height: auto;" autocomplete="off" />
+                <div class="lq-group-search-results" data-lq-search-results="${esc(g.id)}" style="display: none;"></div>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                ${g.memberIds.length === 0 ? `<span style="font-size: 0.74rem; color: var(--text-muted); font-style: italic;">Üye yok</span>` : ''}
+                ${g.memberIds.map(sid => {
+                  const stu = session.students.find(s => s.id === sid);
+                  if (!stu) return '';
+                  const isCap = g.captainId === sid;
+                  return `
+                    <span class="lq-group-member-pill ${isCap ? 'captain' : ''}">
+                      <span data-lq-cap="${esc(g.id)}:${esc(sid)}" title="Kaptan yap">${isCap ? '⭐ ' : ''}#${stu.cardId} ${esc(stu.name)}</span>
+                      <button type="button" data-lq-remove="${esc(g.id)}:${esc(sid)}" title="Gruptan çıkar" style="border: none; background: transparent; color: var(--danger); font-weight: 800; cursor: pointer; padding: 0 2px; line-height: 1;">×</button>
+                    </span>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+          }).join('')}
+        </div>
+
+        ${unassignedStudents.length > 0 ? `
+          <div style="padding: 0.65rem 0.8rem; border-radius: 8px; border: 1px dashed var(--border-color); background: var(--bg-card, var(--bg-primary));">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.45rem;">
+              Atanmamış Öğrenciler (${unassignedStudents.length}) — Seçili gruba eklemek için tıklayın:
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+              ${unassignedStudents.map(s => `
+                <button type="button" class="lq-group-member-pill" data-lq-assign="${esc(s.id)}" style="cursor: pointer;">
+                  + #${s.cardId} ${esc(s.name)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    panel.querySelector('#lq-settings-duration')?.addEventListener('change', (e) => {
+      session.durationSec = parseInt(e.target.value, 10) || 0;
+      persistSettings();
+      showToast('Soru süresi kaydedildi.', 'success');
+    });
+    panel.querySelector('#lq-settings-group-rule')?.addEventListener('change', (e) => {
+      session.groupRule = e.target.value === 'all' ? 'all' : 'captain';
+      persistSettings();
+      showToast('Grup cevaplama kuralı kaydedildi.', 'success');
+    });
+    panel.querySelector('#lq-settings-award-enabled')?.addEventListener('change', (e) => {
+      session.awardWinnerPoints = e.target.value === 'yes';
+      persistSettings();
+      render();
+      showToast(session.awardWinnerPoints ? 'Yarışma sonu puan verme açıldı.' : 'Yarışma sonu puan verme kapatıldı.', 'info');
+    });
+    panel.querySelector('#lq-settings-award-amount')?.addEventListener('change', (e) => {
+      const val = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 5));
+      session.winnerPointsAmount = val;
+      e.target.value = val;
+      persistSettings();
+      showToast(`Kazanan grup üyelerine verilecek puan +${val} olarak ayarlandı.`, 'success');
+    });
+    panel.querySelector('#lq-settings-ind-award-enabled')?.addEventListener('change', (e) => {
+      session.awardIndividualPoints = e.target.value === 'yes';
+      persistSettings();
+      render();
+      showToast(session.awardIndividualPoints ? 'Bireysel yarışma puanlama açıldı.' : 'Bireysel yarışma puanlama kapatıldı.', 'info');
+    });
+    panel.querySelector('#lq-settings-ind-top')?.addEventListener('change', (e) => {
+      const val = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 3));
+      session.individualTopCount = val;
+      e.target.value = val;
+      persistSettings();
+      showToast(`Bireyselde ilk ${val} öğrenciye puan verilecek.`, 'success');
+    });
+    panel.querySelector('#lq-settings-ind-amount')?.addEventListener('change', (e) => {
+      const val = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 5));
+      session.individualPointsAmount = val;
+      e.target.value = val;
+      persistSettings();
+      showToast(`Bireyselde verilecek puan +${val} olarak ayarlandı.`, 'success');
+    });
+
+    panel.querySelector('#lq-group-count')?.addEventListener('change', (e) => {
       buildBalancedGroups(e.target.value);
       render();
     });
-    body.querySelector('#btn-lq-auto-groups')?.addEventListener('click', () => {
-      const cnt = body.querySelector('#lq-group-count')?.value || session.groups.length || 4;
+    panel.querySelector('#btn-lq-auto-groups')?.addEventListener('click', () => {
+      const cnt = panel.querySelector('#lq-group-count')?.value || session.groups.length || 4;
       buildBalancedGroups(cnt);
       render();
     });
-    body.querySelector('#btn-lq-clear-groups')?.addEventListener('click', clearGroupsMembers);
-    body.querySelector('#btn-lq-save-groups')?.addEventListener('click', saveGroupsConfig);
-    body.querySelector('#btn-lq-load-groups')?.addEventListener('click', loadSavedGroupsConfig);
+    panel.querySelector('#btn-lq-clear-groups')?.addEventListener('click', clearGroupsMembers);
+    panel.querySelector('#btn-lq-save-groups')?.addEventListener('click', saveGroupsConfig);
+    panel.querySelector('#btn-lq-load-groups')?.addEventListener('click', () => loadSavedGroupsConfig(false));
 
-    body.querySelectorAll('input[name="lq-group-rule"]').forEach(r => {
-      r.addEventListener('change', (e) => { session.groupRule = e.target.value; });
-    });
-
-    body.querySelectorAll('[data-lq-select-group]').forEach(box => {
+    panel.querySelectorAll('[data-lq-select-group]').forEach(box => {
       box.addEventListener('click', (e) => {
         if (e.target.closest('input, button, [data-lq-cap], [data-lq-remove]')) return;
         session.activeGroupId = box.getAttribute('data-lq-select-group');
@@ -718,7 +1388,7 @@
       });
     });
 
-    body.querySelectorAll('[data-lq-rename-group]').forEach(inp => {
+    panel.querySelectorAll('[data-lq-rename-group]').forEach(inp => {
       inp.addEventListener('input', () => {
         const gid = inp.getAttribute('data-lq-rename-group');
         const grp = session.groups.find(g => g.id === gid);
@@ -726,7 +1396,7 @@
       });
     });
 
-    body.querySelectorAll('[data-lq-cap]').forEach(el => {
+    panel.querySelectorAll('[data-lq-cap]').forEach(el => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         const [gid, sid] = el.getAttribute('data-lq-cap').split(':');
@@ -738,7 +1408,7 @@
       });
     });
 
-    body.querySelectorAll('[data-lq-remove]').forEach(btn => {
+    panel.querySelectorAll('[data-lq-remove]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const [gid, sid] = btn.getAttribute('data-lq-remove').split(':');
@@ -751,7 +1421,7 @@
       });
     });
 
-    body.querySelectorAll('[data-lq-assign]').forEach(btn => {
+    panel.querySelectorAll('[data-lq-assign]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.getAttribute('data-lq-assign');
         const target = session.groups.find(g => g.id === session.activeGroupId) || session.groups[0];
@@ -763,10 +1433,9 @@
       });
     });
 
-    // Grup içi hızlı öğrenci arama & tıklayınca gruba ekleme
-    body.querySelectorAll('[data-lq-search-group]').forEach(inp => {
+    panel.querySelectorAll('[data-lq-search-group]').forEach(inp => {
       const gid = inp.getAttribute('data-lq-search-group');
-      const resBox = body.querySelector(`[data-lq-search-results="${CSS.escape(gid)}"]`);
+      const resBox = panel.querySelector(`[data-lq-search-results="${CSS.escape(gid)}"]`);
       if (!resBox) return;
 
       const updateSearchDropdown = () => {
@@ -824,89 +1493,79 @@
       inp.addEventListener('input', updateSearchDropdown);
       inp.addEventListener('click', (e) => e.stopPropagation());
     });
-
-    body.querySelector('#lq-qa-image-file')?.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      session.quickAddImageData = await compressQuizImageFile(file);
-      render();
-    });
-    body.querySelector('#btn-lq-qa-clear-img')?.addEventListener('click', () => {
-      session.quickAddImageData = '';
-      render();
-    });
-
-    body.querySelector('#btn-lq-toggle-quick-add')?.addEventListener('click', () => {
-      session.showQuickAddQuestion = !session.showQuickAddQuestion;
-      render();
-    });
-    body.querySelector('#btn-lq-close-quick-add')?.addEventListener('click', () => {
-      session.showQuickAddQuestion = false;
-      session.quickAddImageData = '';
-      render();
-    });
-    body.querySelector('#btn-lq-save-quick-add')?.addEventListener('click', () => {
-      const cat = body.querySelector('#lq-qa-cat')?.value || 'Genel';
-      const txt = body.querySelector('#lq-qa-text')?.value.trim() || '';
-      const opts = [0, 1, 2, 3].map(i => body.querySelector(`#lq-qa-opt-${i}`)?.value.trim() || '');
-      const ans = body.querySelector('#lq-qa-answer')?.value || '0';
-      if (!txt || opts.some(o => !o)) {
-        showToast('Lütfen soru metnini ve 4 şıkkı (A, B, C, D) eksiksiz doldurun.', 'warning');
-        return;
-      }
-      saveQuickMcQuestion({
-        category: cat,
-        text: txt,
-        options: opts,
-        answerIdx: ans,
-        image: session.quickAddImageData || ''
-      });
-      session.category = cat.trim() || 'Genel';
-      session.showQuickAddQuestion = false;
-      session.quickAddImageData = '';
-      showToast('Çoktan seçmeli soru havuza eklendi!', 'success');
-      render();
-    });
-
-    body.querySelector('#btn-lq-open-ai-gen')?.addEventListener('click', () => {
-      if (typeof window.openQuizAIGeneratorModal === 'function') {
-        window.openQuizAIGeneratorModal();
-        const aiModal = document.getElementById('modal-quiz-ai-generator');
-        if (aiModal && !aiModal.dataset.lqRefreshBound) {
-          aiModal.dataset.lqRefreshBound = '1';
-          const observer = new MutationObserver(() => {
-            if (!aiModal.classList.contains('active')) {
-              const lqModal = document.getElementById('modal-live-paper-quiz');
-              if (lqModal && lqModal.classList.contains('active') && session.phase === 'setup') {
-                render();
-              }
-            }
-          });
-          observer.observe(aiModal, { attributes: true, attributeFilter: ['class'] });
-        }
-      } else {
-        showToast('Yapay Zeka soru üretici modülü yüklenemedi.', 'warning');
-      }
-    });
-
-    body.querySelector('#lq-category-select')?.addEventListener('change', (e) => {
-      session.category = e.target.value;
-      render();
-    });
-    body.querySelector('#lq-duration-select')?.addEventListener('change', (e) => {
-      session.durationSec = parseInt(e.target.value, 10) || 0;
-    });
-    body.querySelector('#btn-lq-print-cards')?.addEventListener('click', printStudentCards);
-    body.querySelector('#btn-lq-start-session')?.addEventListener('click', startQuiz);
   }
 
-  function renderBoard(body) {
+  // -------------------------------------------------------------------------
+  // SEKME 4: SKOR TABLOSU
+  // -------------------------------------------------------------------------
+  function renderLeaderboardTab() {
+    const panel = document.getElementById('lq-tab-leaderboard');
+    if (!panel) return;
+
+    const lb = loadLeaderboard();
+    const stuRows = Object.values(lb.students || {}).sort((a, b) => b.score - a.score);
+    const grpRows = Object.values(lb.groups || {}).sort((a, b) => b.score - a.score);
+
+    panel.innerHTML = `
+      <div class="glass-card" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+          <div>
+            <h3 style="margin: 0 0 0.2rem 0; color: var(--primary);">🏆 Kartlı Canlı Quiz Skor Tablosu</h3>
+            <p style="margin: 0; font-size: 0.84rem; color: var(--text-muted);">Tamamlanan canlı quiz oturumlarından biriken bireysel ve grup puanları</p>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-lq-reset-lb">🧹 Skorları Sıfırla</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
+          <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem;">
+            <h4 style="margin: 0 0 0.65rem 0;">👤 Bireysel Sıralama</h4>
+            ${stuRows.length === 0 ? `<p style="color: var(--text-muted); font-size: 0.84rem; margin: 0;">Henüz bireysel skor kaydı yok.</p>` : `
+              <div style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 360px; overflow-y: auto;">
+                ${stuRows.map((r, i) => `
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.65rem; border-radius: 8px; background: var(--bg-card, var(--bg-primary));">
+                    <span><strong>${i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `${i + 1}.`))}</strong> ${esc(r.name)}</span>
+                    <span class="badge badge-primary" style="font-weight: 800;">${r.score} Puan</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem;">
+            <h4 style="margin: 0 0 0.65rem 0;">👥 Grup Sıralaması</h4>
+            ${grpRows.length === 0 ? `<p style="color: var(--text-muted); font-size: 0.84rem; margin: 0;">Henüz grup skor kaydı yok.</p>` : `
+              <div style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 360px; overflow-y: auto;">
+                ${grpRows.map((r, i) => `
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.65rem; border-radius: 8px; background: var(--bg-card, var(--bg-primary)); border-left: 3px solid ${r.color || 'var(--primary)'};">
+                    <span><strong>${i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `${i + 1}.`))}</strong> ${esc(r.name)}</span>
+                    <span class="badge badge-primary" style="font-weight: 800;">${r.score} Puan</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+
+    panel.querySelector('#btn-lq-reset-lb')?.addEventListener('click', () => {
+      if (confirm('Kartlı Canlı Quiz skor tablosunu sıfırlamak istediğinize emin misiniz?')) {
+        saveLeaderboard({ students: {}, groups: {} });
+        render();
+        showToast('Skor tablosu sıfırlandı.', 'info');
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // CANLI TAHTA SORU & SONUÇ EKRANLARI (Yarışma Alanı içinde)
+  // -------------------------------------------------------------------------
+  function renderBoard(panel) {
     const q = session.questions[session.currentIndex];
     const letters = ['A', 'B', 'C', 'D'];
     const correctLetter = letters[parseInt(q.correctIndex, 10)] || 'A';
     const isRevealed = session.phase === 'revealed';
 
-    // Şık dağılımı
     const counts = { A: 0, B: 0, C: 0, D: 0 };
     Object.values(session.currentAnswers).forEach(ans => {
       if (counts[ans] !== undefined) counts[ans]++;
@@ -937,7 +1596,7 @@
       }).join('');
     }
 
-    body.innerHTML = `
+    panel.innerHTML = `
       <div class="lq-board-topbar">
         <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
           <span class="badge badge-primary" style="font-weight: 800;">Soru ${session.currentIndex + 1} / ${session.questions.length}</span>
@@ -948,17 +1607,18 @@
             ${session.durationSec === 0 ? '∞ Süresiz' : (session.timeLeft > 0 ? `⏱️ ${session.timeLeft} sn` : '⏰ Süre Doldu!')}
           </span>
         </div>
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
           <span style="font-size: 0.85rem; font-weight: 800; color: var(--primary);">📡 Okunan: ${scannedCount} / ${totalCount}</span>
           ${!isRevealed
             ? `<button type="button" class="btn btn-success btn-sm" id="btn-lq-reveal" style="font-weight: 800;">👁️ Cevabı Aç</button>`
             : `<button type="button" class="btn btn-primary btn-sm" id="btn-lq-next" style="font-weight: 800;">${session.currentIndex + 1 < session.questions.length ? '➡️ Sonraki Soru' : '🏁 Sonuçları Gör'}</button>`
           }
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-abort">⏹️ Bitir</button>
         </div>
       </div>
 
       <div class="lq-question-box">
-        ${q.image ? `<div style="margin-bottom: 0.75rem;"><img src="${esc(q.image)}" alt="Soru görseli" style="max-height: 220px; max-width: 100%; border-radius: 10px; object-fit: contain; border: 1px solid var(--border-color);"></div>` : ''}
+        ${q.image ? `<div style="margin-bottom: 0.75rem;"><img src="${esc(q.image)}" alt="Soru görseli" style="max-height: 240px; max-width: 100%; border-radius: 10px; object-fit: contain; border: 1px solid var(--border-color);"></div>` : ''}
         <div>${esc(q.question)}</div>
       </div>
 
@@ -967,10 +1627,14 @@
           const ltr = letters[idx];
           const isCorr = ltr === correctLetter;
           const extraCls = isRevealed ? (isCorr ? 'is-correct' : 'is-dimmed') : '';
+          const optImg = Array.isArray(q.optionImages) ? q.optionImages[idx] : '';
           return `
             <div class="lq-option-card lq-opt-${ltr} ${extraCls}">
               <span class="lq-option-letter">${ltr}</span>
-              <span style="flex: 1;">${esc(opt)}</span>
+              <div style="flex: 1; display: flex; align-items: center; gap: 0.65rem; min-width: 0;">
+                ${optImg ? `<img src="${esc(optImg)}" alt="${ltr} görseli" style="max-height: 90px; max-width: 140px; border-radius: 8px; object-fit: contain; background: #fff; border: 1px solid var(--border-color);">` : ''}
+                ${opt ? `<span>${esc(opt)}</span>` : ''}
+              </div>
               ${isRevealed ? `<span class="badge" style="font-weight: 800;">${counts[ltr]} kişi</span>` : ''}
             </div>
           `;
@@ -985,11 +1649,20 @@
       </div>
     `;
 
-    body.querySelector('#btn-lq-reveal')?.addEventListener('click', revealAnswer);
-    body.querySelector('#btn-lq-next')?.addEventListener('click', nextQuestion);
+    panel.querySelector('#btn-lq-reveal')?.addEventListener('click', revealAnswer);
+    panel.querySelector('#btn-lq-next')?.addEventListener('click', nextQuestion);
+    panel.querySelector('#btn-lq-abort')?.addEventListener('click', () => {
+      if (confirm('Yarışmayı sonlandırmak istediğinize emin misiniz?')) {
+        stopTimer();
+        session.active = false;
+        session.phase = 'setup';
+        syncSessionToTerminal();
+        render();
+      }
+    });
   }
 
-  function renderSummary(body) {
+  function renderSummary(panel) {
     let rowsHtml = '';
     if (session.mode === 'group') {
       const sorted = [...session.groups].sort((a, b) => b.score - a.score);
@@ -1018,41 +1691,59 @@
       `).join('');
     }
 
-    body.innerHTML = `
-      <div style="text-align: center;">
-        <h2 style="margin: 0 0 0.25rem 0;">🏆 Canlı Quiz Tamamlandı!</h2>
-        <p style="margin: 0; color: var(--text-muted); font-size: 0.88rem;">${session.questions.length} soru tamamlandı.</p>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 46vh; overflow-y: auto;">
-        ${rowsHtml}
-      </div>
-      <div style="display: flex; justify-content: center; gap: 0.65rem; flex-wrap: wrap;">
-        <button type="button" class="btn btn-success" id="btn-lq-award-points" ${session.pointsAwarded ? 'disabled' : ''}>
-          ${session.pointsAwarded ? '✅ Puanlar İşlendi' : '🏆 Puanları Öğrencilere İşle'}
-        </button>
-        <button type="button" class="btn btn-primary" id="btn-lq-back-setup">🔄 Yeni Quiz Kur</button>
+    const canAwardThisMode = session.mode === 'group' ? session.awardWinnerPoints : session.awardIndividualPoints;
+    const awardBtnLabel = session.mode === 'group'
+      ? `🏆 Kazanan Grubun Her Üyesine +${session.winnerPointsAmount} Puan İşle`
+      : `🏆 İlk ${session.individualTopCount} Öğrenciye +${session.individualPointsAmount} Puan İşle`;
+
+    panel.innerHTML = `
+      <div class="glass-card" style="padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
+        <div style="text-align: center;">
+          <h2 style="margin: 0 0 0.25rem 0;">🏆 Canlı Quiz Tamamlandı!</h2>
+          <p style="margin: 0; color: var(--text-muted); font-size: 0.88rem;">${session.questions.length} soru tamamlandı.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 46vh; overflow-y: auto;">
+          ${rowsHtml}
+        </div>
+        <div style="display: flex; justify-content: center; gap: 0.65rem; flex-wrap: wrap;">
+          ${canAwardThisMode ? `
+            <button type="button" class="btn btn-success" id="btn-lq-award-points" ${session.pointsAwarded ? 'disabled' : ''}>
+              ${session.pointsAwarded ? '✅ Puanlar İşlendi' : awardBtnLabel}
+            </button>
+          ` : `
+            <span class="badge" style="padding: 0.5rem 0.85rem; font-size: 0.82rem; color: var(--text-muted);">ℹ️ Yarışma ayarlarında puan verme kapalı</span>
+          `}
+          <button type="button" class="btn btn-primary" id="btn-lq-back-setup">🔄 Yeni Quiz Kur</button>
+        </div>
       </div>
     `;
 
-    body.querySelector('#btn-lq-award-points')?.addEventListener('click', awardSessionPoints);
-    body.querySelector('#btn-lq-back-setup')?.addEventListener('click', () => {
+    panel.querySelector('#btn-lq-award-points')?.addEventListener('click', awardSessionPoints);
+    panel.querySelector('#btn-lq-back-setup')?.addEventListener('click', () => {
       session.phase = 'setup';
       render();
     });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('btn-start-live-paper-quiz')?.addEventListener('click', openModal);
-    document.getElementById('btn-close-live-paper-quiz')?.addEventListener('click', closeModal);
-    document.getElementById('btn-lq-fullscreen')?.addEventListener('click', () => {
-      const content = document.querySelector('#modal-live-paper-quiz .lq-modal-content');
-      if (content) content.classList.toggle('lq-fullscreen');
+    document.getElementById('btn-start-live-paper-quiz')?.addEventListener('click', openView);
+    document.getElementById('btn-back-to-games-from-live-quiz')?.addEventListener('click', closeView);
+    document.getElementById('btn-lq-header-print-cards')?.addEventListener('click', printStudentCards);
+    document.getElementById('btn-lq-header-fullscreen')?.addEventListener('click', () => {
+      const view = document.getElementById('games-live-quiz-view');
+      if (view) view.classList.toggle('lq-fullscreen');
     });
+
+    document.getElementById('lq-nav-play')?.addEventListener('click', () => switchSubTab('play'));
+    document.getElementById('lq-nav-pool')?.addEventListener('click', () => switchSubTab('pool'));
+    document.getElementById('lq-nav-settings')?.addEventListener('click', () => switchSubTab('settings'));
+    document.getElementById('lq-nav-leaderboard')?.addEventListener('click', () => switchSubTab('leaderboard'));
   });
 
   window.LivePaperQuiz = {
-    openModal,
-    closeModal,
+    openModal: openView,
+    openView,
+    closeView,
     handleRemoteScan
   };
 })(window);

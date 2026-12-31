@@ -158,11 +158,27 @@
         unitTitle = "Genel";
       }
 
+      const splitCombinedOutcomes = (rawStr) => {
+        const str = String(rawStr || "").trim();
+        if (!str) return [];
+        const codeSplitRe = /(?<=^|[.;!?])\s+(?=[A-ZÇĞİÖŞÜ]{1,4}(?:\.[A-ZÇĞİÖŞÜ0-9]{1,4}|\s+\d+)(?:\.\d+){1,4}\.?\s)/g;
+        const out = [];
+        str.split(/\n+/).forEach((line) => {
+          const t = line.trim();
+          if (!t) return;
+          const parts = t.split(codeSplitRe).map((p) => p.trim()).filter(Boolean);
+          out.push(...(parts.length ? parts : [t]));
+        });
+        return out;
+      };
+
       let rawOutcomes = [];
       if (Array.isArray(w.learningOutcomes)) {
-        rawOutcomes = w.learningOutcomes;
+        w.learningOutcomes.forEach((item) => {
+          rawOutcomes.push(...splitCombinedOutcomes(item));
+        });
       } else if (typeof w.learningOutcomes === "string" && w.learningOutcomes.trim()) {
-        rawOutcomes = w.learningOutcomes.split("\n");
+        rawOutcomes = splitCombinedOutcomes(w.learningOutcomes);
       }
 
       const cleanOutcomes = rawOutcomes
@@ -512,7 +528,7 @@
 
   // ─── Modal Aç / Kapat ──────────────────────────────────────────────────────
 
-  window.openQuizAIGeneratorModal = function () {
+  window.openQuizAIGeneratorModal = function (options = {}) {
     _activeGameMode = "quiz";
     const modal = document.getElementById("modal-quiz-ai-generator");
     if (!modal) return;
@@ -520,19 +536,29 @@
     resetGeneratorForm();
     populateLessonDropdown();
 
+    const onlyMc = Boolean(options && options.onlyMc);
     const titleEl = modal.querySelector(".modal-header h3");
     const subEl = modal.querySelector(".modal-header p");
     if (titleEl) titleEl.textContent = "✨ Yapay Zeka ile Soru Üret";
-    if (subEl) subEl.textContent = "Gemini AI — Bilgi Yarışması Soru Havuzu";
+    if (subEl) {
+      subEl.textContent = onlyMc
+        ? "Gemini AI — Kartlı Canlı Quiz (Sadece 4 Şıklı Çoktan Seçmeli)"
+        : "Gemini AI — Bilgi Yarışması Soru Havuzu";
+    }
 
     const tipiSelect = document.getElementById("ai-soru-tipi");
     if (tipiSelect) {
-      tipiSelect.innerHTML = `
-        <option value="karisik" selected>Karışık (D/Y + ÇS + BF)</option>
-        <option value="tf">Sadece Doğru/Yanlış</option>
-        <option value="mc">Sadece Çoktan Seçmeli</option>
-        <option value="fib">Sadece Boşluk Doldurma</option>
-      `;
+      if (onlyMc) {
+        tipiSelect.innerHTML = `<option value="mc" selected>Sadece Çoktan Seçmeli (4 Şıklı)</option>`;
+        tipiSelect.value = "mc";
+      } else {
+        tipiSelect.innerHTML = `
+          <option value="karisik" selected>Karışık (D/Y + ÇS + BF)</option>
+          <option value="tf">Sadece Doğru/Yanlış</option>
+          <option value="mc">Sadece Çoktan Seçmeli</option>
+          <option value="fib">Sadece Boşluk Doldurma</option>
+        `;
+      }
     }
 
     modal.classList.add("active");
@@ -614,6 +640,8 @@
       const el = document.getElementById(id);
       if (el) el.value = val;
     });
+    const svgChk = document.getElementById("ai-include-svg");
+    if (svgChk) svgChk.checked = false;
 
     clearPreview();
     showGeneratorStep("form");
@@ -655,6 +683,7 @@
       soruSayisi,
       soruTipi,
       zorluk,
+      includeSvg,
     } = params;
 
     let tipAciklama = "";
@@ -706,12 +735,20 @@ ${kazanim}
 
     const oyunAdi = _activeGameMode === "treasure" ? "Hazine Sandığı oyunu" : "Bilgi Yarışması";
 
-    return `Sen bir Türk ilkokul/ortaokul öğretmenisin. Aşağıdaki bilgilere göre tam olarak ${soruSayisi} adet ${oyunAdi} sorusu üret.
+    const svgTalimati = includeSvg
+      ? `\n6. GÖRSEL ŞEKİL / GRAFİK (SVG) TALİMATI:
+- Uygun olan sorularda (kesir modelleri, geometrik şekiller, açılar, saat, grafik/tablo, elektrik devresi, kuvvet okları, termometre vb.) soru nesnesine "svg" alanı ekle.
+- "svg" değeri temiz, geçerli bir "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 200'>...</svg>" kodu olmalı; beyaz zemin (<rect width='320' height='200' fill='#ffffff'/>) üzerinde net çizgiler ve okunaklı etiketler kullan.
+- Görsel gerektirmeyen sözel sorularda "svg" alanını boş bırak veya ekleme.`
+      : "";
+
+    return `Sen bir Türk ilkokul/ortaokul öğretmenisin. Aşağıdaki bilgilere göre tam olarak ${soruSayisi} adet ${oyunAdi} sorusu üret.${svgTalimati ? "" : ""}
 
 Sınıf Seviyesi: ${sinifSeviyesi}. Sınıf
 Ders: ${dersAdi}
 Konu Başlığı: ${konuBasligi}
 ${blendingSection}
+${svgTalimati}
 
 Soru Türü Dağılımı: ${tipAciklama}
 Zorluk: ${zorluğAciklama}
@@ -755,6 +792,7 @@ Açık Uçlu (open):
       const response = await window.callGeminiAPI(prompt, {
         json: true,
         temperature: 0.5,
+        fast: true,
       });
       rawText = typeof response === "string" ? response : (response?.text || "");
     } catch (err) {
@@ -802,17 +840,35 @@ Açık Uçlu (open):
       throw new Error("Yapay zeka hiç soru üretemedi. Kazanım bilgisini daha ayrıntılı girmeyi deneyin.");
     }
 
+    const sanitizeSvgToDataUri = (rawSvg) => {
+      if (!rawSvg || typeof rawSvg !== "string") return "";
+      const match = rawSvg.match(/<svg[\s\S]*<\/svg>/i);
+      if (!match) return "";
+      let svg = match[0]
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+        .replace(/javascript:/gi, "");
+      if (!/xmlns\s*=/i.test(svg)) {
+        svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    };
+
     // Temizle ve kategorize et
     const category = params.konuBasligi.trim() || params.dersAdi.trim() || "Genel";
     return parsed
       .filter((q) => q && q.type && q.text)
       .map((q) => {
+        const rawVisual = q.svg || (typeof q.image === "string" && q.image.includes("<svg") ? q.image : "");
+        const imageUri = rawVisual ? sanitizeSvgToDataUri(rawVisual) : "";
         const base = {
           id: uid(),
           type: q.type,
           category: category,
           text: q.text,
           explanation: q.explanation || "",
+          image: imageUri,
         };
         if (q.type === "tf") {
           base.answer = Boolean(q.answer);
@@ -916,6 +972,7 @@ Açık Uçlu (open):
             </button>
           </div>
           <p class="ai-preview-card-text">${escH(q.text)}</p>
+          ${q.image ? `<div style="margin: 0.45rem 0;"><img src="${escH(q.image)}" alt="Soru görseli" style="max-height: 150px; max-width: 100%; border-radius: 8px; border: 1px solid var(--border-color); background: #fff;"></div>` : ""}
           <div class="ai-options-row">${answerHtml}</div>
           ${q.explanation ? `<p class="ai-explanation">${escH(q.explanation)}</p>` : ""}
         </div>`;
@@ -955,6 +1012,7 @@ Açık Uçlu (open):
     const soruSayisi = (!isNaN(rawSoruSayisi) && rawSoruSayisi > 0) ? Math.min(Math.max(rawSoruSayisi, 1), 50) : 10;
     const soruTipi = document.getElementById("ai-soru-tipi")?.value || "karisik";
     const zorluk = document.getElementById("ai-zorluk")?.value || "dengeli";
+    const includeSvg = Boolean(document.getElementById("ai-include-svg")?.checked);
 
     if (!sinifSeviyesi) {
       alert("Lütfen sınıf seviyesini seçin.");
@@ -987,6 +1045,7 @@ Açık Uçlu (open):
         soruSayisi,
         soruTipi,
         zorluk,
+        includeSvg,
       });
 
       if (!questions) return; // NO_API_KEY durumu — modal açıldı

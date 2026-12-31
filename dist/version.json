@@ -1,13 +1,15 @@
 {
-  "version": "1.0.160",
-  "releaseDate": "2026-12-30",
+  "version": "1.0.161",
+  "releaseDate": "2026-12-31",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.160 Yayında!",
-  "description": "Kartlı Canlı Quiz (A5 Büyük Boy 1 A4'e 2 Kart & 1024px Uzak Tarama) ve Android Sabit Keystore İmzalı Derleme",
+  "title": "Sınıf Asistanı v1.0.161 Yayında!",
+  "description": "Kartlı Canlı Quiz Tam Sayfa (4 Sekmeli) Yapısı, 9,5 cm Uzaktan Okunabilir A5 Kartlar, Resimli Soru & Şık Editörü, Hızlı AI Soru Üretimi ve Ayrı Kazanım Ayrıştırıcı",
   "features": [
-    "A5 Büyük Boy Öğrenci Quiz Kartları: 1 A4 sayfasına 2 adet A5 kart (9,6 cm matris ve büyük A/B/C/D harfleri) basılır; arka sıralardan bile rahatça okunur.",
-    "1024px Yüksek Çözünürlüklü Çoklu Tarama: Telefon kamerası tek karede daha uzak ve küçük kartları da net şekilde yakalar.",
-    "Android Sabit İmza (Release Keystore): Bundan sonraki tüm sürümlerde uygulamayı silmeden doğrudan üzerine kurarak güncelleme yapabilirsiniz."
+    "Kartlı Canlı Quiz Tam Sayfa Görünümü: Bilgi Yarışması ile aynı düzende Yarışma Alanı, Soru Havuzu, Yarışma Ayarları ve Skor Tablosu sekmelerine kavuştu.",
+    "Büyütülmüş 9,5 cm A5 Quiz Kartları & 1280px Tarama: Öğrenci ismi dikey kenara alınarak siyah-beyaz matris ~9,5 cm'ye büyütüldü; telefon kamerası 1280px çözünürlükle arka sıraları da net okur.",
+    "Gelişmiş Soru Havuzu: Resimli soru ve metinsiz resimli şık ekleme, soru düzenleme, paket adı değiştirme ve yalnızca çoktan seçmeli AI üretimi.",
+    "Esnek Puanlama Ayarları: Grup yarışmasında kazanan grubun her üyesine ayrı puan, bireysel yarışmada ilk N öğrenciye kaçar puan verileceği ayarlanabilir.",
+    "Hızlı Gemini AI & Ayrı Kazanımlar: Birleşik kazanım kodları ayrı onay kutularına bölündü; Gemini API model önbelleği, thinkingBudget=0 ve 25s zaman aşımı ile soru üretimi hızlandırıldı."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }

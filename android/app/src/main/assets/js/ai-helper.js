@@ -803,11 +803,83 @@
   }
   window.ensureGeminiApiKey = ensureGeminiApiKey;
 
+  let _cachedWorkingGemini = null; // { apiKey, version, modelPath }
+
   // ─── 5. Çok Modelli Dinamik Gemini API Çağrı Motoru ──────────────────────
   window.callGeminiAPI = async function(prompt, options = {}) {
     const apiKey = getGeminiApiKey();
     if (!apiKey) {
       throw new Error('NO_API_KEY');
+    }
+
+    const temperature = options.temperature !== undefined ? options.temperature : 0.3;
+    const wantJson = options.json !== false;
+
+    const requestParts = [{ text: prompt }];
+    if (options.imageBase64) {
+      requestParts.push({
+        inlineData: {
+          mimeType: options.imageMimeType || 'image/jpeg',
+          data: options.imageBase64.replace(/^data:[a-zA-Z0-9.\/+-]+;base64,/, '')
+        }
+      });
+    } else if (Array.isArray(options.parts)) {
+      requestParts.push(...options.parts);
+    }
+
+    const postGenerate = async (version, modelPath) => {
+      const url = `https://generativelanguage.googleapis.com/${version}/${modelPath}:generateContent?key=${apiKey}`;
+      const is25 = /gemini-2\.5/i.test(modelPath);
+      const genCfg = {
+        temperature: temperature,
+        ...(wantJson ? { responseMimeType: 'application/json' } : {}),
+        ...(is25 && options.fast !== false ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+      };
+
+      const fetchWithTimeout = async (bodyObj) => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 25000);
+        try {
+          return await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify(bodyObj)
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      const t0 = Date.now();
+      let curRes = await fetchWithTimeout({
+        contents: [{ parts: requestParts }],
+        generationConfig: genCfg
+      });
+
+      if (curRes.status === 400) {
+        curRes = await fetchWithTimeout({
+          contents: [{ parts: requestParts }],
+          generationConfig: { temperature: temperature }
+        });
+      }
+      if (curRes.ok) {
+        console.info(`[Gemini] ${modelPath} (${version}) yanıt süresi: ${Date.now() - t0}ms`);
+      }
+      return curRes;
+    };
+
+    // 0. Önbelleğe alınmış çalışan hızlı model varsa tek istekte doğrudan kullan
+    if (_cachedWorkingGemini && _cachedWorkingGemini.apiKey === apiKey) {
+      try {
+        const fastRes = await postGenerate(_cachedWorkingGemini.version, _cachedWorkingGemini.modelPath);
+        if (fastRes.ok) {
+          const data = await fastRes.json();
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) return text;
+        }
+      } catch (e) { /* önbellek başarısız olursa keşfe düş */ }
+      _cachedWorkingGemini = null;
     }
 
     // 1. Önce API anahtarının erişebildiği modelleri Google'dan doğrudan çek
@@ -839,7 +911,7 @@
       throw new Error(`Google API bağlantı hatası: ${listError || 'Modeller sorgulanamadı'}`);
     }
 
-    const supportedModels = listData.models.filter(m => 
+    const supportedModels = listData.models.filter(m =>
       !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')
     );
 
@@ -847,61 +919,33 @@
       throw new Error('Bu API anahtarının içerik üretme modellerine erişim izni bulunmuyor.');
     }
 
-    const prioritizedCandidateNames = [
+    const supportedSet = new Set(
+      supportedModels.map(m => (m.name.startsWith('models/') ? m.name : `models/${m.name}`))
+    );
+
+    const preferredOrder = [
       'models/gemini-2.0-flash',
-      'models/gemini-1.5-flash',
       'models/gemini-2.5-flash-lite',
       'models/gemini-2.0-flash-lite',
-      'models/gemini-3.6-flash',
-      'models/gemini-3-flash',
-      ...supportedModels.map(m => m.name.startsWith('models/') ? m.name : `models/${m.name}`)
+      'models/gemini-2.5-flash',
+      'models/gemini-1.5-flash'
+    ].filter(m => supportedSet.has(m));
+
+    const prioritizedCandidateNames = [
+      ...preferredOrder,
+      ...Array.from(supportedSet)
     ].filter((v, i, a) => a.indexOf(v) === i);
 
     let response = null;
     let lastErrDetail = '';
-    const temperature = options.temperature !== undefined ? options.temperature : 0.3;
-    const wantJson = options.json !== false;
-
-    const requestParts = [{ text: prompt }];
-    if (options.imageBase64) {
-      requestParts.push({
-        inlineData: {
-          mimeType: options.imageMimeType || 'image/jpeg',
-          data: options.imageBase64.replace(/^data:[a-zA-Z0-9.\/+-]+;base64,/, '')
-        }
-      });
-    } else if (Array.isArray(options.parts)) {
-      requestParts.push(...options.parts);
-    }
 
     for (const modelPath of prioritizedCandidateNames) {
-      const url = `https://generativelanguage.googleapis.com/${listData.version}/${modelPath}:generateContent?key=${apiKey}`;
       try {
-        let curRes = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: requestParts }],
-            generationConfig: {
-              temperature: temperature,
-              ...(wantJson ? { responseMimeType: 'application/json' } : {})
-            }
-          })
-        });
-
-        if (curRes.status === 400 && wantJson) {
-          curRes = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: requestParts }],
-              generationConfig: { temperature: temperature }
-            })
-          });
-        }
+        const curRes = await postGenerate(listData.version, modelPath);
 
         if (curRes.ok) {
           response = curRes;
+          _cachedWorkingGemini = { apiKey, version: listData.version, modelPath };
           break;
         }
 
