@@ -99,6 +99,7 @@
     groups: [],
     activeGroupId: null,
     showQuickAddQuestion: false,
+    showImportPanel: false,
     quickAddImageData: '',
     quickAddOptionImages: ['', '', '', ''],
     quickAddDraft: { text: '', options: ['', '', '', ''], answer: '0' },
@@ -226,6 +227,98 @@
       persistAllStoredQuestions(list);
     }
     return changed;
+  }
+
+  function importMcQuestionsFromText(fileName, rawText) {
+    const existing = loadAllStoredQuestions();
+    let startId = existing.length > 0 ? Math.max(...existing.map(q => parseInt(q.id, 10) || 0)) + 1 : 1;
+    const isJson = /\.json$/i.test(fileName) || rawText.trim().startsWith('[') || rawText.trim().startsWith('{');
+    const added = [];
+    let skippedNonMc = 0;
+
+    if (isJson) {
+      let data = JSON.parse(rawText);
+      if (data && !Array.isArray(data) && Array.isArray(data.questions)) data = data.questions;
+      if (!Array.isArray(data)) throw new Error('JSON dosyası bir soru dizisi olmalıdır.');
+      data.forEach(item => {
+        if (!item) return;
+        const qText = String(item.text || item.question || '').trim();
+        const qType = String(item.type || '').toLowerCase();
+        const opts = Array.isArray(item.options) ? item.options.map(o => String(o ?? '').trim()) : [];
+        if (!qText || (qType !== 'mc' && qType !== 'multiple') || opts.length !== 4) {
+          skippedNonMc++;
+          return;
+        }
+        const ansRaw = item.answer !== undefined ? item.answer : item.correctIndex;
+        const ans = Math.max(0, Math.min(3, parseInt(ansRaw, 10) || 0));
+        added.push({
+          id: startId++,
+          type: 'mc',
+          category: String(item.category || 'Genel').trim() || 'Genel',
+          text: qText,
+          options: opts,
+          optionImages: Array.isArray(item.optionImages) ? item.optionImages.slice(0, 4) : ['', '', '', ''],
+          answer: ans,
+          explanation: item.explanation ? String(item.explanation).trim() : '',
+          image: item.image ? String(item.image).trim() : ''
+        });
+      });
+    } else {
+      const lines = rawText.split('\n');
+      const delimiter = (lines[0] && !lines[0].includes(';') && lines[0].includes(',')) ? ',' : ';';
+      const cleanCell = cell => {
+        if (!cell) return '';
+        let c = cell.trim();
+        if (c.startsWith('"') && c.endsWith('"')) c = c.slice(1, -1);
+        return c.replace(/""/g, '"');
+      };
+      lines.forEach((line, idx) => {
+        if (idx === 0 && (line.toLowerCase().includes('soru') || line.toLowerCase().includes('cevap') || line.toLowerCase().includes('tip'))) return;
+        if (!line.trim()) return;
+        const parts = line.split(delimiter);
+        if (parts.length < 3) return;
+        const qType = cleanCell(parts[0]).toLowerCase();
+        if (qType !== 'mc' && qType !== 'multiple') {
+          skippedNonMc++;
+          return;
+        }
+        const category = cleanCell(parts[1]) || 'Genel';
+        const qText = cleanCell(parts[2]);
+        const ans = Math.max(0, Math.min(3, parseInt(cleanCell(parts[3]), 10) || 0));
+        const explanation = parts[4] ? cleanCell(parts[4]) : '';
+        const imageVal = parts[5] ? cleanCell(parts[5]) : '';
+        const opts = parts[6] ? cleanCell(parts[6]).split('|').map(o => o.trim()) : [];
+        if (!qText || opts.length !== 4) {
+          skippedNonMc++;
+          return;
+        }
+        added.push({
+          id: startId++,
+          type: 'mc',
+          category,
+          text: qText,
+          options: opts,
+          optionImages: ['', '', '', ''],
+          answer: ans,
+          explanation,
+          image: imageVal
+        });
+      });
+    }
+
+    if (added.length === 0) {
+      showToast('Dosyada Kartlı Canlı Quiz uyumlu 4 şıklı çoktan seçmeli soru bulunamadı.', 'warning');
+      return 0;
+    }
+
+    persistAllStoredQuestions([...existing, ...added]);
+    const firstCat = added[0].category || 'Genel';
+    session.poolFilterCategory = firstCat;
+    session.category = firstCat;
+    session.showImportPanel = false;
+    const skipNote = skippedNonMc > 0 ? ` (${skippedNonMc} adet çoktan seçmeli olmayan soru atlandı)` : '';
+    showToast(`${added.length} adet çoktan seçmeli soru Kartlı Canlı Quiz havuzuna aktarıldı!${skipNote}`, 'success');
+    return added.length;
   }
 
   function compressQuizImageFile(file) {
@@ -904,16 +997,31 @@
           </div>
 
           <div class="quiz-method-hero-card quiz-hero-import" id="btn-lq-pool-open-main" style="cursor: pointer;">
-            <div class="quiz-hero-badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">ORTAK HAVUZ</div>
+            <div class="quiz-hero-badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">TOPLU AKTARIM</div>
             <div class="quiz-hero-icon-box" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">
               <i data-lucide="upload-cloud" style="width: 28px; height: 28px;"></i>
             </div>
             <h4 class="quiz-hero-title">📁 JSON / CSV Aktar</h4>
-            <p class="quiz-hero-desc">Toplu JSON/CSV yüklemek için Bilgi Yarışması soru havuzunu açın.</p>
-            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin-top: auto;">Ortak Havuza Git</button>
+            <p class="quiz-hero-desc">Hazırladığınız JSON veya CSV dosyasındaki 4 şıklı soruları doğrudan buraya aktarın.</p>
+            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin-top: auto;">Dosyadan Yükle</button>
           </div>
         </div>
       </div>
+
+      ${session.showImportPanel ? `
+        <div class="glass-card" style="padding: 1rem 1.2rem; border: 1.5px solid #3b82f6; display: flex; flex-direction: column; gap: 0.65rem;">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <strong style="font-size: 0.92rem; color: #3b82f6;">📁 Dosyadan Çoktan Seçmeli Soru Yükle (JSON / CSV)</strong>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-lq-close-import">Kapat</button>
+          </div>
+          <label id="lq-import-dropzone" style="border: 2px dashed var(--border-color); border-radius: 12px; padding: 1.5rem; text-align: center; cursor: pointer; background: var(--bg-secondary); display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
+            <i data-lucide="upload-cloud" style="width: 32px; height: 32px; color: #3b82f6;"></i>
+            <span style="font-weight: 700; font-size: 0.9rem;">JSON veya CSV dosyasını seçmek için tıklayın (veya sürükleyin)</span>
+            <span style="font-size: 0.76rem; color: var(--text-muted);">Yalnızca 4 şıklı çoktan seçmeli (mc) sorular görsel ve şık resimleriyle birlikte aktarılır.</span>
+            <input type="file" id="lq-import-file-input" accept=".json,.csv,application/json,text/csv" style="display: none;">
+          </label>
+        </div>
+      ` : ''}
 
       ${quickAddHtml}
 
@@ -1006,10 +1114,51 @@
     });
 
     panel.querySelector('#btn-lq-pool-open-main')?.addEventListener('click', () => {
-      document.getElementById('games-live-quiz-view').style.display = 'none';
-      document.getElementById('games-quiz-view').style.display = 'block';
-      document.getElementById('game-quiz-nav-pool')?.click();
+      session.showImportPanel = !session.showImportPanel;
+      session.showQuickAddQuestion = false;
+      render();
     });
+
+    panel.querySelector('#btn-lq-close-import')?.addEventListener('click', () => {
+      session.showImportPanel = false;
+      render();
+    });
+
+    const handleImportFile = (file) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          importMcQuestionsFromText(file.name, String(ev.target.result || ''));
+          render();
+        } catch (err) {
+          showToast('Dosya okunurken hata oluştu: ' + err.message, 'danger');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    panel.querySelector('#lq-import-file-input')?.addEventListener('change', (e) => {
+      handleImportFile(e.target.files && e.target.files[0]);
+    });
+
+    const dropzone = panel.querySelector('#lq-import-dropzone');
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.style.borderColor = '#3b82f6';
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.style.borderColor = 'var(--border-color)';
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.style.borderColor = 'var(--border-color)';
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleImportFile(e.dataTransfer.files[0]);
+        }
+      });
+    }
 
     panel.querySelector('#btn-lq-close-quick-add')?.addEventListener('click', () => {
       session.showQuickAddQuestion = false;

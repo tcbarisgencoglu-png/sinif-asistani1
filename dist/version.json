@@ -1,12 +1,12 @@
 {
-  "version": "1.0.162",
+  "version": "1.0.163",
   "releaseDate": "2026-12-31",
   "minRequiredVersion": "1.0.0",
-  "title": "Sınıf Asistanı v1.0.162 Yayında!",
-  "description": "Soru Havuzu Sınırsız Masaüstü Disk Depolama (5 MB Kota Hatası Düzeltmesi) & Şık Görselleri JSON Aktarım Desteği",
+  "title": "Sınıf Asistanı v1.0.163 Yayında!",
+  "description": "Kartlı Canlı Quiz Doğrudan JSON/CSV Dosya Aktarımı & Sınırsız Masaüstü Havuz Depolama",
   "features": [
-    "Soru Havuzu Kota Hatası Çözüldü: Pardus ve masaüstü uygulamasında büyük/görselli soru havuzu dosyalarını içe aktarırken oluşan 'The quota has been exceeded' (5 MB localStorage sınırı) hatası giderildi; sorular artık sınırsız yerel diske ve IndexedDB'ye kaydediliyor.",
-    "Şık Görselleri (optionImages) JSON Aktarımı: Mac'ten dışa aktarılan görselli çoktan seçmeli soru paketleri diğer cihazlara eksiksiz aktarılır."
+    "Kartlı Canlı Quiz Doğrudan Dosyadan Yükleme: JSON / CSV Aktar butonu artık Bilgi Yarışması'na yönlendirmeden doğrudan Kartlı Canlı Quiz içinde çalışır; yalnızca 4 şıklı çoktan seçmeli soruları görselleriyle birlikte aktarır.",
+    "Sınırsız Masaüstü Disk Depolama: Büyük/görselli soru havuzu dosyalarını içe aktarırken oluşan 5 MB localStorage kota hatası giderildi."
   ],
   "release_url": "https://github.com/tcbarisgencoglu-png/sinif-asistani1/releases/latest"
 }
