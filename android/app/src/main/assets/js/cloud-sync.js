@@ -902,7 +902,8 @@
         scheduleGrid: localData.scheduleGrid || (window.stateManager && window.stateManager.state ? window.stateManager.state.scheduleGrid : {}) || {},
         scheduleTimes: localData.scheduleTimes || (window.stateManager && window.stateManager.state ? window.stateManager.state.scheduleTimes : {}) || {},
         definedLessons: Array.isArray(localData.definedLessons) ? localData.definedLessons : ((window.stateManager && window.stateManager.state && Array.isArray(window.stateManager.state.definedLessons)) ? window.stateManager.state.definedLessons : []),
-        plans: Array.isArray(localData.plans) ? localData.plans : ((window.stateManager && window.stateManager.state && Array.isArray(window.stateManager.state.plans)) ? window.stateManager.state.plans : [])
+        plans: Array.isArray(localData.plans) ? localData.plans : ((window.stateManager && window.stateManager.state && Array.isArray(window.stateManager.state.plans)) ? window.stateManager.state.plans : []),
+        liveQuizActive: Boolean(window.LivePaperQuiz && typeof window.LivePaperQuiz.isActive === 'function' && window.LivePaperQuiz.isActive())
       };
 
       // Öğrenci fotoğraflarını ayrı bir satırda (STUDENT_PHOTOS) tut ve sadece fotoğraflar değiştiğinde gönder
@@ -1255,6 +1256,9 @@
         // El terminalindeysek ve paket Masaüstünden geldiyse, Masaüstünde silinmiş eski kayıtları temizle
         // (yalnızca son 2 dakika içinde terminalde eklenip henüz masaüstüne gitmemiş taze kayıtları koru)
         if (!window.stateManager && masterItem.source === 'desktop') {
+          if (masterItem.liveQuizActive === false && window.CompanionLiveQuiz && typeof window.CompanionLiveQuiz.clearRemoteSession === 'function') {
+            window.CompanionLiveQuiz.clearRemoteSession();
+          }
           const masterPerfIdSet = new Set(masterItem.performance.filter(Boolean).map(p => String(p.id)));
           const masterTs = masterItem.timestamp ? new Date(masterItem.timestamp).getTime() : Date.now();
           localData.performance = localData.performance.filter(lp => {

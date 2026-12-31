@@ -1881,7 +1881,7 @@
       </div>
 
       <div class="lq-question-box">
-        ${q.image ? `<div style="margin-bottom: 0.75rem;"><img src="${esc(q.image)}" alt="Soru görseli" style="max-height: 240px; max-width: 100%; border-radius: 10px; object-fit: contain; border: 1px solid var(--border-color);"></div>` : ''}
+        ${q.image ? `<div style="margin-bottom: 0.85rem;"><img src="${esc(q.image)}" alt="Soru görseli" style="max-height: 280px; max-width: 100%; border-radius: 10px; object-fit: contain; border: 1px solid var(--border-color);"></div>` : ''}
         <div>${esc(q.question)}</div>
       </div>
 
@@ -1895,7 +1895,7 @@
             <div class="lq-option-card lq-opt-${ltr} ${extraCls}">
               <span class="lq-option-letter">${ltr}</span>
               <div style="flex: 1; display: flex; align-items: center; gap: 0.65rem; min-width: 0;">
-                ${optImg ? `<img src="${esc(optImg)}" alt="${ltr} görseli" style="max-height: 90px; max-width: 140px; border-radius: 8px; object-fit: contain; background: #fff; border: 1px solid var(--border-color);">` : ''}
+                ${optImg ? `<img src="${esc(optImg)}" alt="${ltr} görseli" style="max-height: 130px; max-width: 200px; border-radius: 8px; object-fit: contain; background: #fff; border: 1px solid var(--border-color);">` : ''}
                 ${opt ? `<span>${esc(opt)}</span>` : ''}
               </div>
               ${isRevealed ? `<span class="badge" style="font-weight: 800;">${counts[ltr]} kişi</span>` : ''}
@@ -2001,12 +2001,21 @@
     document.getElementById('lq-nav-pool')?.addEventListener('click', () => switchSubTab('pool'));
     document.getElementById('lq-nav-settings')?.addEventListener('click', () => switchSubTab('settings'));
     document.getElementById('lq-nav-leaderboard')?.addEventListener('click', () => switchSubTab('leaderboard'));
+
+    window.addEventListener('beforeunload', () => {
+      if (session.active) {
+        session.active = false;
+        session.phase = 'setup';
+        syncSessionToTerminal();
+      }
+    });
   });
 
   window.LivePaperQuiz = {
     openModal: openView,
     openView,
     closeView,
-    handleRemoteScan
+    handleRemoteScan,
+    isActive: () => Boolean(session.active)
   };
 })(window);

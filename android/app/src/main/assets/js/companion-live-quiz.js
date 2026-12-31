@@ -24,22 +24,64 @@
   }
 
   function loadCachedSession() {
-    if (remoteSession) return remoteSession;
+    if (remoteSession) {
+      if (isSessionExpired(remoteSession)) {
+        clearRemoteSession();
+        return null;
+      }
+      return remoteSession;
+    }
     try {
       const raw = localStorage.getItem(SESSION_CACHE_KEY);
-      if (raw) remoteSession = JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (isSessionExpired(parsed)) {
+          localStorage.removeItem(SESSION_CACHE_KEY);
+          return null;
+        }
+        remoteSession = parsed;
+      }
     } catch (e) { /* ignore */ }
     return remoteSession;
   }
 
+  function isSessionExpired(sess) {
+    if (!sess || !sess.active) return false;
+    const ts = sess.receivedAt || (sess.timestamp ? new Date(sess.timestamp).getTime() : 0);
+    if (!ts) return false;
+    // 2 saatten eski veya önceki takvim gününden kalan unutulmuş önbelleği temizle
+    if (Date.now() - ts > 2 * 60 * 60 * 1000) return true;
+    const d1 = new Date(ts).toISOString().slice(0, 10);
+    const d2 = new Date().toISOString().slice(0, 10);
+    return d1 !== d2;
+  }
+
+  function clearRemoteSession() {
+    remoteSession = null;
+    scannedAnswers = {};
+    try {
+      localStorage.removeItem(SESSION_CACHE_KEY);
+    } catch (e) { /* ignore */ }
+    stopCamera();
+    const view = document.getElementById('view-live-quiz');
+    if (view && view.style.display !== 'none') {
+      render();
+    }
+  }
+
   function handleRemoteSession(payload) {
     if (!payload) return;
+    if (!payload.active) {
+      clearRemoteSession();
+      return;
+    }
+
     const prevKey = remoteSession ? `${remoteSession.sessionId}_${remoteSession.questionIndex}` : '';
     const nextKey = `${payload.sessionId}_${payload.questionIndex}`;
 
-    remoteSession = payload;
+    remoteSession = { ...payload, receivedAt: Date.now() };
     try {
-      localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(payload));
+      localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(remoteSession));
     } catch (e) { /* ignore */ }
 
     if (prevKey !== nextKey) {
@@ -243,9 +285,12 @@
     const modeLabel = remoteSession.mode === 'group' ? '👥 Grup Modu' : '👤 Bireysel Mod';
     container.innerHTML = `
       <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 12px; margin-bottom: 10px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
           <span style="font-size: 11px; font-weight: 800; background: #4f46e5; color: #fff; padding: 2px 8px; border-radius: 999px;">Soru ${remoteSession.questionIndex + 1} / ${remoteSession.totalQuestions}</span>
-          <span style="font-size: 11px; font-weight: 700; color: #34d399;">${modeLabel}</span>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 11px; font-weight: 700; color: #34d399;">${modeLabel}</span>
+            <button type="button" id="c-lq-btn-clear-session" title="Oturumu kapat ve bekleme ekranına dön" style="font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(239,68,68,0.45); background: rgba(239,68,68,0.16); color: #fca5a5; cursor: pointer;">✕ Kapat</button>
+          </div>
         </div>
         <div style="font-size: 13.5px; font-weight: 700; color: #ffffff; line-height: 1.35;">${esc(remoteSession.questionText || '')}</div>
       </div>
@@ -276,6 +321,7 @@
 
     container.querySelector('#c-lq-btn-start-cam')?.addEventListener('click', startCamera);
     container.querySelector('#c-lq-btn-stop-cam')?.addEventListener('click', stopCamera);
+    container.querySelector('#c-lq-btn-clear-session')?.addEventListener('click', clearRemoteSession);
     container.querySelector('#c-lq-btn-send')?.addEventListener('click', () => {
       pushAnswersNow();
       if (window.Companion) window.Companion.showToast('Okunan cevaplar tahtaya iletildi.');
@@ -290,6 +336,7 @@
     init,
     exitView,
     handleRemoteSession,
+    clearRemoteSession,
     stopCamera
   };
 })(window);
